@@ -21,7 +21,7 @@ The patient speaks to an authorised staff member through the hospital’s existi
 
 ![Container diagram showing the staff browser, web application, worker, database, independent effect journal, identity provider and hospital systems](../diagrams/containers.svg)
 
-Use one application release with two process types. The web process serves staff pages and commands. A worker processes imports, deadlines, reconciliation requests and reports. Both use the same Python/Django domain modules and PostgreSQL. A small, independently retained effect journal records potential external actions before instructions can leave the service. It survives a restore of PostgreSQL. The staff UI is server-rendered HTML with small interactive controls for forms and worklists. These are engineering defaults for this proposal. Existing site integration and support costs could change them. [Django transaction boundaries](https://docs.djangoproject.com/en/stable/topics/db/transactions/) · [C4 container diagrams](https://c4model.com/diagrams/container)
+Ship one application release with two Go process types. The web process uses `net/http` to serve the staff app, manage the OIDC session and handle the existing `/v1` API. The worker handles imports, deadlines, reconciliation and reports. Both use the same Go domain packages and PostgreSQL. The owning package uses `database/sql` with the pgx driver. It binds the facility to a transaction and runs all command writes through that same `sql.Tx`. The independent write-once journal records possible external actions and survives a restore of PostgreSQL. [Go transactions](https://go.dev/doc/database/execute-transactions) · [pgx driver](https://pkg.go.dev/github.com/jackc/pgx/v5/stdlib)
 
 | Boundary inside the application | Owns writes to | Interface to the rest of the system |
 | --- | --- | --- |
@@ -33,6 +33,12 @@ Use one application release with two process types. The web process serves staff
 | Audit and delivery | Access audit, command receipts, inbox, outbox and delivery attempts | Persist changes atomically, dispatch after commit, record delivery/reconciliation and provide restricted review |
 
 A module owns its tables and exposes operations to other modules. One database lets the offers module check effective readiness, acquire claims and record a receipt together. Read views may join across modules after the same access policy is applied. Source adapters convert transport details to a small set of observations and commands. They cannot change clinical rules, eligibility, move states or accounting logic. [Modular application reference](https://spring.io/projects/spring-modulith)
+
+## Staff browser
+
+React and TypeScript render the worklist and case views. TanStack Router matches routes such as `/staff/f/{facility}/cases/{id}` when a clerk opens a link or refreshes it. Use opaque identifiers and keep names and clinical details out of URLs. Vite builds a static HTML shell and versioned assets. Go serves the shell on staff page routes and the assets from their own paths. The browser reads current case data from the same-origin API. API and login paths keep their own status codes and content types. [TanStack Router path parameters](https://tanstack.com/router/latest/docs/guide/path-params) · [Vite static deployment](https://vite.dev/guide/static-deploy.html)
+
+Use the router for navigation. Fetch protected records for the active session, facility and view. Keep them in memory only while needed. Disable speculative loading of patient data. On logout or a facility change, clear the screen, discard scoped data, cancel outstanding reads and ignore late responses from the old context. On browser history restoration, revalidate the session and facility before displaying case data. Sensitive API responses use `Cache-Control: no-store`. A clerk explicitly submits each command with the server-issued resource version and the command’s idempotency key. After a lost reply, read the receipt and current move before offering another action. [Staff API contract](interfaces.md)
 
 ## A command from click to real-world effect
 

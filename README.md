@@ -1,12 +1,14 @@
 # CaseBaton
 
-**Elective surgery coordination · System design for South African private cataract day surgery · 5 December 2026**
+**Elective surgery coordination · System design for South African private cataract day surgery · 6 December 2026**
 
 A theatre coordinator opens Monday’s list on Friday. One patient still needs funding confirmation for that date. Another patient has withdrawn. The coordinator needs to know who can resolve the first case, whether the second opening is genuinely usable and which already-assessed patient can take it. The hospital must be able to account for the original patients, their appointments and the surgery that actually took place.
 
 CaseBaton runs alongside the hospital’s operating list. It shows staff which cases are ready, who owns each outstanding action and what happened to each offer or proposed move. The hospital owns the booking. In the first release, named staff change and verify the hospital record. A later adapter can take over that step at sites that demonstrate the same safeguards. A patient accepting an earlier date and a hospital confirming the booking are separate events.
 
 Read the chapters below on GitHub, or open the [illustrated handbook](handbook.html). On GitHub, choose **Download raw file** and open the saved HTML in a browser to use the offline edition. The Markdown chapters and diagram sources are the editable originals.
+
+**Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
 
 ## Read the design by question
 
