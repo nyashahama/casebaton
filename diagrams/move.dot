@@ -1,0 +1,21 @@
+digraph Move {
+  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.32, ranksep=0.42, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#76928e", fillcolor="#edf4f2", fontname="DejaVu Sans", fontsize=12, fontcolor="#193943", margin="0.16,0.1"];
+  edge [color="#4d716f", fontcolor="#334d52", fontname="DejaVu Sans", fontsize=10, arrowsize=0.68];
+  offer [label="Coordinator offers Monday\nApp claims B and both intervals"];
+  accept [label="B accepts in time\nApp prepares the move"];
+  expire [label="Decline or expiry\nWednesday stays booked",fillcolor="#f3f1ed"];
+  record [label="App commits submitted intent\nNamed clerk and operation key",fillcolor="#175957",fontcolor="white"];
+  authority [label="Hospital executes its move\nAuthoritative list can change here",fillcolor="#fff5df",color="#bc9b60"];
+  proof [label="Clerk or qualified adapter\nRead both ends and final decision"];
+  yes [label="Confirmed\nUpdate both observations\nand check contact permission"];
+  no [label="Definitively not applied\nVerify original place\nand explain outcome"];
+  unknown [label="Unknown or conflict\nKeep claims and assign owner\nRecheck the hospital record",fillcolor="#f8eadd",color="#aa714c"];
+  offer -> accept [label="yes"]; offer -> expire [label="no / late"];
+  accept -> record; record -> authority [label="durable marker, then one handoff"]; authority -> proof;
+  proof -> yes; proof -> no; proof -> unknown;
+  unknown -> proof [label="new evidence",constraint=false,style=dashed];
+  other [label="Superseded\nSupervisor verifies alternative outcome",fillcolor="#f3f1ed"];
+  unknown -> other [label="different final arrangement"];
+  {rank=same; yes; no; unknown}
+}
