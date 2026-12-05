@@ -72,6 +72,8 @@ Content-Type: application/json
 
 The server sets the acting staff identity and receipt time from the authenticated session and server clock. A client cannot choose its own authorisation or verifier identity. Staff can name a different issuer of source evidence while recording their own verification. The next action in a submit receipt names a separate authorisation step. Never replay an actionable execution instruction from a receipt cache. A repeated key and identical intent returns the original receipt and a link to current status, even if the original expected version has since advanced. A different payload under that key returns a conflict. A new key for a move already submitted cannot dispatch it again. Denied access is checked before either response.
 
+If a tab reload loses its in-memory key before a reply arrives, reopen the authorised case and review its current move and outstanding work on the server. An ambiguous result goes to reconciliation. Navigation, reconnect and automatic data refresh may read status. Only a deliberate staff action can start a new command.
+
 | Response | Client behaviour |
 | --- | --- |
 | 401 / 403 or scoped 404 | Reauthenticate or request the proper assignment. Use a non-enumerating 404 for a record outside the caller’s scope |
