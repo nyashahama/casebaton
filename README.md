@@ -1,6 +1,6 @@
 # CaseBaton
 
-**A design handbook for elective cataract surgery in South African private hospitals · 6 December 2026**
+**An engineering handbook for elective cataract surgery in South African private hospitals · 6 December 2026**
 
 On Friday, a patient booked for Wednesday accepts an earlier place on Monday’s theatre list. When can the coordinator tell them to come in?
 
@@ -25,6 +25,10 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 - [What still needs to be demonstrated?](design/verification.md) Design checks and site acceptance.
 - [Where does the evidence come from?](design/sources.md) Published records, standards and source code.
 
+## Build and run the database
+
+From a clean checkout with the pinned tools, run `make setup`, `make run` and `make test`. Open `make sql` to inspect the same schema the release binary installs. The guides show how to set up a workstation, who owns each module, and which records to follow when a theatre list changes. [Developer workflow](DEVELOPMENT.md) · [Database schema](db/README.md)
+
 ## The design in one minute
 
 1. Import the hospital’s published list, or let a clerk record a verified observation. Show when the source was last checked. Reconcile ambiguous identities before using a case.
@@ -34,10 +38,10 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 5. Record the proposed move before touching the hospital booking. Keep local claims on the patient and affected intervals. If the outcome is uncertain, the claims persist until staff reconcile both ends against the hospital record.
 6. Link the final register, the patient’s former slot and the facility’s eventual collections. Compare completed operations in comparable staffed sessions and follow the effect on waiting patients.
 
-**Status.** This is a design baseline for review and implementation planning. The local workflow and sources have been examined. The concurrency checks in the verification chapter ran against a disposable database. Site access, individual clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. All worked examples use fictional identifiers. The design assumes one facility, adult elective cataracts and transfers within that facility for the first operational release.
+**Implementation status.** The PostgreSQL schema and Go migration command run locally. The schema tests take a synthetic case from list correction through a funding decision and a separate booking move through register and ledger reconciliation. The first staff-facing workflow is the clerk’s upload and the liaison’s funding review. Site access, clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. The first operational release covers adult elective cataracts and transfers within one facility.
 
 **Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
 
 ## Maintain this package
 
-Edit the chapters, then run `python3 tools/render_handbook.py` from this directory. The renderer uses Python Markdown and Graphviz to rebuild the handbook and diagrams. `python3 tools/render_handbook.py --check` checks their consistency and local references. The document can be shared by copying the single HTML file. No network connection is needed to read it or explore the recovery example.
+Edit the chapters, then run `.venv/bin/python tools/render_handbook.py` from this directory. The renderer uses Python-Markdown and Graphviz to rebuild the handbook and diagrams. `make test` checks the generated files and local references. The single HTML file includes the recovery example and downloadable SQL, so readers can use both offline.

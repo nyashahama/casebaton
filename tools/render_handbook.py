@@ -24,6 +24,8 @@ CHAPTERS = [
     ("operations", "design/operations.md", "Deployment and operations"),
     ("evaluation", "design/evaluation.md", "Evaluation and delivery"),
     ("decisions", "design/decisions.md", "Architecture decisions"),
+    ("development", "DEVELOPMENT.md", "Developer workflow"),
+    ("database", "db/README.md", "Database schema"),
     ("verification", "design/verification.md", "Verification and risks"),
     ("sources", "design/sources.md", "Source notes"),
 ]
@@ -63,7 +65,7 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
         anchors.add(key)
     elif target.is_file() and target.suffix == ".svg":
         link.set(attr, data_url("image/svg+xml", target.read_bytes()))
-    elif target.is_file() and target.suffix == ".py":
+    elif target.is_file() and target.suffix in {".py", ".sql"}:
         link.set(attr, data_url("text/plain;charset=utf-8", target.read_bytes()))
         link.set("download", target.name)
     else:
