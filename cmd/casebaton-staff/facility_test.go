@@ -149,6 +149,9 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	if r, _ := request("POST", proxy.URL+"/v1/login", ""); r.StatusCode != 404 {
 		t.Fatalf("local password login: %d", r.StatusCode)
 	}
+	if r, body := request("GET", proxy.URL+"/v1/session", ""); r.StatusCode != 401 || !bytes.Contains(body, []byte(`"signInUrl":"/auth/login"`)) {
+		t.Fatalf("signed-out facility session did not supply its sign-in route: %d %s", r.StatusCode, body)
+	}
 	signin := func() (*http.Response, string) {
 		t.Helper()
 		client.Jar, _ = cookiejar.New(nil)
@@ -182,7 +185,7 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	if !secure {
 		t.Fatal("missing private facility session cookie")
 	}
-	if r, body := request("GET", proxy.URL+"/v1/session", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"facilityId":"PILOT"`)) {
+	if r, body := request("GET", proxy.URL+"/v1/session", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"facilityId":"PILOT"`)) || !bytes.Contains(body, []byte(`"signInUrl":"/auth/login"`)) {
 		t.Fatalf("staff session: %d %s", r.StatusCode, body)
 	}
 	if r, body := request("GET", proxy.URL+"/v1/facilities/PILOT/sources", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"sourceRef":"theatre"`)) {

@@ -18,8 +18,26 @@ try {
       return [session.subject, session.facilityId, sources.items[0].sourceRef, list.sourceStatus]
     })
     assert.deepEqual(values, ['clerk', 'PILOT', 'theatre', 'no_session'])
+    const firstSession = (await page.context().cookies()).find(cookie => cookie.name === '__Host-casebaton_staff')
+    assert.ok(firstSession)
+    await page.getByRole('button', {name: 'Sign out'}).click()
+    for (const cause of ['sign-out', 'revoked session']) {
+      if (cause === 'revoked session') {
+        await page.context().addCookies([firstSession])
+        await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      }
+      await page.getByRole('heading', {name: 'Staff sign-in'}).waitFor()
+      const [status, code, signInUrl] = await page.evaluate(async () => {
+        const response = await fetch('/v1/session')
+        const {code, signInUrl} = await response.json()
+        return [response.status, code, signInUrl]
+      })
+      assert.deepEqual([status, code, signInUrl], [401, 'sign_in_required', '/auth/login'], cause)
+      await page.goto(new URL(signInUrl, page.url()).href)
+      await page.getByRole('heading', {name: 'Theatre worklist'}).waitFor()
+    }
     await page.close()
-    console.log('PASS facility OIDC browser login and scoped source at width ' + width)
+    console.log('PASS facility OIDC sign-in, scoped source and reauthentication at width ' + width)
   }
 } finally {
   await browser.close()

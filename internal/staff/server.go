@@ -41,7 +41,7 @@ func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 		s.mux.HandleFunc("POST /v1/login", s.login)
 		s.mux.HandleFunc("/auth/", http.NotFound)
 	} else {
-		s.mux.HandleFunc("GET /auth/login", s.startFacilityLogin)
+		s.mux.HandleFunc("GET "+facilitySignInPath, s.startFacilityLogin)
 		s.mux.HandleFunc("GET /auth/callback", s.finishFacilityLogin)
 		s.mux.HandleFunc("/auth/", http.NotFound)
 	}
@@ -134,12 +134,22 @@ func sendError(w http.ResponseWriter, err error, route string) {
 	writeReply(w, Reply{Status: e.status, Body: map[string]string{"code": e.code}})
 }
 
+// A client that loses a facility session can start a fresh top-level sign-in.
+func (s *server) sendStaffError(w http.ResponseWriter, err error, route string) {
+	var e requestError
+	if s.site.Login != nil && errors.As(err, &e) && e.status == http.StatusUnauthorized && e.code == "sign_in_required" {
+		writeReply(w, Reply{Status: e.status, Body: map[string]string{"code": e.code, "signInUrl": facilitySignInPath}})
+		return
+	}
+	sendError(w, err, route)
+}
+
 // withStaff checks the signed-in identity, runs the command and commits before replying.
 func (s *server) withStaff(kind string, next endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(s.sessionCookie().Name)
 		if err != nil || len(cookie.Value) < 20 || len(cookie.Value) > 100 {
-			sendError(w, problem(401, "sign_in_required"), r.Pattern)
+			s.sendStaffError(w, problem(401, "sign_in_required"), r.Pattern)
 			return
 		}
 		if r.Method == "POST" {
@@ -171,7 +181,7 @@ func (s *server) withStaff(kind string, next endpoint) http.HandlerFunc {
 					err = auditErr
 				}
 			}
-			sendError(w, err, r.Pattern)
+			s.sendStaffError(w, err, r.Pattern)
 			return
 		}
 		if err := tx.Commit(); err != nil {

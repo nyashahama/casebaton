@@ -151,6 +151,7 @@ func (s *server) session(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	result := map[string]any{"subject": a.Subject, "timeZone": zone, "facilityId": a.FacilityCode, "csrfToken": csrfToken(cookie.Value),
 		"sessionId": s.site.SessionRef, "canImport": canImport, "canVerify": canVerify}
 	if s.site.Login != nil {
+		result["signInUrl"] = facilitySignInPath
 		session, err := defaultWorklistSession(r.Context(), tx, a, "")
 		if err != nil {
 			return Reply{}, err

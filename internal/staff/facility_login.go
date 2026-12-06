@@ -76,6 +76,7 @@ func NewFacilityLogin(ctx context.Context, c OIDCConfig, client *http.Client) (*
 }
 
 const loginCookie = "__Host-casebaton_login"
+const facilitySignInPath = "/auth/login"
 
 func challengeCookie(value string, maxAge int) *http.Cookie {
 	// The provider redirects with a top-level GET. Strict cookies would lose this browser binding.
@@ -198,6 +199,6 @@ func (s *server) facilityPageAllowed(w http.ResponseWriter, r *http.Request) boo
 			return false
 		}
 	}
-	http.Redirect(w, r, "/auth/login", http.StatusSeeOther)
+	http.Redirect(w, r, facilitySignInPath, http.StatusSeeOther)
 	return false
 }

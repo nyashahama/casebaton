@@ -30,7 +30,7 @@ bin/casebaton-staff -facility <facility-uuid> -listen 127.0.0.1:8090 -booking-jo
 
 Terminate HTTPS at the local reverse proxy and forward requests to the loopback listener with the public `Host` preserved. Restrict the upstream listener to the trusted host. Open `/staff` or `/auth/login` to sign in. After login, `GET /v1/session` returns the current facility, CSRF token and default visible theatre session. The worklist gives an empty result until a visible staffed session exists. The source directory and intake options supply the identifiers used to register the first case.
 
-The session expires with the ID token or after eight hours, whichever comes first. For immediate offboarding, revoke the site's staff grants or deactivate the local staff identity as well as withdrawing provider access. Each backend request checks the local identity. The facility sign-in flow does not use rehearsal passwords.
+The session expires with the ID token or after eight hours, whichever comes first. Facility session responses include `signInUrl`. A signed-out or expired staff API request returns HTTP 401 with `code: "sign_in_required"` and the same `signInUrl`. After logout or expiry, open that path as a top-level browser navigation to sign in with the hospital. For immediate offboarding, revoke the site's staff grants or deactivate the local staff identity as well as withdrawing provider access. Each backend request checks the local identity.
 
 ## Authorize supervised operation
 
