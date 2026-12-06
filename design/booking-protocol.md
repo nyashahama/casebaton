@@ -1,6 +1,12 @@
 # Booking protocol
 
-A patient’s “yes” authorises staff to pursue the offered change. Confirmation requires evidence that the hospital booked the right patient, procedure and interval and correctly disposed of the old booking. The service treats uncertainty about an attempted change as an operational state with an owner.
+## Can we tell the patient to come on Monday?
+
+On Friday, a patient booked for Wednesday accepts an earlier place. That gives the named hospital booker permission to pursue the move. If the hospital reply goes missing, the clerk holds both places locally and checks the list. The coordinator can relay Monday’s date once the booker verifies the change at both ends and checks that the patient can be contacted.
+
+![The Monday and Wednesday slots after acceptance, after a lost reply and after the hospital verifies the move.](../diagrams/move.svg "One move, seen from the bookings desk. Read down each column to follow the same place.")
+
+Suppose the hospital screen closes as the booker submits the change. Monday may already belong to this patient. Wednesday may still be theirs. CaseBaton keeps the patient and both places protected locally. The clerk checks the hospital record and arranges a callback. The next shift can [pick up the unresolved move](#what-to-do-after-the-acknowledgement-is-lost) without submitting it a second time.
 
 ## One move, from Friday to the theatre register
 
@@ -13,8 +19,6 @@ All identifiers and times in this example are fictional. On Friday 8 January 202
 5. **Start the hospital change.** Re-read the source booking and destination immediately before execution. Re-evaluate evidence, priority, permissions, cutoff and patient acceptance. The app commits the submitted state, named executor, expected source observations (and versions where supplied) and unique operation reference before the clerk is directed to change the hospital list. If a site cannot safely preserve the original through its approved move procedure, it stays in readiness-only operation for this case.
 6. **Verify both ends.** The hospital booker verifies B on Monday and the authoritative disposition of B’s former booking. Save the source references, revisions, observation times, procedure/side and verifier. After reconciliation, recheck for later withdrawal, clinical or communication holds, recipient authority and the current source revision. Only then may the named clerk relay the official date. A later hold keeps routine confirmation suppressed and opens a clinician/booker callback even when the move itself is confirmed. A released Wednesday slot requires a fresh capacity assessment before a further offer.
 7. **Observe the outcome.** Monday’s operating register may show completed, cancelled or deferred. Record which. Follow A to rebooking or an authorised disposition. Track Wednesday to completion, idle time, closure or an unresolved state. Later finance entries can add collections, costs and reversals. Reporting treats a patient moved earlier and another operation added as distinct outcomes.
-
-![Move sequence from local offer through external handoff to reconciliation and verified confirmation](../diagrams/move.svg)
 
 ## Offer and move transitions
 

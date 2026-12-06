@@ -14,10 +14,10 @@ ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
 CHAPTERS = [
     ("overview", "README.md", "Overview"),
+    ("booking-protocol", "design/booking-protocol.md", "Booking protocol"),
     ("service", "design/service.md", "Service and workstations"),
     ("architecture", "design/architecture.md", "System architecture"),
     ("records", "design/records.md", "Records and invariants"),
-    ("booking-protocol", "design/booking-protocol.md", "Booking protocol"),
     ("interfaces", "design/interfaces.md", "Interfaces and contracts"),
     ("access-safety", "design/access-safety.md", "Access and clinical safety"),
     ("operations", "design/operations.md", "Deployment and operations"),
@@ -99,9 +99,10 @@ def render_chapter(slug, source, chapter_paths, anchors, ids, links):
         intro = article.findall("p")
         intro[0].set("class", "summary")
         intro[1].set("class", "lead")
-        intro[2].set("class", "overview-decision")
-        # The Markdown edition links to the handbook here; omit its self-link.
-        article.remove(intro[3])
+        # The offline edition already is the handbook linked from the README.
+        for paragraph in intro:
+            if paragraph.find("a[@href='#overview']") is not None:
+                article.remove(paragraph)
     for parent in list(article.iter()):
         for item in list(parent):
             if item.tag == "table":
@@ -115,7 +116,13 @@ def render_chapter(slug, source, chapter_paths, anchors, ids, links):
                     wrap.set("data-readback", "true")
             elif item.tag == "p" and len(item) == 1 and item[0].tag == "img":
                 item.tag = "figure"
-                ET.SubElement(item, "figcaption").text = item[0].get("alt", "")
+                diagram = item[0]
+                caption = diagram.attrib.pop("title", diagram.get("alt", ""))
+                wrap_element(item, diagram, "div", {
+                    "class": "diagram", "tabindex": "0", "role": "region",
+                    "aria-label": "Illustration",
+                })
+                ET.SubElement(item, "figcaption").text = caption
     return ET.tostring(article, encoding="unicode", method="html")
 
 

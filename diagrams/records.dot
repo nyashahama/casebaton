@@ -1,21 +1,12 @@
 digraph Records {
-  graph [rankdir=TB, bgcolor="transparent", pad=0.2, nodesep=0.32, ranksep=0.55, fontname="DejaVu Sans"];
-  node [shape=box, style="rounded,filled", color="#76928e", fillcolor="#edf4f2", fontname="DejaVu Sans", fontsize=12, fontcolor="#193943", margin="0.15,0.1"];
-  edge [color="#4d716f",fontcolor="#334d52",fontname="DejaVu Sans",fontsize=10,arrowsize=0.65];
-  person [label="Facility person\nVerified issuer IDs"];
-  surgery [label="Operative case\nProcedure and side",fillcolor="#175957",fontcolor="white"];
-  proof [label="Readiness evidence\nand assigned tasks"];
-  booking [label="Hospital booking\nVersioned observations",fillcolor="#fff5df",color="#bc9b60"];
-  vacancy [label="Opening\nVerified staffed interval"];
-  offer [label="Offer\nPatient choice and claims"];
-  move [label="Move\nOrigin, destination, operation key",fillcolor="#175957",fontcolor="white"];
-  outcome [label="Register outcome\nActual procedure reference",fillcolor="#fff5df",color="#bc9b60"];
-  finance [label="Ledger postings\nReceipts, costs and reversals"];
-  person -> surgery [label="one to many"]; surgery -> proof [label="one to many"]; surgery -> booking [label="over time"];
-  surgery -> offer [label="candidate"]; vacancy -> offer [label="successive offers"];
-  offer -> move [label="zero or one"]; booking -> move [label="source evidence"];
-  surgery -> outcome [label="matched actual",constraint=false];
-  move -> outcome [label="follow both slots",style=dashed];
-  outcome -> finance [label="linked by episode"];
-  {rank=same; booking; offer; proof}
+  graph [rankdir=TB, bgcolor="transparent", pad=0.08, nodesep=0.25, ranksep=0.35];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#9aada6", fillcolor="#f7f8f4", fontcolor="#203638"];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#556b64", fontcolor="#344c44", arrowsize=0.65];
+  person [label="Patient at this facility"];
+  surgery [label="Operative case\nProcedure and side", fillcolor="#194d46", fontcolor="white"];
+  booking [label="Hospital booking\nHistory of dates"];
+  outcome [label="Register entry\nActual operation"];
+  person -> surgery [label=" can have several"];
+  surgery -> booking [label=" is scheduled through"];
+  surgery -> outcome [label=" is matched after surgery"];
 }

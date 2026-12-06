@@ -12,14 +12,14 @@ digraph Containers {
     journal [label="Independent effect journal\nWrite-once markers and recovery generation",shape=cylinder,fillcolor="#faf0da",color="#bc9b60"];
     {rank=same; db; journal}
     {rank=same; web; worker}
-    web -> journal [label="before instructions"];
-    worker -> journal [label="before dispatch"];
-    web -> db [label="transaction"];
+    web -> journal [label="mark before handoff"];
+    worker -> journal [label="mark before dispatch"];
+    web -> db [label="commit staff command"];
     worker -> db [label="claim jobs / persist outcomes"];
   }
   source [label="Hospital and outcome sources\nApproved file or qualified adapter",fillcolor="#fff5df",color="#bc9b60"];
   {rank=same; browser; idp; source}
   browser -> web [label="HTTPS / session cookie"];
-  web -> idp [label="authenticate",dir=both];
-  source -> worker [label="observations / readback",dir=both];
+  web -> idp [label="verify staff identity"];
+  source -> worker [label="supply lists and outcomes"];
 }
