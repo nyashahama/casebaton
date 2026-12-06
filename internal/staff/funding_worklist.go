@@ -1,6 +1,7 @@
 package staff
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -29,12 +30,32 @@ type fundingWorklistItem struct {
 
 type fundingWorklist struct {
 	SessionID         string                `json:"sessionId"`
+	SessionUUID       string                `json:"sessionUuid"`
 	PublishedRevision *int64                `json:"publishedRevision"`
 	SourceObservedAt  *time.Time            `json:"sourceObservedAt"`
 	PublishedRowCount *int                  `json:"publishedRowCount"`
 	SourceStatus      string                `json:"sourceStatus"`
 	Items             []fundingWorklistItem `json:"items"`
 	NextCursor        *string               `json:"nextCursor"`
+}
+
+type worklistSessionDefault struct {
+	Ref, ID   string
+	Ambiguous bool
+}
+
+// Session bootstrap and worklist reads use the same visibility and ordering.
+func defaultWorklistSession(ctx context.Context, tx *sql.Tx, a Actor, source string) (worklistSessionDefault, error) {
+	var result worklistSessionDefault
+	err := tx.QueryRowContext(ctx, worklistSessionSQL+`
+		SELECT s.session_ref,s.id,
+		       EXISTS (SELECT FROM visible_sessions other WHERE other.session_ref=s.session_ref AND other.id<>s.id)
+		FROM selected_session s
+	`, a.FacilityID, a.StaffID, "", source, nil, nil).Scan(&result.Ref, &result.ID, &result.Ambiguous)
+	if errors.Is(err, sql.ErrNoRows) {
+		return result, nil
+	}
+	return result, err
 }
 
 type fundingCursor struct {
@@ -45,9 +66,18 @@ type fundingCursor struct {
 func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	q := r.URL.Query()
 	session, state := q.Get("sessionId"), q.Get("taskState")
-	if session == "" || len(session) > 200 {
+	uuid := q.Get("sessionUuid")
+	if len(session) > 200 || (uuid != "" && !fundingUUID.MatchString(uuid)) {
 		return Reply{}, problem(400, "invalid_session")
 	}
+	var sessionUUID, fallbackUUID any
+	if uuid != "" {
+		sessionUUID = uuid
+	} else if fundingUUID.MatchString(session) {
+		// Keep an ordinary source reference authoritative, even when shaped like a UUID.
+		fallbackUUID = session
+	}
+	explicitSession := session != "" || uuid != ""
 	if state == "" {
 		state = "unresolved"
 	}
@@ -80,21 +110,32 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	var matches int
 	// Read publication and permitted rows in one statement so a publish cannot split the view.
 	err := tx.QueryRowContext(r.Context(), fundingWorklistSQL, a.FacilityID, a.StaffID, session,
-		q.Get("source"), state, due, task, limit+1).Scan(
-		&result.SessionID, &result.PublishedRevision, &result.SourceObservedAt, &result.PublishedRowCount,
+		q.Get("source"), sessionUUID, fallbackUUID, state, due, task, limit+1).Scan(
+		&result.SessionID, &result.SessionUUID, &result.PublishedRevision, &result.SourceObservedAt, &result.PublishedRowCount,
 		&result.SourceStatus, &matches, &data,
 	)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Reply{}, problem(404, "session_not_found")
-	}
-	if err != nil {
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if explicitSession {
+			return Reply{}, problem(404, "session_not_found")
+		}
+		authorized, err := allowed(r.Context(), tx, a, "view_worklist", "any", nil)
+		if err != nil {
+			return Reply{}, err
+		}
+		if !authorized {
+			return Reply{}, problem(403, "not_permitted")
+		}
+		result.SourceStatus = "no_session"
+		result.Items = []fundingWorklistItem{}
+	case err != nil:
 		return Reply{}, err
-	}
-	if matches > 1 {
+	case explicitSession && matches > 1:
 		return Reply{}, problem(409, "session_ambiguous")
-	}
-	if err := json.Unmarshal(data, &result.Items); err != nil {
-		return Reply{}, err
+	default:
+		if err := json.Unmarshal(data, &result.Items); err != nil {
+			return Reply{}, err
+		}
 	}
 	if len(result.Items) > limit {
 		result.Items = result.Items[:limit]
@@ -112,35 +153,57 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	return Reply{Status: http.StatusOK, Body: result}, nil
 }
 
-// Check each booking's scope before applying the cursor or page limit.
-const fundingWorklistSQL = `
-	WITH sessions AS MATERIALIZED (
-		SELECT s.facility_id,s.id,s.session_ref,p.id AS publication_id,p.revision,p.expected_rows,p.extracted_at,
-		       src.list_max_age,published_epoch.active,
-		       staff_allowed($2,'view_worklist','facility',s.facility_id) AS whole_session
+// Scope the session before it can expose publication metadata or become the default.
+const worklistSessionSQL = `
+	WITH worklist_access AS MATERIALIZED (
+		SELECT staff_allowed($2,'view_worklist','facility',$1) AS whole_session
+	), visible_sessions AS MATERIALIZED (
+		SELECT s.facility_id,s.id,s.session_ref,s.slot,s.surgeon_id,s.published_import_id,
+		       src.list_max_age,access.whole_session
 		FROM theatre_session s
 		JOIN source_system src ON (src.facility_id,src.id)=(s.facility_id,s.source_id)
+		CROSS JOIN worklist_access access
+		WHERE s.facility_id=$1 AND ($3='' OR s.session_ref=$3 OR s.id=$6::uuid)
+		  AND ($4='' OR src.namespace=$4)
+		  AND ($5::uuid IS NULL OR s.id=$5)
+		  AND (access.whole_session OR EXISTS (
+			SELECT FROM booking_observation bo
+			JOIN booking b ON (b.facility_id,b.current_observation_id)=(bo.facility_id,bo.id)
+			WHERE (bo.facility_id,bo.session_id)=(s.facility_id,s.id)
+			  AND staff_allowed($2,'view_worklist','case',b.case_id)
+		  ))
+	), selected_session AS (
+		SELECT s.*,count(*) OVER () AS matches
+		FROM visible_sessions s
+		WHERE ($3<>'' OR $5::uuid IS NOT NULL OR s.surgeon_id IS NOT NULL)
+		  AND ($6::uuid IS NULL OR s.session_ref=$3 OR NOT EXISTS (
+		      SELECT FROM visible_sessions matching WHERE matching.session_ref=$3
+		  ))
+		ORDER BY CASE WHEN s.slot @> statement_timestamp() THEN 0
+		              WHEN lower(s.slot)>statement_timestamp() THEN 1 ELSE 2 END,
+		         CASE WHEN lower(s.slot)>statement_timestamp() THEN lower(s.slot) END,
+		         CASE WHEN upper(s.slot)<=statement_timestamp() THEN upper(s.slot) ELSE lower(s.slot) END DESC,
+		         s.id LIMIT 1
+	)
+`
+
+// Check each booking's scope before applying the cursor or page limit.
+const fundingWorklistSQL = worklistSessionSQL + `
+	, chosen AS (
+		SELECT s.*,p.id AS publication_id,p.revision,p.expected_rows,p.extracted_at,published_epoch.active
+		FROM selected_session s
 		LEFT JOIN roster_import p ON (p.facility_id,p.id)=(s.facility_id,s.published_import_id)
 		LEFT JOIN source_epoch published_epoch ON (published_epoch.facility_id,published_epoch.id)=(p.facility_id,p.epoch_id)
-		WHERE s.facility_id=$1 AND s.session_ref=$3 AND ($4='' OR src.namespace=$4)
 	), permitted_bookings AS MATERIALIZED (
 		SELECT b.facility_id,b.case_id,b.id AS booking_id,bo.session_id,bo.listed_procedure,bo.listed_side,
 		       obs.observed_at,epoch.active,src.list_max_age
-		FROM sessions s
+		FROM chosen s
 		JOIN booking_observation bo ON (bo.facility_id,bo.session_id)=(s.facility_id,s.id)
 		JOIN booking b ON (b.facility_id,b.current_observation_id)=(bo.facility_id,bo.id)
 		JOIN source_observation obs ON (obs.facility_id,obs.id)=(bo.facility_id,bo.source_observation_id)
 		JOIN source_epoch epoch ON (epoch.facility_id,epoch.id)=(obs.facility_id,obs.epoch_id)
 		JOIN source_system src ON (src.facility_id,src.id)=(epoch.facility_id,epoch.source_id)
 		WHERE s.whole_session OR staff_allowed($2,'view_worklist','case',b.case_id)
-	), visible_sessions AS (
-		SELECT s.*,count(*) OVER () AS matches
-		FROM sessions s
-		WHERE s.whole_session OR EXISTS (
-			SELECT FROM permitted_bookings b WHERE (b.facility_id,b.session_id)=(s.facility_id,s.id)
-		)
-	), chosen AS (
-		SELECT * FROM visible_sessions ORDER BY id LIMIT 1
 	), page AS (
 		SELECT v.case_id,c.waiting_list_ref,v.booking_id,v.case_version,v.task_id,v.task_state,v.funding_status,v.due_at,
 		       coalesce(v.owner_role,owner.subject) AS owner,
@@ -165,11 +228,11 @@ const fundingWorklistSQL = `
 			ORDER BY i.opened_at DESC,i.id LIMIT 1
 		) issue ON true
 		WHERE (s.publication_id IS NOT NULL OR issue.reason IS NOT NULL)
-		  AND ($5='all' OR v.task_state IN ('open','in_progress','awaiting_evidence'))
-		  AND ($6::timestamptz IS NULL OR (v.due_at,v.task_id) > ($6,$7::uuid))
-		ORDER BY v.due_at,v.task_id LIMIT $8
+		  AND ($7='all' OR v.task_state IN ('open','in_progress','awaiting_evidence'))
+		  AND ($8::timestamptz IS NULL OR (v.due_at,v.task_id) > ($8,$9::uuid))
+		ORDER BY v.due_at,v.task_id LIMIT $10
 	)
-	SELECT s.session_ref,s.revision,s.extracted_at,CASE WHEN s.whole_session THEN s.expected_rows END,
+	SELECT s.session_ref,s.id,s.revision,s.extracted_at,CASE WHEN s.whole_session THEN s.expected_rows END,
 	       CASE
 	         WHEN EXISTS (
 	           SELECT FROM source_issue i WHERE (i.facility_id,i.session_id)=(s.facility_id,s.id)
