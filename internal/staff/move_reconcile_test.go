@@ -63,7 +63,7 @@ func TestOpeningMoveReadbackKeepsClaimsUntilBothEndsAreKnown(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
 	instruct := strings.TrimSuffix(path, "/reconciliations") + "/execution-instructions"
 	first := staffTestRequestForSite(t, runtime, "booker", site)("POST", instruct, "{}", "\"2\"", "handoff", "")
 	if first.Code != 201 || !strings.Contains(first.Body.String(), `"instructionStatus":"issued"`) {

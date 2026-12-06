@@ -1,6 +1,6 @@
 // Verified intake: register a staffed session, a new patient and case, a waiting-list check
 // or a newly issued booking identity. Each form records what the clerk checked in the
-// hospital's own system. See docs/backend-intake.md.
+// hospital's own system. See docs/api/intake.md.
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';

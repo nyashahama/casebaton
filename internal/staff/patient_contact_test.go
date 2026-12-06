@@ -54,14 +54,14 @@ func patientContactJournalDir(t *testing.T) string {
 	return dir
 }
 
-func patientContactJournalSite(t *testing.T, dir string) LocalSite {
+func patientContactJournalSite(t *testing.T, dir string) Site {
 	t.Helper()
 	journal, err := OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	return LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1",
+	return Site{FacilityID: fundingTestID(1), FacilityCode: "F1",
 		Accounts: map[string]string{"clerk": "fixture-only"}, BookingJournal: journal}
 }
 

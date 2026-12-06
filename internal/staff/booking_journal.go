@@ -73,7 +73,7 @@ func (j *DirectoryBookingJournal) markEffect(ctx context.Context, facilityID, ef
 	if err := ctx.Err(); err != nil {
 		return "", false, err
 	}
-	if !fundingUUID.MatchString(facilityID) || !fundingUUID.MatchString(effectKey) {
+	if !uuidPattern.MatchString(facilityID) || !uuidPattern.MatchString(effectKey) {
 		return "", false, errors.New("invalid effect marker key")
 	}
 	current, err := j.generation()

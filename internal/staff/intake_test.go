@@ -173,7 +173,7 @@ func checkIntakeReply(t *testing.T, out *httptest.ResponseRecorder, status int) 
 
 func intakeTestUploader(t *testing.T, runtime *sql.DB) func(string, int, time.Time, time.Time, string) string {
 	t.Helper()
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: testStaffAccounts("clerk")}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: testStaffAccounts("clerk")}
 	send := staffHTTPTestClient(t, Handler(runtime, site, fstest.MapFS{}))
 	cookie := signInTestStaff(t, send, "clerk", site.Accounts["clerk"])
 	return func(session string, revision int, start, observed time.Time, row string) string {

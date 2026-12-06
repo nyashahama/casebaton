@@ -1,6 +1,6 @@
 # Verification and open risks
 
-Run `make test` to install the shipped migrations with a non-superuser owner and exercise the schema. The suite uses the runtime grants for the clerk’s list, the funding worklist and the booker’s move. It also checks simultaneous writes, reviewed register corrections, partial refunds and a restore into another database. All fixtures are synthetic. [Developer workflow](../DEVELOPMENT.md) · [Database schema](../db/README.md)
+Run `make test` to install the shipped migrations with a non-superuser owner and exercise the schema. The suite uses the runtime grants for the clerk’s list, the funding worklist and the booker’s move. It also checks simultaneous writes, reviewed register corrections, partial refunds and a restore into another database. All fixtures are synthetic. [Developer workflow](../../DEVELOPMENT.md) · [Database schema](../../db/README.md)
 
 Run `make test-staff-browser` to submit three synthetic CSVs through the clerk’s screen. The rejected file names record 2 and leaves the previous revision visible. A fresh upload publishes the corrected list. A second browser tries to save the old funding form, reloads the new surgeon and records the approval. The check drops the successful HTTP reply, recovers the receipt, then revokes access and checks that the restricted reference clears. The audit records the case read and the denied receipt. The approval reference stays out of the audit.
 
@@ -33,7 +33,7 @@ python3 tools/check_protocol.py
 python3 tools/render_handbook.py --check
 ```
 
-[Database experiment](../tools/check_claims.py) · [Finite protocol model](../tools/check_protocol.py)
+[Database experiment](../../tools/check_claims.py) · [Finite protocol model](../../tools/check_protocol.py)
 
 ## Acceptance matrix for implementation and site sign-off
 

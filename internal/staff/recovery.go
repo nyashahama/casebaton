@@ -42,7 +42,7 @@ func recoveryDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 }
 
 func recoveryVersion(r *http.Request, a Actor) error {
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return err
 	}
@@ -156,10 +156,10 @@ func resolveRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	id := strings.ToLower(r.PathValue("review"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}

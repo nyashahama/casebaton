@@ -1,49 +1,62 @@
 # CaseBaton
 
-**An engineering handbook for elective cataract surgery in South African private hospitals · 6 December 2026**
+CaseBaton helps a private hospital fill a theatre slot that has just come free with a patient who is ready to take it, and get the change right in the hospital's own booking system.
 
-On Friday, a patient booked for Wednesday accepts an earlier place on Monday’s theatre list. When can the coordinator tell them to come in?
+When a booking for Wednesday is released, CaseBaton gives the displaced patient a follow-up owner, checks that the theatre time is really staffed and finds an opted-in patient whose clinical, anaesthesia, resource and funding checks cover the new date. It makes one expiring offer. A named hospital booker changes the booking, and CaseBaton protects both slots until both ends have been read back from the hospital record. The register and ledger then show whether an extra operation actually happened.
 
-The hospital owns the booking. A named booker must make the change and check both days. CaseBaton keeps track of the offer, the evidence and who owes the patient a call.
+The first release covers adult elective cataract surgery at one South African private facility. The hospital stays the booking authority. All data in this repository is synthetic.
 
-[Follow the booking from Wednesday to Monday](design/booking-protocol.md)
+## Quick start
 
-Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Download raw file** and open the saved HTML in a browser. The chapters and diagram sources are the editable originals.
+You need Linux, Go, Node, PostgreSQL 18 and Python 3. `make setup` checks the exact versions and says what is missing. [Tool versions](DEVELOPMENT.md#tools-for-this-revision)
 
-## Read the design by question
+```sh
+make setup     # install pinned dependencies
+make staff     # build, start a local database and serve http://127.0.0.1:8090/staff
+make test      # run every check on disposable databases (about two minutes)
+```
 
-- [What does the coordinator see on Friday?](design/service.md) Workstations, roles and outstanding tasks.
-- [Which list is current after a rejected upload?](design/list-and-funding.md) Follow one funding task from the clerk’s import to the liaison’s verified decision.
-- [Who can change the hospital list?](design/architecture.md) System boundaries and the staff application.
-- [Which record follows the patient when the date changes?](design/records.md) Patients, procedures and bookings.
-- [What if the hospital reply never comes back?](design/booking-protocol.md#what-to-do-after-the-acknowledgement-is-lost) Recovery and patient contact.
-- [What does a site need to connect?](design/interfaces.md) Imports, staff commands and adapter contracts.
-- [Who may see or change a case?](design/access-safety.md) Access, privacy and clinical safety.
-- [How does the duty team recover after an outage?](design/operations.md) Deployment, monitoring and recovery.
-- [Did moving the patient actually add an operation?](design/evaluation.md) Pilot measures and delivery.
-- [Why start with a hospital booker?](design/decisions.md) Architecture decisions and when to revisit them.
-- [What still needs to be demonstrated?](design/verification.md) Design checks and site acceptance.
-- [Where does the evidence come from?](design/sources.md) Published records, standards and source code.
+`make staff-accounts` prints the rehearsal sign-ins, and `make help` lists every target. To call the API directly, follow [Try it locally](docs/api/README.md#try-it-locally).
 
-## Run the staff worklist
+## How it fits together
 
-Run `make setup` and `make staff` to open the clerk’s worklist. A clerk can publish a corrected theatre list. An assigned funding liaison can review the new surgeon and record the cover for that booking. The rehearsal guide gives the two sign-ins and sample files. [Run the staff rehearsal](DEVELOPMENT.md#run-the-staff-rehearsal)
+```
+browser ── staffweb/ (React) ──► casebaton-staff (Go) ──► PostgreSQL
+                                   │  staff API, list-import worker,
+                                   │  offer-expiry worker
+                                   └► booking journal on independent storage
+casebaton-migrate (Go) ── applies db/migrations and provisions a facility
+```
 
-To work directly with the database, run `make setup`, `make run` and `make test`. Open `make sql` to inspect the same schema the release binary installs. The guides show how to set up a workstation, who owns each module, and which records to follow when a theatre list changes. [Developer workflow](DEVELOPMENT.md) · [Database schema](db/README.md)
+- **One Go binary per facility** serves the staff API, the background workers and the built browser app on one origin.
+- **PostgreSQL enforces the hard rules.** Row security scopes every facility table, and constraints stop two moves from claiming the same patient, room or surgeon time. Each command's write, receipt and audit event commit in one transaction.
+- **Every command is idempotent and versioned.** A lost reply can be recovered by its key, and a stale write is refused rather than merged.
+- **The hospital record wins.** CaseBaton never assumes a booking changed. Staff confirm it by reading both ends of the move back from the hospital.
 
-## The design in one minute
+[System architecture](docs/design/architecture.md) · [Architecture decisions](docs/design/decisions.md)
 
-1. Import the hospital’s published list, or let a clerk record a verified observation. Show when the source was last checked. Reconcile ambiguous identities before using a case.
-2. Give each outstanding requirement one owner and a due time. A staff member records evidence from the responsible party. A change in date, side, procedure or provider can invalidate earlier evidence.
-3. Register an opening only after the hospital confirms both the release and the available staffed time. Keep a separate follow-up for the patient whose surgery fell off the list.
-4. Screen an opted-in reserve against clinical priority, resources, staff, the new date and funding. One clerk makes one offer. A decline, expiry or failed call preserves the patient’s existing place.
-5. Record the proposed move before touching the hospital booking. Keep local claims on the patient and affected intervals. If the outcome is uncertain, the claims persist until staff reconcile both ends against the hospital record.
-6. Link the final register, the patient’s former slot and the facility’s eventual collections. Compare completed operations in comparable staffed sessions and follow the effect on waiting patients.
+## Repository map
 
-The local staff API supports list publication, readiness, offers, hospital readback, patient-contact records, register and finance reconciliation, reports and recovery. The synthetic rehearsal covers adult elective cataract cases at one facility. Site identity, clinical policy, live hospital and ledger connections, and financial return still require facility evidence. The integration guide lists the staff roles, queues, commands and receipts. [Backend API integration](docs/backend-api.md)
+| Path | What it holds |
+| --- | --- |
+| `cmd/casebaton-staff/` | Staff server entry point: flags, sign-in setup and workers |
+| `cmd/casebaton-migrate/` | Migration and facility provisioning command |
+| `internal/staff/` | Staff API handlers, workers and sign-in. Start with its [package overview](internal/staff/doc.go) and `routes.go` |
+| `internal/migrate/` | Migration runner with a hash-checked ledger |
+| `db/` | SQL migrations, runtime grants, provisioning scripts and SQL tests. [Database guide](db/README.md) |
+| `staffweb/` | React and TypeScript staff app used for the rehearsal, embedded in the Go binary |
+| `site/` | Static marketing site. [Site guide](site/README.md) |
+| `tools/` | Python scripts for the local database, checks and handbook |
+| `docs/` | Design, API reference, operations and the generated handbook |
 
-Go runs the staff API and background worker. PostgreSQL holds the workflow records. The rehearsal app uses React and TypeScript with TanStack Router. Vite builds its browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
+## Documentation
 
-## Maintain this package
+| If you want to… | Read |
+| --- | --- |
+| Understand the problem and the design | [Overview](docs/overview.md), then the [booking protocol](docs/design/booking-protocol.md) |
+| Build a client against the API | [Staff API](docs/api/README.md) |
+| Change the code or schema | [Developer workflow](DEVELOPMENT.md), [Contributing](CONTRIBUTING.md) and the [database guide](db/README.md) |
+| Run it at a hospital | [Facility setup](docs/facility-setup.md) and [operations](docs/design/operations.md) |
+| Look up a term | [Glossary](docs/glossary.md) |
 
-Edit the chapters, then run `.venv/bin/python tools/render_handbook.py` from this directory. The renderer uses Python-Markdown and Graphviz to rebuild the handbook and diagrams. `make test` checks the generated files and local references. The single HTML file includes the recovery example and downloadable SQL, so readers can use both offline.
+The [documentation index](docs/README.md) lists every page. [docs/handbook.html](docs/handbook.html) is the same material as one offline page with diagrams. On GitHub, choose **Download raw file** and open it in a browser.

@@ -106,10 +106,10 @@ func requestPriorityDeparture(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 		return Reply{}, err
 	}
 	openingID := strings.ToLower(r.PathValue("opening"))
-	if !fundingUUID.MatchString(openingID) {
+	if !uuidPattern.MatchString(openingID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -119,7 +119,7 @@ func requestPriorityDeparture(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 	}
 	input.CaseID = strings.ToLower(input.CaseID)
 	input.Reason = strings.TrimSpace(input.Reason)
-	if !fundingUUID.MatchString(input.CaseID) || len(input.Reason) < 10 || len(input.Reason) > 500 {
+	if !uuidPattern.MatchString(input.CaseID) || len(input.Reason) < 10 || len(input.Reason) > 500 {
 		return Reply{}, problem(http.StatusUnprocessableEntity, "reason_required")
 	}
 	if err := requireCase(r.Context(), tx, a, "view_case", input.CaseID); err != nil {
@@ -159,10 +159,10 @@ type departureDecision struct {
 
 func decidePriorityDeparture(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	id := strings.ToLower(r.PathValue("departure"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}

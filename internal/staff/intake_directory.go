@@ -11,7 +11,7 @@ import (
 
 func intakeOptions(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	source := strings.ToLower(r.PathValue("source"))
-	if !fundingUUID.MatchString(source) {
+	if !uuidPattern.MatchString(source) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	ctx := r.Context()

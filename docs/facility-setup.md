@@ -77,4 +77,4 @@ psql -X -v ON_ERROR_STOP=1 -v facility_id="$FACILITY_ID" -v approver_id="$APPROV
   -v contact=true -v exports=false -f db/set_site_controls.sql
 ```
 
-The export switch also requires an active retention policy. The facility supplies its retention and data-rights procedures, the independent journal storage and the evidence for hospital acceptance. Compare reconciled operations, delays and costs with usual practice before attributing a gain to CaseBaton. [Site verification](../design/verification.md) · [Pilot evaluation](../design/evaluation.md)
+The export switch also requires an active retention policy. The facility supplies its retention and data-rights procedures, the independent journal storage and the evidence for hospital acceptance. Compare reconciled operations, delays and costs with usual practice before attributing a gain to CaseBaton. [Site verification](design/verification.md) · [Pilot evaluation](design/evaluation.md)

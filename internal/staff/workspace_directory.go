@@ -33,7 +33,7 @@ type workspaceCase struct {
 // Return only cases visible to this actor and their current booked list rows.
 func workspaceDirectory(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	cursor := r.URL.Query().Get("after")
-	if cursor != "" && !fundingUUID.MatchString(cursor) {
+	if cursor != "" && !uuidPattern.MatchString(cursor) {
 		return Reply{}, problem(400, "invalid_cursor")
 	}
 	rows, err := tx.QueryContext(r.Context(), `

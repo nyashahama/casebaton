@@ -149,7 +149,7 @@ func assignDuty(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		valid = valid || code == input.DutyCode
 	}
 	now := time.Now()
-	if !valid || !fundingUUID.MatchString(input.StaffID) || !input.Until.After(now) || input.Until.After(now.Add(14*24*time.Hour)) {
+	if !valid || !uuidPattern.MatchString(input.StaffID) || !input.Until.After(now) || input.Until.After(now.Add(14*24*time.Hour)) {
 		return Reply{}, problem(http.StatusUnprocessableEntity, "invalid_duty")
 	}
 	return runSiteCommandWithGrant(r, tx, a, assignDutyOperation, manageDuty, "duty_assignment", input, func() (siteCommandResult, error) {

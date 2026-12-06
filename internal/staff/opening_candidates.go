@@ -91,7 +91,7 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		return Reply{}, err
 	}
 	id := strings.ToLower(r.PathValue("opening"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 
@@ -112,7 +112,7 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		}
 		data, err := base64.RawURLEncoding.DecodeString(value)
 		if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.OpeningID != id ||
-			!fundingUUID.MatchString(cursor.CaseID) || !fundingUUID.MatchString(cursor.PolicyID) ||
+			!uuidPattern.MatchString(cursor.CaseID) || !uuidPattern.MatchString(cursor.PolicyID) ||
 			cursor.OpeningVersion < 1 || cursor.Rank < 1 || cursor.WaitingSince.IsZero() {
 			return Reply{}, problem(http.StatusBadRequest, "invalid_cursor")
 		}

@@ -164,7 +164,7 @@ type memberActionInput struct {
 // recordMemberAction assigns or removes a role, suspends or restores a member, or corrects their profile.
 func recordMemberAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	memberID := strings.ToLower(r.PathValue("staff"))
-	if !fundingUUID.MatchString(memberID) {
+	if !uuidPattern.MatchString(memberID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	var input memberActionInput
@@ -173,7 +173,7 @@ func recordMemberAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	}
 	if input.PracticeID != nil {
 		*input.PracticeID = strings.ToLower(*input.PracticeID)
-		if !fundingUUID.MatchString(*input.PracticeID) {
+		if !uuidPattern.MatchString(*input.PracticeID) {
 			return Reply{}, problem(http.StatusBadRequest, "invalid_practice")
 		}
 	}
@@ -227,7 +227,7 @@ func (s *server) inviteMember(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 	}
 	if input.PracticeID != nil {
 		*input.PracticeID = strings.ToLower(*input.PracticeID)
-		if !fundingUUID.MatchString(*input.PracticeID) {
+		if !uuidPattern.MatchString(*input.PracticeID) {
 			return Reply{}, problem(http.StatusBadRequest, "invalid_practice")
 		}
 	}
@@ -255,7 +255,7 @@ func (s *server) inviteMember(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 
 func withdrawInvitation(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	id := strings.ToLower(r.PathValue("invitation"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	return runSiteCommandWithGrant(r, tx, a, withdrawInviteOperation, manageMembership, "staff_invitation", id, func() (siteCommandResult, error) {
@@ -290,7 +290,7 @@ func readAuditLog(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if cursor := q.Get("cursor"); cursor != "" {
 		at, id, ok := strings.Cut(cursor, "_")
 		parsed, err := time.Parse(time.RFC3339Nano, at)
-		if !ok || err != nil || !fundingUUID.MatchString(id) {
+		if !ok || err != nil || !uuidPattern.MatchString(id) {
 			return Reply{}, problem(http.StatusBadRequest, "invalid_cursor")
 		}
 		beforeAt, beforeID = &parsed, &id

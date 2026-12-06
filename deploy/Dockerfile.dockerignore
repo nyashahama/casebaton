@@ -8,5 +8,5 @@ staffweb/dist
 deploy/.env
 deploy/secrets
 deploy/data
-handbook.html
-diagrams
+docs/handbook.html
+docs/diagrams

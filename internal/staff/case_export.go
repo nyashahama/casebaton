@@ -18,10 +18,10 @@ func prepareCaseExport(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	caseID := strings.ToLower(r.PathValue("case"))
-	if !fundingUUID.MatchString(caseID) {
+	if !uuidPattern.MatchString(caseID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", caseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
 	var input struct {
@@ -78,7 +78,7 @@ func readCaseExport(r *http.Request, tx *sql.Tx, a Actor, lock bool) (caseExport
 	if err := requireFacilityCommand(r, tx, a, exportCaseOperation); err != nil {
 		return ex, err
 	}
-	if !fundingUUID.MatchString(ex.id) {
+	if !uuidPattern.MatchString(ex.id) {
 		return ex, problem(http.StatusNotFound, "not_found")
 	}
 	query := `
@@ -101,7 +101,7 @@ func caseExportDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	ctx := r.Context()
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", ex.caseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", ex.caseID); err != nil {
 		return Reply{}, err
 	}
 	if err := permitExport(ctx, tx, a); err != nil {
@@ -139,10 +139,10 @@ func revokeCaseExport(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", ex.caseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", ex.caseID); err != nil {
 		return Reply{}, err
 	}
-	expected, err := fundingExpectedVersion(r)
+	expected, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}

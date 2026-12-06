@@ -179,7 +179,7 @@ func raiseFinanceQuery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	}
 	input.CaseID = strings.ToLower(input.CaseID)
 	input.Question = strings.TrimSpace(input.Question)
-	if !fundingUUID.MatchString(input.CaseID) || input.Question == "" || len(input.Question) > 1000 {
+	if !uuidPattern.MatchString(input.CaseID) || input.Question == "" || len(input.Question) > 1000 {
 		return Reply{}, problem(http.StatusUnprocessableEntity, "invalid_query")
 	}
 	return runSiteCommandWithGrant(r, tx, a, raiseQueryOperation, manageFinanceQuery, "finance_query", input, func() (siteCommandResult, error) {
@@ -205,7 +205,7 @@ type answerInput struct {
 
 func answerFinanceQuery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	id := strings.ToLower(r.PathValue("query"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	var input answerInput

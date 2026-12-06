@@ -11,29 +11,41 @@ import markdown
 
 
 ROOT = Path(__file__).resolve().parents[1]
+DOCS = ROOT / "docs"
+HANDBOOK = DOCS / "handbook.html"
 TOOLS = ROOT / "tools"
 # Each entry sets the chapter's link ID, source file and name in the contents.
 CHAPTERS = [
-    ("overview", "README.md", "Overview"),
-    ("booking-protocol", "design/booking-protocol.md", "Booking protocol"),
-    ("service", "design/service.md", "Service and workstations"),
-    ("list-and-funding", "design/list-and-funding.md", "List imports and funding checks"),
-    ("architecture", "design/architecture.md", "System architecture"),
-    ("records", "design/records.md", "Records and invariants"),
-    ("interfaces", "design/interfaces.md", "Interfaces and contracts"),
-    ("backend-api", "docs/backend-api.md", "Backend API integration"),
-    ("backend-intake", "docs/backend-intake.md", "Verified patient and session intake"),
-    ("backend-clinical-review", "docs/backend-clinical-review.md", "Clinical list review"),
-    ("backend-reporting", "docs/backend-reporting.md", "Reporting method and pilot evidence"),
-    ("facility-backend", "docs/facility-backend.md", "Run a single facility"),
-    ("access-safety", "design/access-safety.md", "Access and clinical safety"),
-    ("operations", "design/operations.md", "Deployment and operations"),
-    ("evaluation", "design/evaluation.md", "Evaluation and delivery"),
-    ("decisions", "design/decisions.md", "Architecture decisions"),
+    ("overview", "docs/overview.md", "Overview"),
+    ("booking-protocol", "docs/design/booking-protocol.md", "Booking protocol"),
+    ("service", "docs/design/service.md", "Service and workstations"),
+    ("list-and-funding", "docs/design/list-and-funding.md", "List imports and funding checks"),
+    ("architecture", "docs/design/architecture.md", "System architecture"),
+    ("records", "docs/design/records.md", "Records and invariants"),
+    ("interfaces", "docs/design/interfaces.md", "Interfaces and contracts"),
+    ("requirements", "docs/requirements.md", "Functional requirements"),
+    ("api", "docs/api/README.md", "Staff API"),
+    ("api-lists", "docs/api/lists-and-sources.md", "API: lists and sources"),
+    ("api-intake", "docs/api/intake.md", "API: verified intake"),
+    ("api-work", "docs/api/work-and-evidence.md", "API: work and evidence"),
+    ("api-clinical-review", "docs/api/clinical-review.md", "API: clinical list review"),
+    ("api-offers", "docs/api/openings-and-offers.md", "API: openings and offers"),
+    ("api-moves", "docs/api/moves-and-contact.md", "API: moves and contact"),
+    ("api-outcomes", "docs/api/outcomes-and-reports.md", "API: outcomes and reports"),
+    ("api-recovery", "docs/api/recovery-and-export.md", "API: recovery and export"),
+    ("api-site", "docs/api/site-administration.md", "API: site administration and email"),
+    ("reporting-method", "docs/design/reporting-method.md", "Reporting method"),
+    ("facility-setup", "docs/facility-setup.md", "Run a single facility"),
+    ("access-safety", "docs/design/access-safety.md", "Access and clinical safety"),
+    ("operations", "docs/design/operations.md", "Deployment and operations"),
+    ("evaluation", "docs/design/evaluation.md", "Evaluation and delivery"),
+    ("decisions", "docs/design/decisions.md", "Architecture decisions"),
     ("development", "DEVELOPMENT.md", "Developer workflow"),
+    ("contributing", "CONTRIBUTING.md", "Contributing"),
     ("database", "db/README.md", "Database schema"),
-    ("verification", "design/verification.md", "Verification and risks"),
-    ("sources", "design/sources.md", "Source notes"),
+    ("verification", "docs/design/verification.md", "Verification and risks"),
+    ("sources", "docs/design/sources.md", "Source notes"),
+    ("glossary", "docs/glossary.md", "Glossary"),
 ]
 
 
@@ -64,8 +76,8 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
     # A link can start in a chapter's folder or point to a heading on the same page.
     target = (source.parent / url.path).resolve() if url.path else source
     if not target.is_relative_to(ROOT):
-        raise ValueError(f"Reference outside design directory: {raw}")
-    if target == ROOT / "handbook.html":
+        raise ValueError(f"Reference outside the repository: {raw}")
+    if target == HANDBOOK:
         link.set(attr, "#overview")
     elif target in chapter_paths:
         slug = chapter_paths[target]
@@ -146,14 +158,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    diagrams = sorted((ROOT / "diagrams").glob("*.dot"))
+    diagrams = sorted((DOCS / "diagrams").glob("*.dot"))
     for graph in diagrams:
         svg = subprocess.check_output(["dot", "-Tsvg", str(graph)])
         output(graph.with_suffix(".svg"), svg, args.check)
     chapter_paths = {(ROOT / name).resolve(): slug for slug, name, _ in CHAPTERS}
-    listed = {path for path in chapter_paths if path.parent == ROOT / "design"}
-    if listed != set((ROOT / "design").glob("*.md")):
-        raise ValueError("Chapter index and design directory differ")
+    # Every page under docs/ is a chapter, except the index that links them for GitHub readers.
+    on_disk = set(DOCS.rglob("*.md")) - {DOCS / "README.md"}
+    if not on_disk <= set(chapter_paths):
+        raise ValueError(f"Add these pages to CHAPTERS: {sorted(str(p.relative_to(ROOT)) for p in on_disk - set(chapter_paths))}")
     # Check internal links after every chapter has supplied its heading IDs.
     anchors, links = set(), set()
     ids = set(chapter_paths.values())
@@ -175,7 +188,7 @@ def main():
 <details class="mobile"><summary>Design contents</summary><nav aria-label="Mobile design chapters">{nav}</nav></details>
 <main>{''.join(pages)}</main></div><script>{js}</script></body></html>
 """
-    output(ROOT / "handbook.html", page.encode(), args.check)
+    output(HANDBOOK, page.encode(), args.check)
     print(f"{'Checked' if args.check else 'Built'} {len(pages)} chapters, {len(diagrams)} diagrams, "
           f"{len(links)} distinct external references and all local links.")
 

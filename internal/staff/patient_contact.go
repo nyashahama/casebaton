@@ -28,7 +28,7 @@ type contactProof struct {
 func (p *contactProof) valid() bool {
 	for _, id := range []*string{&p.BookingID, &p.BookingObservationID, &p.PermissionID} {
 		*id = strings.ToLower(*id)
-		if !fundingUUID.MatchString(*id) {
+		if !uuidPattern.MatchString(*id) {
 			return false
 		}
 	}
@@ -241,7 +241,7 @@ func patientContactDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
 	body := moveCommandBody(m)

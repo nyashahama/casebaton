@@ -11,10 +11,10 @@ import (
 func getCaseOutcomes(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	ctx := r.Context()
 	caseID := strings.ToLower(r.PathValue("case"))
-	if !fundingUUID.MatchString(caseID) {
+	if !uuidPattern.MatchString(caseID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", caseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
 	canReviewRegister, err := allowed(ctx, tx, a, registerOutcomeOperation, "case", caseID)
@@ -86,7 +86,7 @@ func getSlotDispositions(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
 	var rows json.RawMessage

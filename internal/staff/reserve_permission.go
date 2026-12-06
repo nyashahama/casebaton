@@ -86,7 +86,7 @@ func recordReservePermission(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 	if err := requireCase(r.Context(), tx, a, "view_case", lockedCase); err != nil {
 		return Reply{}, err
 	}
-	expected, err := fundingExpectedVersion(r)
+	expected, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -145,10 +145,10 @@ func reservePermissionDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 		return Reply{}, err
 	}
 	caseID := strings.ToLower(r.PathValue("case"))
-	if !fundingUUID.MatchString(caseID) {
+	if !uuidPattern.MatchString(caseID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", caseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
 	result := reserveChoice{CaseID: caseID}
@@ -181,7 +181,7 @@ func reserveReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := json.Unmarshal(reply.Body.(json.RawMessage), &choice); err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", choice.CaseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", choice.CaseID); err != nil {
 		return Reply{}, err
 	}
 	return reply, nil

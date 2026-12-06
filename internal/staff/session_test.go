@@ -12,7 +12,7 @@ import (
 
 // Signed-out requests must be rejected before any tenant data is read.
 func TestSignedOutAndUnknownRoutes(t *testing.T) {
-	site := LocalSite{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1", SessionRef: "S11"}
+	site := Site{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1", SessionRef: "S11"}
 	api := newServer(nil, site, fstest.MapFS{"index.html": {Data: []byte("Staff app")}})
 	for _, test := range []struct {
 		path   string
@@ -36,7 +36,7 @@ func TestSignedOutAndUnknownRoutes(t *testing.T) {
 
 // Local credentials must only be accepted from a browser on this same origin.
 func TestLocalLoginBoundary(t *testing.T) {
-	site := LocalSite{Accounts: map[string]string{"clerk": "only-for-this-test"}}
+	site := Site{Accounts: map[string]string{"clerk": "only-for-this-test"}}
 	server := newServer(nil, site, fstest.MapFS{})
 	for _, test := range []struct {
 		host, origin, password string

@@ -40,8 +40,8 @@ func recordCaseEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 func readinessProof(input fundingSubmission, facility string) bool {
 	if readinessCapability(input.Kind) == "" || input.Scope.FacilityID != facility || input.Scope.PlanID != "" ||
 		input.ObservedAt.IsZero() ||
-		(input.BookingID != "" && !fundingUUID.MatchString(input.BookingID)) ||
-		(input.OpeningID != "" && (input.BookingID != "" || !fundingUUID.MatchString(input.OpeningID) || input.OpeningVersion < 1)) ||
+		(input.BookingID != "" && !uuidPattern.MatchString(input.BookingID)) ||
+		(input.OpeningID != "" && (input.BookingID != "" || !uuidPattern.MatchString(input.OpeningID) || input.OpeningVersion < 1)) ||
 		(input.OpeningID == "" && input.OpeningVersion != 0) {
 		return false
 	}
@@ -69,7 +69,7 @@ func recordReadinessEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 	if err := requireCase(r.Context(), tx, a, readinessCapability(input.Kind), caseID); err != nil {
 		return Reply{}, err
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -85,7 +85,7 @@ func recordReadinessEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 		Input   fundingSubmission
 	}{caseID, version, input}
 	authorizeReplay := func() error {
-		return holdFundingCaseAccess(r.Context(), tx, a, readinessCapability(input.Kind), caseID)
+		return holdCaseAccess(r.Context(), tx, a, readinessCapability(input.Kind), caseID)
 	}
 	return runAuthorizedCommand(r, tx, a, readinessOperation, "readiness_evidence", intent, http.StatusOK, authorizeReplay, func() (siteCommandResult, error) {
 		return applyReadinessEvidence(r, tx, a, caseID, version, input)
@@ -292,6 +292,6 @@ func readinessReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if !ok || readinessCapability(kind) == "" {
 			return problem(404, "not_found")
 		}
-		return holdFundingCaseAccess(r.Context(), tx, a, readinessCapability(kind), caseID)
+		return holdCaseAccess(r.Context(), tx, a, readinessCapability(kind), caseID)
 	})
 }

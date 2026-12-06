@@ -1,5 +1,5 @@
 # One facility on one host: PostgreSQL, the staff service and Caddy for HTTPS.
-# Guide: docs/facility-backend.md#deploy-on-one-host
+# Guide: docs/facility-setup.md#deploy-on-one-host
 #
 #   deploy/make-secrets.sh                      # once: passwords, folders, .env
 #   docker compose -f deploy/compose.yaml run --rm setup   # migrate, grant, provision

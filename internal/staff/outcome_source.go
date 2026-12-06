@@ -27,7 +27,7 @@ type outcomeObservationInput struct {
 
 func recordOutcomeObservation(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	sourceID := strings.ToLower(r.PathValue("source"))
-	if !fundingUUID.MatchString(sourceID) {
+	if !uuidPattern.MatchString(sourceID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	if err := requireSource(r.Context(), tx, a, recordOutcomeObservationOperation, sourceID); err != nil {

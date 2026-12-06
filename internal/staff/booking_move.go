@@ -37,7 +37,7 @@ type moveRecord struct {
 
 func readMove(ctx context.Context, tx *sql.Tx, a Actor, id string, lock bool) (moveRecord, error) {
 	var m moveRecord
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return m, problem(http.StatusNotFound, "not_found")
 	}
 	query := `
@@ -75,7 +75,7 @@ func moveDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
 	if m.SubmittedAt != nil {
@@ -102,7 +102,7 @@ func runMoveCommand(r *http.Request, tx *sql.Tx, a Actor, operation string, inpu
 	if err := requireCase(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
-	expected, err := fundingExpectedVersion(r)
+	expected, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -125,7 +125,7 @@ func runMoveCommand(r *http.Request, tx *sql.Tx, a Actor, operation string, inpu
 		return Reply{}, err
 	}
 	// The case can move to a different practice before a caller retries.
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
 	return reply, nil

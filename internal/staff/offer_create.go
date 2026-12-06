@@ -29,10 +29,10 @@ func createOffer(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	openingID := strings.ToLower(r.PathValue("opening"))
-	if !fundingUUID.MatchString(openingID) {
+	if !uuidPattern.MatchString(openingID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -42,7 +42,7 @@ func createOffer(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	}
 	for _, id := range []*string{&input.CaseID, &input.PolicyID, &input.OriginObservationID, &input.DestinationObservationID} {
 		*id = strings.ToLower(*id)
-		if !fundingUUID.MatchString(*id) {
+		if !uuidPattern.MatchString(*id) {
 			return Reply{}, problem(http.StatusBadRequest, "invalid_offer_context")
 		}
 	}
@@ -65,7 +65,7 @@ func createOffer(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	// A replay also needs current case access. The saved receipt does not grant it.
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", input.CaseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", input.CaseID); err != nil {
 		return Reply{}, err
 	}
 	return reply, nil
@@ -251,25 +251,4 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 	return siteCommandResult{target: offerID, body: map[string]any{
 		"offerId": offerID, "caseId": input.CaseID, "openingId": openingID, "state": "open", "version": 1, "expiresAt": expiry,
 	}}, nil
-}
-
-func readOfferReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (Reply, error) {
-	return readScopedCaseReceipt(r, tx, a, operation, operation)
-}
-
-func readScopedCaseReceipt(r *http.Request, tx *sql.Tx, a Actor, operation, grant string) (Reply, error) {
-	reply, err := readSiteCommandReceiptWithGrant(r, tx, a, operation, grant)
-	if err != nil {
-		return Reply{}, err
-	}
-	var result struct {
-		CaseID string `json:"caseId"`
-	}
-	if err := json.Unmarshal(reply.Body.(json.RawMessage), &result); err != nil {
-		return Reply{}, err
-	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", result.CaseID); err != nil {
-		return Reply{}, err
-	}
-	return reply, nil
 }

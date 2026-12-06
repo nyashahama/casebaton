@@ -12,10 +12,10 @@ const withdrawOpeningOperation = "withdraw_opening"
 
 func withdrawOpening(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	id := strings.ToLower(r.PathValue("opening"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}

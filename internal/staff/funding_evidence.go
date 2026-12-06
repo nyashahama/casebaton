@@ -9,7 +9,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,10 +78,10 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return Reply{}, err
 	}
-	expected, versionErr := fundingExpectedVersion(r)
+	expected, versionErr := expectedVersion(r)
 	input, digest, validBody := decodeFundingSubmission(r)
 	if err == nil {
-		if err := holdFundingCaseAccess(ctx, tx, a, "verify_funding", caseID); err != nil {
+		if err := holdCaseAccess(ctx, tx, a, "verify_funding", caseID); err != nil {
 			return Reply{}, err
 		}
 		if prior.CaseID != caseID || versionErr != nil || prior.Version != expected || !validBody || !bytes.Equal(prior.Digest, digest[:]) {
@@ -237,37 +236,13 @@ func fundingReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireCase(r.Context(), tx, a, "verify_funding", prior.CaseID); err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(r.Context(), tx, a, "verify_funding", prior.CaseID); err != nil {
+	if err := holdCaseAccess(r.Context(), tx, a, "verify_funding", prior.CaseID); err != nil {
 		return Reply{}, err
 	}
 	if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
 		return Reply{}, err
 	}
 	return Reply{Status: http.StatusOK, Body: prior.Result}, nil
-}
-
-func staffIdempotencyKey(r *http.Request) (string, error) {
-	key := r.Header.Get("Idempotency-Key")
-	if strings.TrimSpace(key) == "" || len(key) > 200 || !utf8.ValidString(key) || len(r.Header.Values("Idempotency-Key")) != 1 ||
-		strings.IndexFunc(key, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {
-		return "", problem(400, "invalid_idempotency_key")
-	}
-	return key, nil
-}
-
-func fundingExpectedVersion(r *http.Request) (int64, error) {
-	header := r.Header.Get("If-Match")
-	if header == "" {
-		return 0, problem(428, "version_required")
-	}
-	if len(r.Header.Values("If-Match")) != 1 || len(header) < 3 || header[0] != '"' || header[len(header)-1] != '"' {
-		return 0, problem(400, "invalid_version")
-	}
-	n, err := strconv.ParseInt(header[1:len(header)-1], 10, 64)
-	if err != nil || n < 1 || strconv.Quote(strconv.FormatInt(n, 10)) != header {
-		return 0, problem(400, "invalid_version")
-	}
-	return n, nil
 }
 
 func decodeFundingSubmission(r *http.Request) (fundingSubmission, [sha256.Size]byte, bool) {
@@ -301,10 +276,10 @@ func (s fundingSubmission) hasProof(facility string) bool {
 	}
 	// Booking requests keep their original body and digest. An opening also pins its version.
 	if s.OpeningID != "" {
-		if s.BookingID != "" || !fundingUUID.MatchString(s.OpeningID) || s.OpeningVersion < 1 {
+		if s.BookingID != "" || !uuidPattern.MatchString(s.OpeningID) || s.OpeningVersion < 1 {
 			return false
 		}
-	} else if s.OpeningVersion != 0 || !fundingUUID.MatchString(s.BookingID) {
+	} else if s.OpeningVersion != 0 || !uuidPattern.MatchString(s.BookingID) {
 		return false
 	}
 	for _, value := range []string{s.Issuer, s.SourceRef, s.Scope.PlanID, s.Scope.ProviderID, s.Scope.Procedure, s.Scope.Side} {

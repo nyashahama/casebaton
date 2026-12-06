@@ -43,11 +43,11 @@ type staffTestSender func(method, path, body, version, key, operation string) *h
 
 func staffTestRequest(t *testing.T, db *sql.DB, actor string) staffTestSender {
 	t.Helper()
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: testStaffAccounts(actor)}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: testStaffAccounts(actor)}
 	return staffTestRequestForSite(t, db, actor, site)
 }
 
-func staffTestRequestForSite(t *testing.T, db *sql.DB, actor string, site LocalSite) staffTestSender {
+func staffTestRequestForSite(t *testing.T, db *sql.DB, actor string, site Site) staffTestSender {
 	t.Helper()
 	send := staffHTTPTestClient(t, Handler(db, site, fstest.MapFS{}))
 	cookie := signInTestStaff(t, send, actor, site.Accounts[actor])

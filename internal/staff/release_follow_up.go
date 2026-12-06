@@ -21,7 +21,7 @@ func releaseFollowUpDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		return Reply{}, err
 	}
 	id := strings.ToLower(r.PathValue("booking"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	var observationID, disposition, sessionID string
@@ -66,10 +66,10 @@ func recordReleaseFollowUp(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 	}
 	input.BookingID = strings.ToLower(r.PathValue("booking"))
 	input.ObservationID = strings.ToLower(input.ObservationID)
-	if !fundingUUID.MatchString(input.BookingID) {
+	if !uuidPattern.MatchString(input.BookingID) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
-	if !fundingUUID.MatchString(input.ObservationID) {
+	if !uuidPattern.MatchString(input.ObservationID) {
 		return Reply{}, problem(http.StatusBadRequest, "invalid_booking_observation")
 	}
 	// Include the path in the digest so the same key can't be used on another booking.

@@ -7,12 +7,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"regexp"
 	"strconv"
 	"time"
 )
-
-var fundingUUID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 type fundingWorklistItem struct {
 	CaseID           string    `json:"caseId"`
@@ -58,7 +55,7 @@ func defaultWorklistSession(ctx context.Context, tx *sql.Tx, a Actor, source str
 	return result, err
 }
 
-type fundingCursor struct {
+type dueTaskCursor struct {
 	DueAt  time.Time `json:"dueAt"`
 	TaskID string    `json:"taskId"`
 }
@@ -67,13 +64,13 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	q := r.URL.Query()
 	session, state := q.Get("sessionId"), q.Get("taskState")
 	uuid := q.Get("sessionUuid")
-	if len(session) > 200 || (uuid != "" && !fundingUUID.MatchString(uuid)) {
+	if len(session) > 200 || (uuid != "" && !uuidPattern.MatchString(uuid)) {
 		return Reply{}, problem(400, "invalid_session")
 	}
 	var sessionUUID, fallbackUUID any
 	if uuid != "" {
 		sessionUUID = uuid
-	} else if fundingUUID.MatchString(session) {
+	} else if uuidPattern.MatchString(session) {
 		// Keep an ordinary source reference authoritative, even when shaped like a UUID.
 		fallbackUUID = session
 	}
@@ -92,14 +89,14 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		}
 		limit = n
 	}
-	var cursor fundingCursor
+	var cursor dueTaskCursor
 	var due, task any
 	if raw := q.Get("cursor"); raw != "" {
 		if len(raw) > 256 {
 			return Reply{}, problem(400, "invalid_cursor")
 		}
 		decoded, err := base64.RawURLEncoding.DecodeString(raw)
-		if err != nil || json.Unmarshal(decoded, &cursor) != nil || cursor.DueAt.IsZero() || !fundingUUID.MatchString(cursor.TaskID) {
+		if err != nil || json.Unmarshal(decoded, &cursor) != nil || cursor.DueAt.IsZero() || !uuidPattern.MatchString(cursor.TaskID) {
 			return Reply{}, problem(400, "invalid_cursor")
 		}
 		due, task = cursor.DueAt, cursor.TaskID
@@ -140,7 +137,7 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if len(result.Items) > limit {
 		result.Items = result.Items[:limit]
 		last := result.Items[limit-1]
-		payload, err := json.Marshal(fundingCursor{DueAt: last.DueAt, TaskID: last.TaskID})
+		payload, err := json.Marshal(dueTaskCursor{DueAt: last.DueAt, TaskID: last.TaskID})
 		if err != nil {
 			return Reply{}, err
 		}

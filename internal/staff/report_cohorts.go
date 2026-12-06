@@ -86,7 +86,7 @@ func defineReportCohort(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, problem(http.StatusUnprocessableEntity, "invalid_reporting_cohort")
 	}
 	for _, member := range input.Cases {
-		if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", member.CaseID); err != nil {
+		if err := holdCaseAccess(r.Context(), tx, a, "view_case", member.CaseID); err != nil {
 			return Reply{}, err
 		}
 	}

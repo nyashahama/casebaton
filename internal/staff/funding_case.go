@@ -38,17 +38,17 @@ func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireCase(ctx, tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", caseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
 	var booking any
 	query := r.URL.Query()
 	opening := query.Get("openingId")
-	if query.Has("openingId") && (len(query["openingId"]) != 1 || !fundingUUID.MatchString(opening) || query.Has("bookingId")) {
+	if query.Has("openingId") && (len(query["openingId"]) != 1 || !uuidPattern.MatchString(opening) || query.Has("bookingId")) {
 		return Reply{}, problem(400, "invalid_funding_target")
 	}
 	if id := query.Get("bookingId"); id != "" {
-		if !fundingUUID.MatchString(id) {
+		if !uuidPattern.MatchString(id) {
 			return Reply{}, problem(404, "not_found")
 		}
 		booking = id
@@ -85,20 +85,6 @@ func readFundingTarget(ctx context.Context, tx *sql.Tx, a Actor, caseID string, 
 		return readOpeningFunding(ctx, tx, a, caseID, openingID, includeEvidence)
 	}
 	return readFundingCase(ctx, tx, a, caseID, bookingID, includeEvidence)
-}
-
-// A practice can change while the grant and assignment are still active.
-func holdFundingCaseAccess(ctx context.Context, tx *sql.Tx, a Actor, capability, caseID string) error {
-	var found string
-	err := tx.QueryRowContext(ctx, "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR SHARE",
-		a.FacilityID, caseID).Scan(&found)
-	if errors.Is(err, sql.ErrNoRows) {
-		return problem(404, "not_found")
-	}
-	if err != nil {
-		return err
-	}
-	return requireCase(ctx, tx, a, capability, caseID)
 }
 
 func readFundingCase(ctx context.Context, tx *sql.Tx, a Actor, caseID string, bookingID any, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {
