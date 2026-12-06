@@ -49,7 +49,7 @@ func recordSlotDisposition(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 func appendSlotDisposition(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, in slotDispositionInput) (siteCommandResult, error) {
 	var result siteCommandResult
 	ctx := r.Context()
-	if _, _, _, err := readOutcomeSource(r, tx, a, in.SourceObservationID); err != nil {
+	if _, _, _, err := readOutcomeSource(r, tx, a, in.SourceObservationID, slotWitnessKind); err != nil {
 		return result, err
 	}
 	var endpointID string

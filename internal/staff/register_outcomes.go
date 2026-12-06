@@ -8,7 +8,7 @@ import (
 
 func appendRegisterOutcome(r *http.Request, tx *sql.Tx, a Actor, caseID string, in registerOutcomeInput) (siteCommandResult, error) {
 	var result siteCommandResult
-	epoch, namespace, observed, err := readOutcomeSource(r, tx, a, in.SourceObservationID)
+	epoch, namespace, observed, err := readOutcomeSource(r, tx, a, in.SourceObservationID, registerWitnessKind)
 	if err != nil {
 		return result, err
 	}

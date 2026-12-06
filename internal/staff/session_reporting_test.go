@@ -75,8 +75,8 @@ func TestOpeningSessionReportsFreezeCoverageAndSuppressSmallCells(t *testing.T) 
 	casePath := "/cases/" + fundingTestID(40) + "/outcomes"
 	reportPath := "/reports/sessions"
 	caseVersion := outcomeCaseVersion(t, runtime, "clerk", fundingTestID(40))
-	first := clerk("POST", casePath, registerTestBody(80, happened, "completed"), caseVersion, "op", 201)
-	secondOp := strings.Replace(registerTestBody(82, happened, "completed"), "register-1", "register-2", 1)
+	first := clerk("POST", casePath, registerTestBody(180, happened, "completed"), caseVersion, "op", 201)
+	secondOp := strings.Replace(registerTestBody(182, happened, "completed"), "register-1", "register-2", 1)
 	clerk("POST", "/cases/"+fundingTestID(41)+"/outcomes", secondOp, outcomeCaseVersion(t, runtime, "clerk", fundingTestID(41)), "op-2", 201)
 	cutoff := reportTestCutoff(t, admin)
 	body := postSessionReportBody(cutoff, nil)
@@ -97,7 +97,7 @@ func TestOpeningSessionReportsFreezeCoverageAndSuppressSmallCells(t *testing.T) 
 	if discrepancy["suppressed"] != true || discrepancy["numerator"] != nil {
 		t.Fatalf("small unresolved-link cell: %v", discrepancy)
 	}
-	correction := outcomeRegisterCorrection(t, registerTestBody(81, happened, "voided"), first["registerRevisionId"])
+	correction := outcomeRegisterCorrection(t, registerTestBody(181, happened, "voided"), first["registerRevisionId"])
 	clerk("POST", casePath, correction, outcomeCaseVersion(t, runtime, "clerk", fundingTestID(40)), "void", 201)
 	secondCutoff := reportTestCutoff(t, admin)
 	clerk("POST", reportPath, postSessionReportBody(secondCutoff, nil), "", "stale-run", 412)
@@ -125,7 +125,7 @@ func TestOpeningSessionReportAppliesFinanceReversalAndStricterCurrentPrivacy(t *
 		VALUES (id(1),id(10),'record_finance_posting','test_report','facility',id(13),now());
 	`)
 	clerk := openingTestCall(t, runtime, "clerk")
-	procedure := registerTestBody(80, happened, "completed")
+	procedure := registerTestBody(180, happened, "completed")
 	date := happened.UTC().Format("2006-01-02")
 	record := func(caseNumber int, body, key string) map[string]any {
 		t.Helper()
@@ -134,10 +134,10 @@ func TestOpeningSessionReportAppliesFinanceReversalAndStricterCurrentPrivacy(t *
 	}
 	record(40, procedure, "op-1")
 	record(41, strings.Replace(procedure, "register-1", "register-2", 1), "op-2")
-	firstReceipt := record(40, financeTestBody(84, "receipt-1", "collection", 16000, date, nil), "receipt-1")
-	record(41, financeTestBody(84, "receipt-2", "collection", 12000, date, nil), "receipt-2")
-	record(40, financeTestBody(84, "cost-1", "lens", 2000, date, nil), "cost-1")
-	record(41, financeTestBody(84, "cost-2", "lens", 2000, date, nil), "cost-2")
+	firstReceipt := record(40, financeTestBody(184, "receipt-1", "collection", 16000, date, nil), "receipt-1")
+	record(41, financeTestBody(184, "receipt-2", "collection", 12000, date, nil), "receipt-2")
+	record(40, financeTestBody(184, "cost-1", "lens", 2000, date, nil), "cost-1")
+	record(41, financeTestBody(184, "cost-2", "lens", 2000, date, nil), "cost-2")
 
 	reportPath := "/reports/sessions"
 	query := reportPath + "?cohortId=" + fundingTestID(880)
@@ -151,7 +151,7 @@ func TestOpeningSessionReportAppliesFinanceReversalAndStricterCurrentPrivacy(t *
 		t.Fatalf("wait time from recorded entry: %v", measure)
 	}
 
-	record(40, financeTestBody(85, "refund", "reversal", -11000, date, firstReceipt["postingId"]), "refund")
+	record(40, financeTestBody(185, "refund", "reversal", -11000, date, firstReceipt["postingId"]), "refund")
 	clerk("POST", reportPath, postSessionReportBody(reportTestCutoff(t, admin), first["runId"]), "", "report-2", 201)
 	current := clerk("GET", query, "", "", "", 200)
 	if measure := reportMetric(t, current, "settled_facility_collections"); measure["numerator"] != "17000" {

@@ -330,9 +330,15 @@ The named clerk with `record_patient_contact` sends `POST /moves/{moveId}/patien
 
 The supported outcomes are `delivered`, `not_reached`, `wrong_recipient`, `ambiguous` and `cancelled`. The `201` gives an `outcomeId`, `attemptId`, outcome, `commandId` and any remaining callback. A witnessed `delivered` or `cancelled` result settles the attempt and resolves its callback when the booking and permissions still permit confirmation. After `not_reached`, `wrong_recipient` or `ambiguous`, append a final result to the same attempt using a new key and a distinct witness reference. The original result remains in history. A new key for a repeated uncertain result or a result after settlement returns `409 contact_outcome_already_recorded`. Reusing a witness reference for settlement returns `409 contact_result_reference_reused`. Recover each receipt with its own key and `Command-Operation: record_patient_contact`. Contact detail shows the latest result. Witness references stay in the database.
 
+## Witness outcome source evidence
+
+Send `POST /sources/{sourceId}/outcome-observations` with an `Idempotency-Key` and the current `record_outcome_observation` grant for that source. The body identifies the witness kind as `register`, `finance` or `slot`. Supply `reference` as an opaque record reference and `observedAt` as the RFC 3339 time you checked it. Use a source record ID or revision reference in the `reference` field.
+
+The service holds the active source epoch until the write commits. A `201` returns `sourceObservationId`, `sourceId`, `epochId`, `kind`, `observedAt` and `commandId`. Recover the receipt using `Command-Operation: record_outcome_observation`. Use the observation ID in the corresponding outcome command. New outcome commands require a matching witness kind. Historical records and their receipts remain readable. Register corrections require a witness from the original operation's epoch.
+
 ## Record operative register and finance outcomes
 
-Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Match` and an `Idempotency-Key`. The signed-in reviewer needs current case access and the relevant command grant. Each input uses a previously recorded facility `sourceObservationId` to establish the authority namespace, epoch and observation time.
+Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Match` and an `Idempotency-Key`. The signed-in reviewer needs current case access and the relevant command grant. Each input uses a facility `sourceObservationId` of the matching witness kind to establish the authority namespace, epoch and observation time.
 
 - For an operative-register entry, send `kind: "register"` and a `register` object with `sourceObservationId`, `operationRef`, `sessionId`, `procedureCode`, `side`, `happenedAt` and `disposition`. Use `completed`, `cancelled`, `deferred` or `voided`. The completion must fall in its stated session. `bookingId` and `moveId` are optional corroborating links. The command returns `registerEntryId` and `registerRevisionId`. A correction adds a new source observation and `previousRevisionId` to the same operation reference. A reviewed case-link correction also sends `previousCaseId` and `caseCorrectionRef` and requires current access and command grants for both cases.
 - For a finance entry, send `kind: "finance"` and a `finance` object with `sourceObservationId`, `postingRef`, `kind`, `currency`, integer `amountMinor` and date `postedOn`. `settledOn` is optional. Collections and costs use positive amounts. A `reversal` uses a negative amount and `reversesPostingId` from the same case, ledger and currency. Its amount cannot exceed the outstanding balance. A reversal keeps the original posting and gets a separate `postingId`.
@@ -341,7 +347,7 @@ A `201` returns the record IDs, `caseVersion` and `commandId`. Recover it with `
 
 ## Record a move slot's disposition
 
-Send `POST /moves/{moveId}/slot-dispositions` with the current **move** version in `If-Match`, an `Idempotency-Key`, `endpointKind` (`origin` or `destination`), `sourceObservationId` and `disposition`. The reviewer needs `record_slot_disposition` at facility scope and current access to the move's case.
+Send `POST /moves/{moveId}/slot-dispositions` with the current **move** version in `If-Match`, an `Idempotency-Key`, `endpointKind` (`origin` or `destination`), `sourceObservationId` and `disposition`. The reviewer needs `record_slot_disposition` at facility scope, current access to the move's case and a `slot` source witness.
 
 Use `unresolved`, `idle`, `closed` or `censored` for a reviewed state. For `staffed_opening`, include `successorOpeningId` for fresh evidence in the same slot. For `completed`, include the current `registerRevisionId` for a recorded operation in that slot. A slot disposition always records evidence against the selected endpoint and has its own revision. To correct it, pass the current `slotRevisionId` as `previousRevisionId`. A move or slot disposition cannot create a completed register operation. Recover a `201` with `Command-Operation: record_slot_disposition`.
 

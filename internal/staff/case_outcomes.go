@@ -217,13 +217,13 @@ func caseOutcomeReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) 
 }
 
 // The reference is resolved in its recorded source's namespace and epoch.
-func readOutcomeSource(r *http.Request, tx *sql.Tx, a Actor, id string) (epoch, namespace string, observed time.Time, err error) {
+func readOutcomeSource(r *http.Request, tx *sql.Tx, a Actor, id, kind string) (epoch, namespace string, observed time.Time, err error) {
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT o.epoch_id,s.namespace,o.observed_at FROM source_observation o
 		JOIN source_epoch e ON (e.facility_id,e.id)=(o.facility_id,o.epoch_id)
 		JOIN source_system s ON (s.facility_id,s.id)=(e.facility_id,e.source_id)
-		WHERE (o.facility_id,o.id)=($1,$2) AND o.observed_at<=clock_timestamp()
-	`, a.FacilityID, id).Scan(&epoch, &namespace, &observed)
+		WHERE (o.facility_id,o.id,o.observation_kind)=($1,$2,$3) AND o.observed_at<=clock_timestamp()
+	`, a.FacilityID, id, kind).Scan(&epoch, &namespace, &observed)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(http.StatusUnprocessableEntity, "outcome_source_unavailable")
 	}

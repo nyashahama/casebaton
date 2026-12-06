@@ -8,7 +8,7 @@ import (
 
 func appendFinancePosting(r *http.Request, tx *sql.Tx, a Actor, caseID string, in financePostingInput) (siteCommandResult, error) {
 	var result siteCommandResult
-	epoch, namespace, observed, err := readOutcomeSource(r, tx, a, in.SourceObservationID)
+	epoch, namespace, observed, err := readOutcomeSource(r, tx, a, in.SourceObservationID, financeWitnessKind)
 	if err != nil {
 		return result, err
 	}

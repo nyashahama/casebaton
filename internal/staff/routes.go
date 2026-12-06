@@ -10,6 +10,7 @@ import (
 func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
 	const prefix = "/v1/facilities/{facility}"
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/outcome-observations", s.withStaff("source_observation", recordOutcomeObservation))
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
 	s.mux.HandleFunc("GET "+prefix+"/tasks", s.withStaff("work_task", listAssignedTasks))
@@ -67,6 +68,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return taskReceipt(r, tx, a)
 		case sourceIssueOperation, identityReplacementOperation:
 			return sourceReviewReceipt(r, tx, a, r.Header.Get("Command-Operation"))
+		case recordOutcomeObservationOperation:
+			return readOutcomeObservationReceipt(r, tx, a)
 		case manageReportCohortOperation:
 			return readSiteCommandReceipt(r, tx, a, manageReportCohortOperation)
 		case prepareSessionReportOperation:
