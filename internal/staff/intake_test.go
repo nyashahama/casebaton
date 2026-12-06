@@ -27,7 +27,9 @@ func TestOpeningVerifiedIntake(t *testing.T) {
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
 		VALUES (id(1),id(11),'verify_funding','funding_liaison','practice',id(21),id(13),now()),
 		       (id(1),id(11),'manage_task','funding_liaison','practice',id(21),id(13),now()),
-		       (id(1),id(13),'view_case','clinician','practice',id(21),id(13),now());
+		       (id(1),id(13),'view_case','clinician','practice',id(21),id(13),now()),
+		       (id(1),id(13),'manage_task','clinician','practice',id(21),id(13),now()),
+		       (id(1),id(13),'verify_clinical','clinician','practice',id(21),id(13),now());
 	`)
 	clerk := staffTestRequest(t, runtime, "clerk")
 	liaison := staffTestRequest(t, runtime, "liaison")
@@ -294,4 +296,89 @@ func TestOpeningNewDestinationReadback(t *testing.T) {
 		t.Fatalf("fresh readback could not confirm changed destination ID: %v", result)
 	}
 	assertMoveClaims(t, admin, 0, 0)
+}
+
+func TestOpeningIntakeRequiresQualifiedAssignees(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,source_id,granted_by,valid_from)
+		VALUES (id(1),id(10),'register_intake_case','clerk','source',id(22),id(13),now());
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
+		SELECT id(1),id(actor),capability,role,'practice',id(21),id(13),now()
+		FROM (VALUES (11,'verify_funding','funding_liaison'),(11,'manage_task','funding_liaison'),
+		             (12,'view_case','funding_liaison'),(12,'verify_funding','funding_liaison'),
+		             (13,'view_case','clinician')) g(actor,capability,role);
+	`)
+	clerk := staffTestRequest(t, runtime, "clerk")
+	path := "/sources/" + fundingTestID(22) + "/cases"
+	observed := time.Now().UTC().Add(-time.Minute).Truncate(time.Second)
+	intake := func(tag string, clinical, funding int) *httptest.ResponseRecorder {
+		t.Helper()
+		body := fmt.Sprintf(`{"epochId":%q,"patientIssuer":"H1","patientId":%q,"caseRef":%q,"practiceId":%q,
+			"clinicalOwnerId":%q,"fundingLiaisonId":%q,"procedureCode":"CATARACT","side":"left","planRef":"A",
+			"priority":"routine","waitingSince":%q,"waitingListRef":%q,"reference":"official-case/W1","observedAt":%q}`,
+			fundingTestID(23), "P-"+tag, "C-"+tag, fundingTestID(21), fundingTestID(clinical), fundingTestID(funding),
+			observed.Add(-7*24*time.Hour).Format(time.RFC3339), "W-"+tag, observed.Format(time.RFC3339))
+		return clerk("POST", path, body, "", tag, "")
+	}
+	t.Run("clinical_owner_needs_verification_and_task_access", func(t *testing.T) {
+		result := checkIntakeReply(t, intake("view-only", 13, 11), 422)
+		if result["code"] != "intake_assignment_without_authority" {
+			t.Fatalf("view-only clinician returned %v", result)
+		}
+	})
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
+		VALUES (id(1),id(13),'verify_clinical','clinician','practice',id(21),id(13),now());
+	`)
+	t.Run("clinical_verification_alone_cannot_open_assigned_work", func(t *testing.T) {
+		checkIntakeReply(t, intake("clinical-no-tasks", 13, 11), 422)
+	})
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
+		VALUES (id(1),id(13),'manage_task','clinician','practice',id(21),id(13),now());
+	`)
+	t.Run("funding_verification_alone_cannot_open_assigned_work", func(t *testing.T) {
+		result := checkIntakeReply(t, intake("funding-no-tasks", 13, 12), 422)
+		if result["code"] != "intake_assignment_without_authority" {
+			t.Fatalf("funding liaison without assigned task access returned %v", result)
+		}
+	})
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
+		VALUES (id(1),id(13),'verify_funding','funding_liaison','practice',id(21),id(13),now()),
+		       (id(1),id(12),'manage_task','funding_liaison','practice',id(21),id(13),now());
+	`)
+	t.Run("task_access_alone_cannot_confirm_clinical_work", func(t *testing.T) {
+		checkIntakeReply(t, intake("no-clinical-verify", 12, 11), 422)
+	})
+	t.Run("cross_qualified_staff_can_own_both_tasks", func(t *testing.T) {
+		result := checkIntakeReply(t, intake("cross-qualified", 13, 13), 201)
+		var duties int
+		err := admin.QueryRowContext(t.Context(), `
+			SELECT count(*) FROM casebaton.case_assignment
+			WHERE (facility_id,case_id,staff_id)=(fixture.id(1),$1,fixture.id(13))
+			  AND duty IN ('clinical','funding')
+		`, result["caseId"]).Scan(&duties)
+		if err != nil || duties != 2 {
+			t.Fatalf("cross-qualified owner did not receive both duties: %d, %v", duties, err)
+		}
+	})
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
+		VALUES (id(1),id(12),'verify_clinical','clinician','practice',id(21),id(13),now());
+		UPDATE staff SET principal_kind='connector' WHERE (facility_id,staff.id)=(id(1),id(12));
+	`)
+	t.Run("connector_grants_do_not_make_a_staff_assignee", func(t *testing.T) {
+		checkIntakeReply(t, intake("connector-clinical", 12, 11), 409)
+		checkIntakeReply(t, intake("connector-funding", 13, 12), 409)
+	})
+	var intakeCases int
+	err := admin.QueryRowContext(t.Context(), `
+		SELECT count(*) FROM casebaton.operative_case
+		WHERE facility_id=fixture.id(1) AND waiting_list_ref LIKE 'W-%'
+	`).Scan(&intakeCases)
+	if err != nil || intakeCases != 1 {
+		t.Fatalf("expected one case from the qualified intake: %d, %v", intakeCases, err)
+	}
 }

@@ -199,7 +199,9 @@ func (w intakeWrite) intakeCase(ctx context.Context, tx *sql.Tx, in intakeCaseIn
 		    priority,priority_assigned_at,waiting_since,waiting_list_ref)
 		SELECT $1,$2,p.id,c.id,$6::text,$7::text,nullif($8,''),$9,$12,$10,$11::text
 		FROM practice p JOIN staff c USING(facility_id) JOIN staff f USING(facility_id)
-		WHERE (p.facility_id,p.id,c.id,f.id)=($1,$3,$4,$5) AND c.inactive_at IS NULL AND f.inactive_at IS NULL
+		WHERE (p.facility_id,p.id,c.id,f.id)=($1,$3,$4,$5)
+		  AND c.inactive_at IS NULL AND f.inactive_at IS NULL
+		  AND c.principal_kind='staff' AND f.principal_kind='staff'
 		  AND NOT EXISTS (SELECT FROM operative_case prior WHERE prior.facility_id=$1
 		      AND (prior.waiting_list_ref=$11 OR (prior.person_id,prior.procedure_code,prior.side)=($2,$6,$7)))
 		RETURNING id,version
@@ -221,8 +223,12 @@ func (w intakeWrite) intakeCase(ctx context.Context, tx *sql.Tx, in intakeCaseIn
 	// A named owner needs the site's applicable grants. Intake creates only the
 	// assignment, which never grants a new capability to a staff member.
 	var eligible bool
-	err = tx.QueryRowContext(ctx, `SELECT staff_allowed($1,'view_case','case',$3)
-		AND staff_allowed($2,'view_case','case',$3) AND staff_allowed($2,'verify_funding','case',$3)`,
+	err = tx.QueryRowContext(ctx, `
+		SELECT staff_allowed($1,'view_case','case',$3)
+		   AND staff_allowed($1,'manage_task','case',$3) AND staff_allowed($1,'verify_clinical','case',$3)
+		   AND staff_allowed($2,'view_case','case',$3)
+		   AND staff_allowed($2,'manage_task','case',$3) AND staff_allowed($2,'verify_funding','case',$3)
+	`,
 		in.ClinicalOwnerID, in.FundingLiaisonID, id).Scan(&eligible)
 	if err == nil && !eligible {
 		return "", 0, problem(http.StatusUnprocessableEntity, "intake_assignment_without_authority")
