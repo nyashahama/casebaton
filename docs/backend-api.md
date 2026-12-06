@@ -67,6 +67,29 @@ The assigned liaison needs `verify_funding`. Other staff with case access see th
 
 A `200` returns the receipt, funding status, case version and the current target URL. Use `record_case_evidence` to recover it. A changed opening version returns `412 opening_version_changed`. An inactive, stale or disputed opening returns `422 requirements_unmet` with a reason and the source owner when available.
 
+## Review reserve candidates for an opening
+
+`GET /openings/{openingId}/candidates?limit=50` requires the facility's `review_opening_candidates` grant. Case access still applies to each row. The response includes `openingId`, `openingVersion`, `policyId`, `serviceDate`, `usableUntil`, `holdReason`, `offersEnabled`, `items` and `nextCursor`. Pass `nextCursor` as `cursor` until it is null. The limit is 1 to 100. A changed policy or opening version returns `409 candidate_context_changed` for an older page cursor.
+
+Each item carries the case ID and waiting-list label, current booking ID if one exists, priority, waiting time, permission version, `eligible` and `blockers`. Current and withdrawn reserve choices are visible within the caller's case grants. A withdrawn choice is blocked. Results are ordered by site priority, waiting time and case ID. Use `offersEnabled` to distinguish a readiness review from a site allowed to make offers.
+
+The site policy must supply a `candidateReview` rule. It lists priority tiers in order and names the required, opening-specific checks. These include clinical, anaesthesia and resources. The funding check is required separately. Each check needs a current verified record for the candidate's procedure, side and provider on the proposed date. Earlier booking funding, an unverified origin, a capacity or contact hold, conflicting claims and unmet preferences all block eligibility.
+
+```json
+{
+  "candidateReview": {
+    "priorityOrder": ["urgent", "routine"],
+    "requirements": [
+      {"kind": "clinical", "maxAgeHours": 24},
+      {"kind": "anaesthesia", "maxAgeHours": 24},
+      {"kind": "resources", "maxAgeHours": 24}
+    ]
+  }
+}
+```
+
+These values are for the synthetic rehearsal. A site without a valid rule returns `422 candidate_policy_required`. An unmapped clinical priority blocks the affected case. Blockers such as `funding_required`, `clinical_required` and `capacity_occupied` tell the client what to show. The response keeps source references and contact details in their original records.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
