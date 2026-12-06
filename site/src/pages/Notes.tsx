@@ -1,16 +1,18 @@
 import type { ReactNode } from 'react';
+import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
+import { TheatreLight } from '../components/Light';
 import { PageHero } from '../components/PageHero';
-import { Arrow, delay, Mark } from '../components/ui';
+import { Arrow, delay } from '../components/ui';
 import { notes } from '../routes';
 import NotFound from './NotFound';
 
 type Slug = (typeof notes)[number]['slug'];
 
-const meta: Record<Slug, { date: string; iso: string; read: string; topic: string; art: 'dawn' | 'noon' | 'dusk' }> = {
-  'the-hospital-owns-the-booking': { date: '2 December 2026', iso: '2026-12-02', read: '4 min read', topic: 'Authority', art: 'dawn' },
-  'when-the-reply-never-comes-back': { date: '18 November 2026', iso: '2026-11-18', read: '5 min read', topic: 'Uncertainty', art: 'dusk' },
-  'a-moved-date-is-not-an-extra-operation': { date: '4 November 2026', iso: '2026-11-04', read: '4 min read', topic: 'Measurement', art: 'noon' },
+const meta: Record<Slug, { date: string; iso: string; read: string; topic: string}> = {
+  'the-hospital-owns-the-booking': { date: '2 December 2026', iso: '2026-12-02', read: '4 min read', topic: 'Authority' },
+  'when-the-reply-never-comes-back': { date: '18 November 2026', iso: '2026-11-18', read: '5 min read', topic: 'Uncertainty' },
+  'a-moved-date-is-not-an-extra-operation': { date: '4 November 2026', iso: '2026-11-04', read: '4 min read', topic: 'Measurement' },
 };
 
 const bodies: Record<Slug, ReactNode> = {
@@ -73,13 +75,15 @@ const bodies: Record<Slug, ReactNode> = {
   ),
 };
 
+const icons: Record<string, IconName> = { Authority: 'building', Uncertainty: 'clock', Measurement: 'chart' };
+
 function NoteCard({ slug, title, description, feature }: { slug: Slug; title: string; description: string; feature?: boolean }) {
   const m = meta[slug];
   return (
     <a className={`note-card ${feature ? 'is-feature' : ''}`} href={`/notes/${slug}/`}>
       <div className="note-card-art" aria-hidden="true">
-        <img src={`/art/${m.art}-small.webp`} alt="" loading="lazy" />
-        <Mark size={feature ? 44 : 28} />
+        <TheatreLight variant="card" />
+        <span className={`note-card-object tone-${m.topic.toLowerCase()}`}><Icon name={icons[m.topic]} size={feature ? 34 : 24} /></span>
       </div>
       <div className="note-card-text">
         <p className="eyebrow">{m.topic} · <time dateTime={m.iso}>{m.date}</time></p>
@@ -95,7 +99,7 @@ export function NoteIndex() {
   const [first, ...rest] = notes;
   return (
     <Page current="/notes/">
-      <PageHero eyebrow="Field notes" title={<>The thinking <span className="dim">behind the protocol.</span></>} lede="Short notes on the design decisions behind CaseBaton: authority, uncertainty, measurement and the patient call." art="none" />
+      <PageHero eyebrow="Field notes" title={<>The thinking <span className="dim">behind the protocol.</span></>} lede="Short notes on the design decisions behind CaseBaton: authority, uncertainty, measurement and the patient call." />
       <section className="section-tight notes-section">
         <div className="wrap notes-grid">
           <div data-reveal><NoteCard {...first} feature /></div>
@@ -116,13 +120,11 @@ export function NotePage({ slug }: { slug: string }) {
       <article className="note">
         <header className="note-head wrap-narrow">
           <a className="note-back small" href="/notes/"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>Field notes</a>
-          <p className="eyebrow" data-reveal>{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</p>
-          <h1 className="h1" data-reveal style={delay(60)}>{note.title}</h1>
-          <p className="lead" data-reveal style={delay(120)}>{note.description}</p>
+          <p className="eyebrow rise">{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</p>
+          <h1 className="h1 rise" style={delay(60)}>{note.title}</h1>
+          <p className="lead rise" style={delay(120)}>{note.description}</p>
         </header>
-        <div className="note-art wrap" aria-hidden="true" data-reveal style={delay(160)}>
-          <img src={`/art/${m.art}.webp`} alt="" />
-        </div>
+        <div className="note-rule wrap-narrow" aria-hidden="true" />
         <div className="prose wrap-narrow note-body">{bodies[note.slug]}</div>
         <footer className="wrap-narrow note-foot">
           <p className="small muted">Written by the CaseBaton team. Examples use fictional cases.</p>

@@ -44,7 +44,7 @@ export default function Security() {
         eyebrow="Security and privacy"
         title={<>Patient trust is part <span className="dim">of the protocol.</span></>}
         lede="Health information is special personal information under POPIA. CaseBaton is designed so that each person sees only what their role needs, and every action can be explained afterwards."
-        art="noon"
+       
       >
         <Button href="/contact/?topic=security" arrow>Review with your information officer</Button>
       </PageHero>

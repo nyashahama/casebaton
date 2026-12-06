@@ -37,7 +37,7 @@ export const notes = [
 
 export const routes: Route[] = [
   {
-    path: '/', file: 'index.html', page: 'home', preload: '/art/dawn.webp',
+    path: '/', file: 'index.html', page: 'home',
     title: 'CaseBaton | Elective theatre coordination',
     description: 'When a theatre slot opens at short notice, CaseBaton shows who is ready to take it, what the hospital has confirmed, and who calls the patient next.',
   },
