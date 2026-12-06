@@ -80,7 +80,7 @@ func insertOpening(r *http.Request, tx *sql.Tx, a Actor, input openingApproval) 
 	var bookingID string
 	err := tx.QueryRowContext(ctx, `
 		SELECT booking_id FROM work_task
-		WHERE (facility_id,id)=($1,$2) AND requirement_kind='displacement_follow_up'
+		WHERE (facility_id,id)=($1,$2) AND requirement_kind IN ('displacement_follow_up','patient_follow_up')
 		  AND context_kind='booking' AND state IN ('open','in_progress','awaiting_evidence')
 	`, a.FacilityID, input.TaskID).Scan(&bookingID)
 	if errors.Is(err, sql.ErrNoRows) {

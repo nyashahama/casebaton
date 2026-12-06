@@ -353,7 +353,6 @@ func prepareImportedTasks(ctx context.Context, tx *sql.Tx, job queuedImport) err
 		FROM booking_observation o JOIN operative_case c ON (c.facility_id,c.id) = (o.facility_id,o.case_id)
 		CROSS JOIN LATERAL (
 			SELECT 'funding' AS kind WHERE o.disposition = 'booked'
-			UNION ALL SELECT 'patient_follow_up' WHERE o.disposition = 'cancelled'
 			UNION ALL SELECT 'clinical_list_review' WHERE (o.listed_procedure,o.listed_side) <> (c.procedure_code,c.side)
 		) t
 		LEFT JOIN LATERAL (

@@ -12,7 +12,7 @@ const releaseFollowUpOperation = "record_release_follow_up"
 
 type releasedBooking struct {
 	bookingID, observationID, caseID, sessionID string
-	disposition, epochID, ownerID, deputyID     string
+	disposition, epochID                        string
 }
 
 // Staff can check which hospital observation they are about to use.
@@ -32,8 +32,12 @@ func releaseFollowUpDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		FROM booking b
 		JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
 		JOIN source_observation obs ON (obs.facility_id,obs.id)=(o.facility_id,o.source_observation_id)
-		LEFT JOIN work_task t ON (t.facility_id,t.case_id,t.context_id)=(b.facility_id,b.case_id,b.id)
-			AND t.requirement_kind='displacement_follow_up' AND t.context_kind='booking'
+		LEFT JOIN LATERAL (
+			SELECT id FROM work_task
+			WHERE (facility_id,booking_id)=(b.facility_id,b.id) AND context_kind='booking'
+			  AND requirement_kind IN ('displacement_follow_up','patient_follow_up')
+			ORDER BY requirement_kind LIMIT 1
+		) t ON true
 		WHERE (b.facility_id,b.id)=($1,$2)
 	`, a.FacilityID, id).Scan(&observationID, &disposition, &sessionID, &observedAt, &startsAt, &endsAt, &taskID)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -77,21 +81,9 @@ func recordReleaseFollowUp(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		}
 		var taskID, ownerID, state string
 		err = tx.QueryRowContext(r.Context(), `
-			WITH assigned AS (
-				INSERT INTO work_task
-					(facility_id,case_id,requirement_kind,context_kind,booking_id,owner_staff_id,
-					 escalation_owner_id,due_at,changed_by,reason)
-				VALUES ($1,$2,'displacement_follow_up','booking',$3,$4,$5,clock_timestamp(),$6,$7)
-				ON CONFLICT (facility_id,case_id,requirement_kind,context_kind,context_id) DO NOTHING
-				RETURNING id,owner_staff_id,state
-			)
-			SELECT id,owner_staff_id::text,state FROM assigned
-			UNION ALL
-			SELECT id,coalesce(owner_staff_id::text,''),state FROM work_task
-			WHERE (facility_id,case_id,requirement_kind,context_kind,context_id)=($1,$2,'displacement_follow_up','booking',$3)
-			  AND NOT EXISTS (SELECT FROM assigned)
-		`, a.FacilityID, booking.caseID, booking.bookingID, booking.ownerID, booking.deputyID, a.StaffID,
-			booking.disposition).Scan(&taskID, &ownerID, &state)
+			SELECT id,coalesce(owner_staff_id::text,''),state
+			FROM ensure_release_follow_up($1,$2,$3,false)
+		`, a.FacilityID, booking.observationID, a.StaffID).Scan(&taskID, &ownerID, &state)
 		if err != nil {
 			return siteCommandResult{}, err
 		}
@@ -122,7 +114,7 @@ func lockReleasedBooking(r *http.Request, tx *sql.Tx, a Actor, bookingID, observ
 	var validSource bool
 	err = tx.QueryRowContext(ctx, `
 		SELECT o.id,o.case_id,o.disposition,
-		       obs.epoch_id,s.owner_id,s.deputy_id,
+		       obs.epoch_id,
 		       (c.procedure_code,c.side)=(o.listed_procedure,o.listed_side),
 		       ep.active AND session.source_id=ep.source_id AND s.list_max_age IS NOT NULL
 		       AND obs.observed_at<=clock_timestamp() AND obs.observed_at+s.list_max_age>clock_timestamp()
@@ -137,7 +129,7 @@ func lockReleasedBooking(r *http.Request, tx *sql.Tx, a Actor, bookingID, observ
 		FOR SHARE OF b,c
 	`, a.FacilityID, bookingID).Scan(
 		&booking.observationID, &booking.caseID, &booking.disposition, &booking.epochID,
-		&booking.ownerID, &booking.deputyID, &clinicalFactsMatch, &validSource)
+		&clinicalFactsMatch, &validSource)
 	if errors.Is(err, sql.ErrNoRows) {
 		return booking, problem(http.StatusPreconditionFailed, "version_changed")
 	}

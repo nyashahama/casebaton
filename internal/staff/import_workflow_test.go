@@ -89,14 +89,18 @@ func TestImportWorkflow(t *testing.T) {
 		}
 	}
 	extract := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
-	makeRequest := func(rev int, surgeon, key string, invalidInterval bool) *http.Request {
+	makeRequest := func(rev int, surgeon, key string, invalidInterval bool, dispositions ...string) *http.Request {
+		disposition := "booked"
+		if len(dispositions) != 0 {
+			disposition = dispositions[0]
+		}
 		rowEnd := start.Add(40 * time.Minute)
 		if invalidInterval {
 			rowEnd = start
 		}
 		roster := strings.Join(importCSVHeader, ",") + "\n" + fmt.Sprintf(
-			"B440,C731,H1,P4,R1,%s,%s,%s,CATARACT,left,booked\n", surgeon,
-			start.Format(time.RFC3339), rowEnd.Format(time.RFC3339))
+			"B440,C731,H1,P4,R1,%s,%s,%s,CATARACT,left,%s\n", surgeon,
+			start.Format(time.RFC3339), rowEnd.Format(time.RFC3339), disposition)
 		manifest := fmt.Sprintf(`{"schemaVersion":1,"kind":"full","facilityId":"F1","source":"theatre","epoch":"E1","sessionId":"S11",
 			"fileId":"S11-%d","revision":%d,"windowStart":%q,"windowEnd":%q,"extractedAt":%q,"rowCount":1,"sha256":"%x"}`,
 			rev, rev, start.Format(time.RFC3339), end.Format(time.RFC3339), extract.Format(time.RFC3339), sha256.Sum256([]byte(roster)))
@@ -116,9 +120,9 @@ func TestImportWorkflow(t *testing.T) {
 		r.Header.Set("Idempotency-Key", key)
 		return r
 	}
-	submit := func(rev int, surgeon, key string, invalidInterval bool) importReply {
+	submit := func(rev int, surgeon, key string, invalidInterval bool, dispositions ...string) importReply {
 		t.Helper()
-		reply := call(makeRequest(rev, surgeon, key, invalidInterval))
+		reply := call(makeRequest(rev, surgeon, key, invalidInterval, dispositions...))
 		var result importReply
 		if err := json.Unmarshal(reply.Body.Bytes(), &result); err != nil || reply.Code != http.StatusAccepted {
 			t.Fatalf("upload returned %d: %s", reply.Code, reply.Body)
@@ -227,6 +231,79 @@ func TestImportWorkflow(t *testing.T) {
 	`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expected one funding task, got %d: %v", count, err)
 	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Publish the cancellation through the real worker, then confirm the same release as the booker.
+	cancelled := submit(10, "DR5", "cancel-booking", false, "cancelled")
+	runWorker()
+	checkStatus(cancelled.ImportID, "published", "", 10)
+	booker := openingTestCall(t, db, "booker")
+	releasePath := "/bookings/" + fundingTestID(60) + "/release-follow-up"
+	confirmRelease := func(key string) (map[string]any, map[string]any) {
+		t.Helper()
+		view := booker("GET", releasePath, "", "", "", 200)
+		body := fmt.Sprintf(`{"bookingObservationId":%q}`, view["bookingObservationId"])
+		reply := booker("POST", releasePath, body, "", key, 201)
+		return view, reply
+	}
+	view, confirmed := confirmRelease("confirm-release")
+	taskID := confirmed["taskId"]
+	if taskID == nil || view["followUpTaskId"] != taskID || confirmed["ownerStaffId"] != fundingTestID(12) {
+		t.Fatalf("confirmation must reuse the published task and owner: %v %v", view, confirmed)
+	}
+	if _, replay := confirmRelease("confirm-release"); replay["commandId"] != confirmed["commandId"] {
+		t.Fatalf("confirmation replay has a different receipt: %v", replay)
+	}
+	tasks, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tasks.Rollback()
+	var deputy string
+	var version int64
+	err = tasks.QueryRowContext(ctx, `
+		SELECT count(*) OVER (),escalation_owner_id,version FROM work_task
+		WHERE booking_id=$1 AND requirement_kind IN ('patient_follow_up','displacement_follow_up')
+	`, fundingTestID(60)).Scan(&count, &deputy, &version)
+	if err != nil || count != 1 || deputy != fundingTestID(13) || version != 1 {
+		t.Fatalf("release must have one task with the deputy as escalation owner: %d %s %d %v", count, deputy, version, err)
+	}
+	// Record a witnessed closure directly. The staff action route has no closure command for release tasks.
+	if _, err := tasks.ExecContext(ctx, "UPDATE work_task SET state='resolved',reason='patient follow-up complete' WHERE id=$1", taskID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tasks.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	same := submit(11, "DR5", "same-release-new-file", false, "cancelled")
+	runWorker()
+	checkStatus(same.ImportID, "published", "", 11)
+	if _, repeated := confirmRelease("confirm-same-release"); repeated["taskId"] != taskID || repeated["state"] != "resolved" {
+		t.Fatalf("republishing a cancellation must preserve witnessed closure: %v", repeated)
+	}
+	reinstated := submit(12, "DR5", "reinstate-booking", false)
+	runWorker()
+	checkStatus(reinstated.ImportID, "published", "", 12)
+	latest := submit(13, "DR5", "cancel-reinstated-booking", false, "cancelled")
+	runWorker()
+	checkStatus(latest.ImportID, "published", "", 13)
+	if _, later := confirmRelease("confirm-later-release"); later["taskId"] != taskID || later["state"] != "open" {
+		t.Fatalf("a later release must reopen the same task: %v", later)
+	}
+	history, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer history.Rollback()
+	var states string
+	err = history.QueryRowContext(ctx, "SELECT string_agg(state,',' ORDER BY version) FROM task_revision WHERE task_id=$1", taskID).Scan(&states)
+	if err != nil || states != "open,resolved,open" {
+		t.Fatalf("release follow-up history = %q: %v", states, err)
+	}
+
 	if logout := call(httptest.NewRequest("POST", "/v1/logout", nil)); logout.Code != 204 {
 		t.Fatalf("logout returned %d: %s", logout.Code, logout.Body)
 	}

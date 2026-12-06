@@ -33,6 +33,7 @@ GRANT EXECUTE ON FUNCTION lock_funding_list(uuid,uuid,text) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_opening_funding(uuid,text) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_offer_context(uuid,uuid,uuid),
     has_other_current_booking(uuid,uuid,uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION ensure_release_follow_up(uuid,uuid,uuid,boolean) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_outcome_source_epoch(uuid) TO :"runtime_role";
 GRANT SELECT ON opening_review TO :"runtime_role";
 
