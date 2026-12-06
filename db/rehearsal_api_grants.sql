@@ -9,6 +9,7 @@ FROM (VALUES
     (10,'record_reserve_permission','theatre_clerk'),
     (12,'record_release_follow_up','theatre_lead'),
     (12,'approve_opening','theatre_lead'),
+    (12,'withdraw_opening','theatre_lead'),
     (12,'view_worklist','theatre_lead'),
     (12,'view_case','theatre_lead')
 ) g(staff_number,capability,role_code)

@@ -119,6 +119,11 @@ func insertOpening(r *http.Request, tx *sql.Tx, a Actor, input openingApproval) 
 				WHERE b.facility_id=o.facility_id AND current.disposition='booked' AND current.slot && o.slot
 				  AND (current.room_id=o.room_id OR current.surgeon_id=o.surgeon_id)
 			) OR EXISTS (
+				SELECT FROM offer_resource_claim claim
+				WHERE claim.facility_id=o.facility_id AND claim.released_at IS NULL AND claim.slot && o.slot
+				  AND ((claim.resource_kind='room' AND claim.resource_id=o.room_id)
+				    OR (claim.resource_kind='surgeon' AND claim.resource_id=o.surgeon_id))
+			) OR EXISTS (
 				SELECT FROM opening n
 				JOIN booking_endpoint e ON (e.facility_id,e.id)=(n.facility_id,n.destination_endpoint_id)
 				JOIN theatre_session other ON (other.facility_id,other.id)=(e.facility_id,e.session_id)
