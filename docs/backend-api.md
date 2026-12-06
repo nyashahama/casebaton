@@ -131,6 +131,21 @@ A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version` and `comman
 
 The local staff process checks for unanswered offers on startup and every second. It marks each due offer expired, releases its claims and writes one audit event under the offer-expiry service identity. A response after the database deadline is rejected even if the worker has yet to save the expiry.
 
+## Submit a prepared move
+
+Use `GET /moves/{moveId}` to read the move and its `ETag`. A current facility grant to submit or reconcile moves and case access are required. The signed-in booker sends `POST /moves/{moveId}/submit` with the quoted move version in `If-Match` and an `Idempotency-Key`.
+
+```json
+{
+  "origin": {"reference": "hospital/origin-check", "observedAt": "2027-01-08T09:15:00Z"},
+  "destination": {"reference": "hospital/vacancy-check", "observedAt": "2027-01-08T09:15:14Z"}
+}
+```
+
+Use the time and reference from each hospital check after the move was prepared. The booker confirms the origin is as agreed and the destination is vacant. CaseBaton checks that the offer's original slots and permission still apply, and evaluates current readiness under the active site policy. It saves both checks, current evidence and one attempt with the signed-in booker as executor. Submission returns `201` with `moveId`, `caseId`, `state`, `version`, `operationKey`, `submittedAt` and `commandId`. The original booking and local claims remain in place.
+
+Recover submission using `Command-Operation: submit_booking_move`. Refresh a stale version on `412 version_changed`. A held or changed case can return `409 move_no_longer_eligible`. A site must enable its staff-mediated booking mode before accepting submissions.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
