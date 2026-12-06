@@ -2,7 +2,6 @@ package staff
 
 import (
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"regexp"
@@ -58,7 +57,7 @@ func recordOutcomeObservation(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 		SourceID    string
 		Observation outcomeObservationInput
 	}{sourceID, input}
-	return runAuthorizedCommand(r, tx, a, recordOutcomeObservationOperation, "source_observation", intent, func() (siteCommandResult, error) {
+	return runAuthorizedCommand(r, tx, a, recordOutcomeObservationOperation, "source_observation", intent, http.StatusCreated, nil, func() (siteCommandResult, error) {
 		return saveOutcomeObservation(r, tx, a, sourceID, kind, input)
 	})
 }
@@ -85,28 +84,13 @@ func saveOutcomeObservation(r *http.Request, tx *sql.Tx, a Actor, sourceID, kind
 	if err != nil {
 		return result, err
 	}
-	return siteCommandResult{target: id, body: map[string]any{
+	return siteCommandResult{target: sourceID, auditRef: id, body: map[string]any{
 		"sourceObservationId": id, "sourceId": sourceID, "epochId": *epoch, "kind": input.Kind, "observedAt": input.ObservedAt,
 	}}, nil
 }
 
 func readOutcomeObservationReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
-	key, err := staffIdempotencyKey(r)
-	if err != nil {
-		return Reply{}, err
-	}
-	reply, err := readAuthorizedReceipt(r, tx, a, recordOutcomeObservationOperation, key)
-	if err != nil {
-		return Reply{}, err
-	}
-	var saved struct {
-		SourceID string `json:"sourceId"`
-	}
-	if err := json.Unmarshal(reply.Body.(json.RawMessage), &saved); err != nil {
-		return Reply{}, err
-	}
-	if err := requireSource(r.Context(), tx, a, recordOutcomeObservationOperation, saved.SourceID); err != nil {
-		return Reply{}, err
-	}
-	return reply, nil
+	return readAuthorizedReceipt(r, tx, a, recordOutcomeObservationOperation, func(sourceID string) error {
+		return requireSource(r.Context(), tx, a, recordOutcomeObservationOperation, sourceID)
+	})
 }
