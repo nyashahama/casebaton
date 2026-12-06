@@ -23,8 +23,8 @@ shell with its server-rendered markup.
 Home, Product, Security, Pilot, Field notes (index and three notes),
 Contact, Privacy, Terms and a 404.
 
-`scripts/pages.ts` also copies the current `../handbook.html` (rendered
-from `design/` and checked by `make test`) into `public/`.
+`scripts/pages.ts` also copies the current `../docs/handbook.html` (rendered
+from `docs/` and checked by `make test`) into `public/`.
 
 ## Checks
 
@@ -67,7 +67,7 @@ screen, drawn in SVG and CSS. See the notes at the top of
 CaseBaton is at the design and pilot-planning stage, so the site claims
 no customers, logos, testimonials or certifications. Performance figures
 are labelled as proposed targets from the design baseline. Copy follows
-the documents in `../design/`, especially the booking protocol's patient
+the documents in `../docs/design/`, especially the booking protocol's patient
 wording.
 
 ## Contact form

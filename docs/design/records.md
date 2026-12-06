@@ -53,4 +53,4 @@ Potential external effects also have a write-once marker outside the database re
 
 A guard on an elapsed room interval cannot overlap a later session, but the unresolved patient claim continues to prevent another proposed move until the hospital establishes the patient’s actual disposition. A local constraint covers transactions submitted to this database. External theatre users may act independently. The required hospital readback, conflict disposition and resumption rules are in the [booking protocol](booking-protocol.md). Actual overlap, uniqueness and isolation experiments are in [verification](verification.md).
 
-To follow these records in PostgreSQL, start with the booking that changed date, then find the evidence, claim, register entry and financial posting linked to the case. [Database schema](../db/README.md)
+To follow these records in PostgreSQL, start with the booking that changed date, then find the evidence, claim, register entry and financial posting linked to the case. [Database schema](../../db/README.md)
