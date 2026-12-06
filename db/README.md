@@ -14,6 +14,8 @@ That distinction runs through the schema. Each facility owns its people, cases, 
 | Whether an action was recorded or dispatched, or who owns an exception | [Delivery and governance](migrations/004_delivery_and_governance.sql) | Command receipts, audit, inbox, outbox, delivery attempts, unmatched outcomes, exports, retention, holds, erasure and recovery records. |
 | Which funding tasks are actionable and which rows a service can see | [Funding and access](migrations/005_funding_and_access.sql) | The funding worklist checks the current booking and source evidence. Every facility table gets row security for both reads and writes. |
 
+An accepted upload keeps the original CSV bytes so the worker can resume after a restart. Staff reads and writes hold the grant that authorised the request until the transaction ends. [List uploads](migrations/006_list_uploads.sql) · [Staff authority](migrations/007_staff_authority.sql)
+
 ## Trace one decision
 
 1. **Publish the list.** A clerk stages a complete session or an ordered delta in `roster_import`. Its booking observations stay off the current list until the file passes publication checks. Publication advances the session pointer and the affected bookings in one transaction. A rejected file keeps its outcome and the previous list stays visible. A missing booking opens a `source_issue` for the source owner.

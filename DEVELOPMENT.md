@@ -22,6 +22,18 @@ SELECT version, name FROM public.schema_migrations ORDER BY version;
 
 Run `make stop` when finished. The next `make run` reopens the same data. Each worktree has its own private Unix socket and stores data and logs under `.casebaton/`. Stop the database before moving the worktree. Use synthetic data here.
 
+## Run the clerk’s rehearsal
+
+Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/staff`. In a second terminal run `make staff-accounts` for the passwords. Sign in as `clerk`. This local sign-in works only on a loopback address against the separate `casebaton_rehearsal` database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run `make staff STAFF_PORT=8091`.
+
+1. Open **Upload list**. Choose both files from `.casebaton/staff-lists/revision-7/` and submit. Open the worklist to see revision 7 and the open funding task.
+2. Upload the pair from `revision-8/`. The end time in record 2 is invalid. The upload page identifies the row, and the worklist still shows revision 7.
+3. Upload the pair from `revision-9/`. This file corrects the time and names a different surgeon. The same funding task appears on revision 9.
+
+The files contain fictional records. Each checkout generates its own credentials and list files. Rerunning `make staff` keeps them and resumes received uploads. Use `make staff-samples` for the next three numbered files. Stop the web process with Ctrl+C, then run `make stop` to stop PostgreSQL.
+
+For an automated rehearsal, run `make test-staff-browser`. It starts a private database, opens separate clerk and liaison sessions in Chrome and checks what each can see. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
+
 ## Tools for this revision
 
 The reference host is Ubuntu 26.04.1 LTS on amd64 with Git, Make and fontconfig. A different installation of the same PostgreSQL version can set `THEATRE_PG_BIN` to its binary directory. To select another Python installation, run `make setup BOOTSTRAP_PYTHON=/path/to/python3`.
@@ -31,6 +43,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | Tool | Version | Used for |
 | --- | --- | --- |
 | Go | 1.26.3 | Build the migrator and run Go tests. The Makefile selects the toolchain from `go.mod`. |
+| Node and npm | 24.15.0 and 11.12.1 | Build the staff browser with the dependency versions in `staffweb/package-lock.json`. |
 | PostgreSQL server and client | 18.6 with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
 | Python | 3.14.4 with `venv` and pip | Manage local databases, run the verification scripts and render the handbook. |
 | Python-Markdown | 3.10.2 | Render the handbook. The wheel and its SHA-256 appear in `requirements-dev.txt`. |
@@ -42,6 +55,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | Path | Who owns the change |
 | --- | --- |
 | `cmd/casebaton-migrate/`, `internal/migrate/`, `db/embed.go` | The release maintainer owns the command, embedded migration set and migration ledger. |
+| `cmd/casebaton-staff/`, `internal/staff/`, `staffweb/` | The staff workflow maintainer owns the local server, scoped API, upload worker and browser screens. |
 | `db/migrations/`, `db/grant_runtime.sql` | The domain maintainer owns each table’s writes. Access and site policy owns staff grants. Hospital observations owns published lists. Cases and readiness owns tasks and evidence. Offers and moves owns patient and resource claims. Outcomes owns the register and ledger. Audit and delivery owns receipts, audit and work dispatch. The database guide maps these to files. |
 | `db/tests/`, `tools/schema_races.py` | The maintainer changing a rule owns the example that proves it. Shared fixtures contain synthetic records. |
 | `Makefile`, `tools/dev_db.py`, `tools/check_schema.py` | The development tooling maintainer owns the build, checkout-local database and disposable test clusters. |

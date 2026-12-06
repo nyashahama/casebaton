@@ -1,5 +1,6 @@
 """Check the native tools used to build, test and reproduce the offline handbook."""
 
+import json
 import os
 import platform
 import re
@@ -26,6 +27,9 @@ def main():
     if os.geteuid() == 0:
         raise SystemExit("Run the local PostgreSQL workflow as a non-root user.")
     check("Python", platform.python_version(), (ROOT / ".python-version").read_text().strip())
+    check("Node", output("node", "--version").removeprefix("v"), (ROOT / ".node-version").read_text().strip())
+    manager = json.loads((ROOT / "staffweb/package.json").read_text())["packageManager"]
+    check("npm", output("npm", "--version"), manager.removeprefix("npm@"))
     # Read the same Go version that the Makefile uses for builds.
     go = re.search(r"^go (\S+)$", (ROOT / "go.mod").read_text(), re.MULTILINE)
     check("Go", output("go", "env", "GOVERSION"), "go" + go[1])
