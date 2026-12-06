@@ -43,7 +43,13 @@ type staffTestSender func(method, path, body, version, key, operation string) *h
 
 func staffTestRequest(t *testing.T, db *sql.DB, actor string) staffTestSender {
 	t.Helper()
-	h := Handler(db, LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{actor: "fixture-only"}}, fstest.MapFS{})
+	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{actor: "fixture-only"}}
+	return staffTestRequestForSite(t, db, actor, site)
+}
+
+func staffTestRequestForSite(t *testing.T, db *sql.DB, actor string, site LocalSite) staffTestSender {
+	t.Helper()
+	h := Handler(db, site, fstest.MapFS{})
 	login := httptest.NewRequest("POST", "http://localhost/v1/login", strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"fixture-only"}`, actor)))
 	login.Header.Set("Content-Type", "application/json")
 	signed := httptest.NewRecorder()

@@ -146,6 +146,14 @@ Use the time and reference from each hospital check after the move was prepared.
 
 Recover submission using `Command-Operation: submit_booking_move`. Refresh a stale version on `412 version_changed`. A held or changed case can return `409 move_no_longer_eligible`. A site must enable its staff-mediated booking mode before accepting submissions.
 
+## Issue the hospital booking instruction
+
+The named executor sends `POST /moves/{moveId}/execution-instructions` with `{}`, the submitted move's `If-Match` version and an `Idempotency-Key`. They need `issue_booking_instruction` and current case access. The service rechecks permissions, source age, the two observations, the opening cutoff and the evidence saved at submission.
+
+A fresh `201` with `instructionStatus: issued` includes `instruction` with the case, slots and a cutoff. Observe the cutoff and make the move in the hospital's own booking system. A repeat or a reply with `verify_hospital_record` gives the operation reference for readback. The recoverable receipt under `issue_booking_instruction` always gives that safe guidance. Preserve both local claims while you verify the hospital record.
+
+For the synthetic rehearsal, provision an existing mode-`0700` directory outside `.casebaton`, with a mode-`0600` file named `generation` containing `1`. Point `CASEBATON_BOOKING_JOURNAL` at its absolute path when starting `make staff`. Keep the directory across database restores and process restarts. Use the same directory for every process serving the rehearsal. A missing journal or a mismatched generation gives verify-only guidance. The local directory proves restart and rollback behaviour in the rehearsal. A hospital deployment needs the independent journal and controlled recovery process described in [the booking protocol](../design/booking-protocol.md#who-is-allowed-to-execute-the-handoff).
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.

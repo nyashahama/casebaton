@@ -70,9 +70,9 @@ func (s *server) actor(ctx context.Context, tx *sql.Tx, token string, r *http.Re
 	a := Actor{FacilityID: s.site.FacilityID, FacilityCode: s.site.FacilityCode}
 	var csrf []byte
 	// A concurrent sign-out must finish before this request or wait for its commit.
-	err := tx.QueryRowContext(ctx, `SELECT u.id,u.subject,k.csrf_digest FROM staff_session k JOIN staff u ON (u.facility_id,u.id)=(k.facility_id,k.staff_id)
+	err := tx.QueryRowContext(ctx, `SELECT u.id,u.subject,k.csrf_digest,k.recovery_generation FROM staff_session k JOIN staff u ON (u.facility_id,u.id)=(k.facility_id,k.staff_id)
         WHERE k.facility_id=$1 AND k.token_digest=$2 AND k.revoked_at IS NULL AND k.expires_at>clock_timestamp()
-          AND k.recovery_generation=1 AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token)).Scan(&a.StaffID, &a.Subject, &csrf)
+          AND k.recovery_generation=1 AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token)).Scan(&a.StaffID, &a.Subject, &csrf, &a.RecoveryGeneration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, problem(401, "sign_in_required")
 	}

@@ -35,6 +35,7 @@ func main() {
 func run() error {
 	addr := flag.String("listen", "127.0.0.1:8090", "loopback address for the staff rehearsal")
 	credentials := flag.String("accounts", "", "private rehearsal account file")
+	journalPath := flag.String("booking-journal", "", "private rehearsal effect journal outside the database")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
@@ -59,6 +60,14 @@ func run() error {
 		return errors.New("cannot open the rehearsal database with the service login")
 	}
 	site := staff.LocalSite{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1", SessionRef: "S11", Accounts: accounts}
+	if *journalPath != "" {
+		journal, err := staff.OpenBookingJournal(*journalPath)
+		if err != nil {
+			return fmt.Errorf("open rehearsal booking journal: %w", err)
+		}
+		defer journal.Close()
+		site.BookingJournal = journal
+	}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
