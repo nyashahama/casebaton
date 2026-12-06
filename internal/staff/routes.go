@@ -29,6 +29,13 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", s.issueMoveInstruction))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/reconciliations", s.withStaff("booking_move", reconcileMove))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/withdrawals", s.withStaff("booking_move", withdrawPreparedMove))
+	s.mux.HandleFunc("GET "+prefix+"/recovery", s.withStaff("recovery", recoveryDetail))
+	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews", s.withStaff("recovery", s.scanRecovery))
+	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews/{review}/resolutions", s.withStaff("recovery", resolveRecovery))
+	s.mux.HandleFunc("POST "+prefix+"/recovery/releases", s.withStaff("recovery", s.releaseRecovery))
+	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/exports", s.withStaff("case", prepareCaseExport))
+	s.mux.HandleFunc("GET "+prefix+"/exports/{export}", s.withStaff("case_export", caseExportDetail))
+	s.mux.HandleFunc("POST "+prefix+"/exports/{export}/revocations", s.withStaff("case_export", revokeCaseExport))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", reservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -57,6 +64,10 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return readMoveReconciliationReceipt(r, tx, a)
 		case withdrawPreparedMoveOperation:
 			return readOfferReceipt(r, tx, a, withdrawPreparedMoveOperation)
+		case scanRecoveryOperation, resolveRecoveryOperation, releaseRecoveryOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, r.Header.Get("Command-Operation"), manageRecovery)
+		case exportCaseOperation, revokeExportOperation:
+			return readScopedCaseReceipt(r, tx, a, r.Header.Get("Command-Operation"), exportCaseOperation)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}

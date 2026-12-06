@@ -24,6 +24,8 @@ FROM (VALUES
     (12,'withdraw_prepared_move','hospital_booker'),
     (13,'reconcile_booking_move','theatre_supervisor'),
     (13,'supervise_booking_move','theatre_supervisor'),
+    (13,'manage_recovery','theatre_supervisor'),
+    (13,'export_case','theatre_supervisor'),
     (13,'view_case','theatre_supervisor'),
     (12,'view_worklist','theatre_lead'),
     (12,'view_case','theatre_lead')

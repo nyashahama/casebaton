@@ -45,11 +45,16 @@ type siteCommandResult struct {
 // The write, receipt and audit must all commit before the client gets a result.
 func runSiteCommand(r *http.Request, tx *sql.Tx, a Actor, operation, objectKind string, intent any,
 	write func() (siteCommandResult, error)) (Reply, error) {
+	return runSiteCommandWithGrant(r, tx, a, operation, operation, objectKind, intent, write)
+}
+
+func runSiteCommandWithGrant(r *http.Request, tx *sql.Tx, a Actor, operation, grant, objectKind string, intent any,
+	write func() (siteCommandResult, error)) (Reply, error) {
 	key, err := staffIdempotencyKey(r)
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := requireFacilityCommand(r, tx, a, operation); err != nil {
+	if err := requireFacilityCommand(r, tx, a, grant); err != nil {
 		return Reply{}, err
 	}
 
@@ -113,11 +118,15 @@ func runSiteCommand(r *http.Request, tx *sql.Tx, a Actor, operation, objectKind 
 }
 
 func readSiteCommandReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (Reply, error) {
+	return readSiteCommandReceiptWithGrant(r, tx, a, operation, operation)
+}
+
+func readSiteCommandReceiptWithGrant(r *http.Request, tx *sql.Tx, a Actor, operation, grant string) (Reply, error) {
 	key, err := staffIdempotencyKey(r)
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := requireFacilityCommand(r, tx, a, operation); err != nil {
+	if err := requireFacilityCommand(r, tx, a, grant); err != nil {
 		return Reply{}, err
 	}
 	var body json.RawMessage
