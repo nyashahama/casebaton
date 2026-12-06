@@ -1,6 +1,7 @@
 package staff
 
 import (
+	"context"
 	"database/sql"
 	"encoding/base64"
 	"encoding/json"
@@ -60,27 +61,29 @@ type candidateCursor struct {
 }
 
 type openingCandidate struct {
-	CaseID            string    `json:"caseId"`
-	CaseLabel         string    `json:"caseLabel"`
-	CaseVersion       int64     `json:"caseVersion"`
-	BookingID         *string   `json:"bookingId"`
-	Priority          string    `json:"priority"`
-	WaitingSince      time.Time `json:"waitingSince"`
-	PermissionVersion int       `json:"permissionVersion"`
-	Eligible          bool      `json:"eligible"`
-	Blockers          []string  `json:"blockers"`
+	CaseID              string    `json:"caseId"`
+	CaseLabel           string    `json:"caseLabel"`
+	CaseVersion         int64     `json:"caseVersion"`
+	OriginObservationID *string   `json:"originObservationId"`
+	BookingID           *string   `json:"bookingId"`
+	Priority            string    `json:"priority"`
+	WaitingSince        time.Time `json:"waitingSince"`
+	PermissionVersion   int       `json:"permissionVersion"`
+	Eligible            bool      `json:"eligible"`
+	Blockers            []string  `json:"blockers"`
 }
 
 type openingCandidates struct {
-	OpeningID      string             `json:"openingId"`
-	OpeningVersion int64              `json:"openingVersion"`
-	PolicyID       string             `json:"policyId"`
-	ServiceDate    string             `json:"serviceDate"`
-	UsableUntil    time.Time          `json:"usableUntil"`
-	HoldReason     *string            `json:"holdReason"`
-	OffersEnabled  bool               `json:"offersEnabled"`
-	Items          []openingCandidate `json:"items"`
-	NextCursor     *string            `json:"nextCursor"`
+	OpeningID                string             `json:"openingId"`
+	OpeningVersion           int64              `json:"openingVersion"`
+	PolicyID                 string             `json:"policyId"`
+	ServiceDate              string             `json:"serviceDate"`
+	DestinationObservationID string             `json:"destinationObservationId"`
+	UsableUntil              time.Time          `json:"usableUntil"`
+	HoldReason               *string            `json:"holdReason"`
+	OffersEnabled            bool               `json:"offersEnabled"`
+	Items                    []openingCandidate `json:"items"`
+	NextCursor               *string            `json:"nextCursor"`
 }
 
 func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -117,25 +120,11 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 	}
 
 	result := openingCandidates{OpeningID: id}
-	var rules []byte
-	err := tx.QueryRowContext(r.Context(), `
-		SELECT coalesce(p.id::text,''),coalesce(p.rules->'candidateReview','null'::jsonb)
-		FROM opening o LEFT JOIN site_control sc ON sc.facility_id=o.facility_id
-		LEFT JOIN site_policy p ON (p.facility_id,p.id)=(sc.facility_id,sc.policy_id)
-		WHERE (o.facility_id,o.id)=($1,$2)
-	`, a.FacilityID, id).Scan(&result.PolicyID, &rules)
-	if errors.Is(err, sql.ErrNoRows) {
-		return Reply{}, problem(http.StatusNotFound, "not_found")
-	}
+	policyID, policy, err := readCandidatePolicy(r.Context(), tx, a.FacilityID, id)
 	if err != nil {
 		return Reply{}, err
 	}
-	var policy candidatePolicy
-	decoder := json.NewDecoder(strings.NewReader(string(rules)))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&policy) != nil || !policy.valid() {
-		return Reply{}, problem(http.StatusUnprocessableEntity, "candidate_policy_required")
-	}
+	result.PolicyID = policyID
 	if cursor.PolicyID != "" && cursor.PolicyID != result.PolicyID {
 		return Reply{}, problem(http.StatusConflict, "candidate_context_changed")
 	}
@@ -146,8 +135,8 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 	var rows []byte
 	// Check that the policy and opening version still match while computing the page.
 	err = tx.QueryRowContext(r.Context(), openingCandidatesSQL, a.FacilityID, id, a.StaffID, result.PolicyID,
-		policy.PriorityOrder, requirements, rank, waiting, caseID, openingVersion, limit+1).
-		Scan(&result.OpeningVersion, &result.UsableUntil, &result.ServiceDate, &result.HoldReason, &result.OffersEnabled, &rows)
+		policy.PriorityOrder, requirements, openingVersion, rank, waiting, caseID, limit+1).
+		Scan(&result.OpeningVersion, &result.UsableUntil, &result.ServiceDate, &result.HoldReason, &result.OffersEnabled, &result.DestinationObservationID, &rows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reply{}, problem(http.StatusConflict, "candidate_context_changed")
 	}
@@ -175,4 +164,28 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		return Reply{}, err
 	}
 	return Reply{Body: result}, nil
+}
+
+func readCandidatePolicy(ctx context.Context, tx *sql.Tx, facilityID, id string) (string, candidatePolicy, error) {
+	var policyID string
+	var rules []byte
+	err := tx.QueryRowContext(ctx, `
+		SELECT coalesce(p.id::text,''),coalesce(p.rules->'candidateReview','null'::jsonb)
+		FROM opening o LEFT JOIN site_control sc ON sc.facility_id=o.facility_id
+		LEFT JOIN site_policy p ON (p.facility_id,p.id)=(sc.facility_id,sc.policy_id)
+		WHERE (o.facility_id,o.id)=($1,$2)
+	`, facilityID, id).Scan(&policyID, &rules)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", candidatePolicy{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return "", candidatePolicy{}, err
+	}
+	var policy candidatePolicy
+	decoder := json.NewDecoder(strings.NewReader(string(rules)))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&policy) != nil || !policy.valid() {
+		return "", candidatePolicy{}, problem(http.StatusUnprocessableEntity, "candidate_policy_required")
+	}
+	return policyID, policy, nil
 }
