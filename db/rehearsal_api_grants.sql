@@ -18,6 +18,7 @@ FROM (VALUES
     (12,'record_release_follow_up','theatre_lead'),
     (12,'approve_opening','theatre_lead'),
     (12,'withdraw_opening','theatre_lead'),
+    (12,'submit_booking_move','hospital_booker'),
     (12,'view_worklist','theatre_lead'),
     (12,'view_case','theatre_lead')
 ) g(staff_number,capability,role_code)
