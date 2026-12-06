@@ -12,6 +12,7 @@ import markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "tools"
+# Each entry sets the chapter's link ID, source file and name in the contents.
 CHAPTERS = [
     ("overview", "README.md", "Overview"),
     ("booking-protocol", "design/booking-protocol.md", "Booking protocol"),
@@ -24,12 +25,15 @@ CHAPTERS = [
     ("operations", "design/operations.md", "Deployment and operations"),
     ("evaluation", "design/evaluation.md", "Evaluation and delivery"),
     ("decisions", "design/decisions.md", "Architecture decisions"),
+    ("development", "DEVELOPMENT.md", "Developer workflow"),
+    ("database", "db/README.md", "Database schema"),
     ("verification", "design/verification.md", "Verification and risks"),
     ("sources", "design/sources.md", "Source notes"),
 ]
 
 
 def output(path, content, check):
+    # In check mode, a changed byte means the saved copy needs a rebuild.
     if check:
         if not path.exists() or path.read_bytes() != content:
             raise SystemExit(f"Rebuild required: {path.relative_to(ROOT)}")
@@ -38,6 +42,7 @@ def output(path, content, check):
 
 
 def data_url(mime, content):
+    # Carry the file inside the page so it opens offline.
     return f"data:{mime};base64,{b64encode(content).decode('ascii')}"
 
 
@@ -51,6 +56,7 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
             raise ValueError(f"Unexpected external reference in {source}: {raw}")
         links.add(raw)
         return
+    # A link can start in a chapter's folder or point to a heading on the same page.
     target = (source.parent / url.path).resolve() if url.path else source
     if not target.is_relative_to(ROOT):
         raise ValueError(f"Reference outside design directory: {raw}")
@@ -63,7 +69,8 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
         anchors.add(key)
     elif target.is_file() and target.suffix == ".svg":
         link.set(attr, data_url("image/svg+xml", target.read_bytes()))
-    elif target.is_file() and target.suffix == ".py":
+    elif target.is_file() and target.suffix in {".py", ".sql"}:
+        # Keep the source bytes and filename when a reader downloads the example.
         link.set(attr, data_url("text/plain;charset=utf-8", target.read_bytes()))
         link.set("download", target.name)
     else:
@@ -71,6 +78,7 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
 
 
 def wrap_element(parent, item, tag, attrs):
+    # Put the wrapper where the original diagram or table sat.
     position = list(parent).index(item)
     parent.remove(item)
     wrapper = ET.Element(tag, attrs)
@@ -85,6 +93,7 @@ def render_chapter(slug, source, chapter_paths, anchors, ids, links):
     for element in article.iter():
         heading_id = element.get("id")
         if heading_id and element is not article:
+            # Two chapters can use the same heading. Give each link its own target.
             new_id = f"{slug}--{heading_id}"
             if new_id in ids:
                 raise ValueError(f"Duplicate heading: {new_id}")
@@ -114,6 +123,7 @@ def render_chapter(slug, source, chapter_paths, anchors, ids, links):
                     "aria-label": f"Table beginning with {name}",
                 })
                 if name == "Authoritative readback":
+                    # The recovery picker reads its answers from this table.
                     wrap.set("data-readback", "true")
             elif item.tag == "p" and len(item) == 1 and item[0].tag == "img":
                 item.tag = "figure"
@@ -139,6 +149,7 @@ def main():
     listed = {path for path in chapter_paths if path.parent == ROOT / "design"}
     if listed != set((ROOT / "design").glob("*.md")):
         raise ValueError("Chapter index and design directory differ")
+    # Check internal links after every chapter has supplied its heading IDs.
     anchors, links = set(), set()
     ids = set(chapter_paths.values())
     pages = [

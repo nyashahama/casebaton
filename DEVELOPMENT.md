@@ -1,0 +1,71 @@
+# Run CaseBaton from a clean checkout
+
+Check out the commit you want to review. Four commands take you from that revision to a running PostgreSQL database and a tested migration binary. Use a non-root Linux account with the tools listed below.
+
+```sh
+make setup
+make build
+make run
+make test
+```
+
+`make setup` checks the native tools, creates `.venv`, installs the hash-locked Markdown package and verifies the Go modules. The first setup needs access to the package archives. `make build` embeds the SQL migrations and Git revision in `bin/casebaton-migrate`. Run `bin/casebaton-migrate --version` to check the revision and compiler. A locally edited checkout adds `-dirty` to the revision.
+
+`make run` starts this checkout’s database, applies all pending migrations as a non-superuser owner and provisions the application grants. Use `make sql` to inspect the schema as its owner, or `make app-sql` to exercise a command as the restricted service. These commands in `make sql` show the installed versions and tables.
+
+```sql
+SELECT version, name FROM public.schema_migrations ORDER BY version;
+\dt casebaton.*
+\d casebaton.work_task
+\q
+```
+
+Run `make stop` when finished. The next `make run` reopens the same data. Each worktree has its own private Unix socket and stores data and logs under `.casebaton/`. Stop the database before moving the worktree. Use synthetic data here.
+
+## Tools for this revision
+
+The reference host is Ubuntu 26.04.1 LTS on amd64 with Git, Make and fontconfig. A different installation of the same PostgreSQL version can set `THEATRE_PG_BIN` to its binary directory. To select another Python installation, run `make setup BOOTSTRAP_PYTHON=/path/to/python3`.
+
+On the reference distribution the native packages are `git`, `make`, `python3.14-venv`, `postgresql-18`, `postgresql-client-18`, `graphviz`, `fontconfig` and `fonts-dejavu-core`. Install the Go toolchain for your architecture and use the versions below to reproduce this release. [Go downloads](https://go.dev/dl/) · [PostgreSQL source releases](https://www.postgresql.org/ftp/source/)
+
+| Tool | Version | Used for |
+| --- | --- | --- |
+| Go | 1.26.3 | Build the migrator and run Go tests. The Makefile selects the toolchain from `go.mod`. |
+| PostgreSQL server and client | 18.6 with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
+| Python | 3.14.4 with `venv` and pip | Manage local databases, run the verification scripts and render the handbook. |
+| Python-Markdown | 3.10.2 | Render the handbook. The wheel and its SHA-256 appear in `requirements-dev.txt`. |
+| Graphviz and DejaVu Sans | 14.1.2 and 2.37 | Reproduce the four diagrams. The reference host supplies `graphviz` and `fonts-dejavu-core`. |
+| pgx | v5.10.0 | Connect Go’s `database/sql` to PostgreSQL. `go.mod` and `go.sum` record the dependency graph and hashes. |
+
+## Where a change belongs
+
+| Path | Who owns the change |
+| --- | --- |
+| `cmd/casebaton-migrate/`, `internal/migrate/`, `db/embed.go` | The release maintainer owns the command, embedded migration set and migration ledger. |
+| `db/migrations/`, `db/grant_runtime.sql` | The domain maintainer owns each table’s writes. Access and site policy owns staff grants. Hospital observations owns published lists. Cases and readiness owns tasks and evidence. Offers and moves owns patient and resource claims. Outcomes owns the register and ledger. Audit and delivery owns receipts, audit and work dispatch. The database guide maps these to files. |
+| `db/tests/`, `tools/schema_races.py` | The maintainer changing a rule owns the example that proves it. Shared fixtures contain synthetic records. |
+| `Makefile`, `tools/dev_db.py`, `tools/check_schema.py` | The development tooling maintainer owns the build, checkout-local database and disposable test clusters. |
+| `design/`, `diagrams/`, `tools/render_handbook.py` | Edit the chapter or diagram source with the domain it describes. Regenerate `handbook.html` with `.venv/bin/python tools/render_handbook.py`. |
+
+The Go API and worker will call the same domain operations. A module that needs another module’s records uses its read model or asks that module to make the change. Keep the domain write, receipt, audit and queued work in one SQL transaction. Keep transport and browser code outside those operations. [Module boundaries](design/architecture.md#containers-and-trust-boundaries) · [Database guide](db/README.md)
+
+## Branches, review and migrations
+
+Branch from current `main`. Name the branch for one change, such as `feat/funding-worklist`, `fix/list-ordering` or `docs/recovery`. Open a pull request to `main`. Give the reviewer a concrete scenario, the command that proves it and any site evidence still needed. Ask one other engineer to review before merging. A change to ownership, access, evidence history or concurrency needs someone familiar with the affected domain. Review cross-domain writes with both owners.
+
+Format Go with `gofmt`. Use explicit errors and pass a context to database calls. Name SQL objects in lower snake case. Include the facility in tenant keys and foreign keys. Keep tests for a rule beside its Go package or under `db/tests/`. For a changed behaviour, reproduce the failure first and test the accepted case as well as the rejected one.
+
+Put short comments beside the code they explain, including new functions and small values. Say what a number counts, where an ID comes from, or why a check runs there. For example, `-- Row 1 is the CSV header, so the first booking is row 2.`
+
+Add the next consecutive `NNN_lowercase_name.sql` migration. Use transaction-safe SQL. The runner locks the database migration path, checks the stored filenames and SHA-256 hashes, then commits all pending migrations and their ledger entries together. Correct released SQL with a new file. For a change that affects readers or existing rows, test an upgrade from the previous revision with representative data and follow the release compatibility order. [Deployment and recovery](design/operations.md)
+
+## Configuration and credentials
+
+| Environment | Connection and data |
+| --- | --- |
+| Local | `make run` supplies the checkout’s connection settings. The server listens only on its private Unix socket. No hospital credentials are needed. |
+| Tests | `make test` creates disposable clusters with synthetic records. It runs Go vet and tests, schema and role checks, two-client races, a dump and restore, the protocol checks and the handbook consistency check. |
+| Staging | Inject the staging host, database, certificate and identities from the staging secret store. Rehearse the release against synthetic or site-approved staging data. |
+| Production | Promote the reviewed binary. Use the facility’s production database, certificate, separate identities and secret store. Use the site’s approved backup and recovery process. |
+
+For a managed environment, the release job supplies `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the migration owner. Leave `PGSERVICE` unset. Set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` for a remote connection. If a password is needed, mount it in a mode-0600 file and set `PGPASSFILE`. Run `bin/casebaton-migrate up`. Provision the application role separately and give it the grants described in the database guide. Keep real credentials, exports and dumps outside the repository.
