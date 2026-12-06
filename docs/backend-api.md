@@ -2,9 +2,11 @@
 
 Use the existing staff session for these requests. Send the session cookie and `X-CSRF-Token` on POST. These routes are relative to `/v1/facilities/{facility}`. Use a new `Idempotency-Key` for a new intent. Resend the original key and payload when a reply is lost. Read a receipt with `GET /command-receipt`, the same key and the operation in `Command-Operation`.
 
+For integration against the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. Use `booker` for release and opening requests and `clerk` for reserve permission. POST the local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
+
 ## Record follow-up for a released booking
 
-`POST /bookings/{bookingId}/release-follow-up` requires the facility's `record_release_follow_up` grant. Send the ID of the booking observation the staff member reviewed.
+`GET /bookings/{bookingId}/release-follow-up` returns the current `bookingObservationId`, `disposition`, `sessionId`, `observedAt`, `startsAt`, `endsAt` and `followUpTaskId` if one exists. Both GET and POST require the facility's `record_release_follow_up` grant. Send the reviewed observation ID on POST.
 
 ```json
 {"bookingObservationId":"00000000-0000-4000-8000-000000000260"}
@@ -31,3 +33,23 @@ Expect `412 version_changed` if the observation has been replaced, `422 booking_
 A `201` returns `commandId`, `openingId`, `releaseId`, `sessionId`, `followUpTaskId`, `state`, `version` and `usableUntil`. The first version is `1` and the state is `staffed`. Receipt operation is `approve_opening`. Use `GET /openings/{openingId}` with the same grant for current state and the version ETag.
 
 Expect `409 capacity_occupied` for overlapping room or surgeon time, `422 capacity_needs_review` for a held source or an invalid capacity observation, and `422 invalid_cutoff` for a cutoff outside the allowed time.
+
+## Record the patient's reserve choice
+
+Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
+
+```json
+{
+  "decision": "opted_in",
+  "respondentRef": "patient-verified",
+  "authorityRef": "choice-check-7",
+  "channel": "phone",
+  "verifiedChannelRef": "hospital-channel-checked",
+  "preferredFrom": "2027-01-11",
+  "preferredThrough": "2027-02-11"
+}
+```
+
+Both preference dates are optional. When supplied, give both endpoints in the facility calendar. The supported channels are `phone`, `in_person` and `approved_message`. `restrictionsRef` can identify further preferences in the hospital record. The source references stay in the database.
+
+To record a withdrawal, send `decision: "withdrawn"`, `respondentRef` and `authorityRef`. The original booking stays in place. A `201` returns `commandId`, `caseId`, `caseVersion`, `permissionId`, `permissionVersion` and `decision`. Receipt operation is `record_reserve_permission`. Expect `428 version_required` when the version is missing, `412 version_changed` when it has advanced and `422 permission_evidence_required` when a required check is missing.

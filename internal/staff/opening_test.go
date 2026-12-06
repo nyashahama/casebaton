@@ -59,6 +59,11 @@ func TestOpeningWorkflow(t *testing.T) {
 	}
 
 	releasePath := "/bookings/" + fundingTestID(60) + "/release-follow-up"
+	published := call("GET", releasePath, "", "", "", leadCookie, leadCSRF, 200)
+	if published["bookingObservationId"] != fundingTestID(70) || published["disposition"] != "booked" {
+		t.Fatalf("current booking observation: %v", published)
+	}
+	call("GET", releasePath, "", "", "", clerkCookie, clerkCSRF, 403)
 	// A missing list row can't make a booking a cancellation. Its current observation is still booked.
 	body := fmt.Sprintf(`{"bookingObservationId":%q}`, fundingTestID(70))
 	call("POST", releasePath, body, "still-booked", "", leadCookie, leadCSRF, 422)
@@ -76,6 +81,10 @@ func TestOpeningWorkflow(t *testing.T) {
 	again := call("POST", releasePath, body, "release", "", leadCookie, leadCSRF, 201)
 	if followUp["commandId"] != again["commandId"] || followUp["taskId"] == nil || followUp["ownerStaffId"] != fundingTestID(12) {
 		t.Fatalf("release follow-up or replay lost its identity: %v %v", followUp, again)
+	}
+	currentRelease := call("GET", releasePath, "", "", "", leadCookie, leadCSRF, 200)
+	if currentRelease["bookingObservationId"] != fundingTestID(260) || currentRelease["followUpTaskId"] != followUp["taskId"] {
+		t.Fatalf("released booking observation: %v", currentRelease)
 	}
 	var tasks, openings int
 	err := admin.QueryRowContext(t.Context(), `SELECT

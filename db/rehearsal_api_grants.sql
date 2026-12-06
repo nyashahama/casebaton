@@ -1,0 +1,18 @@
+-- Give the synthetic clerk and theatre lead access to the new API commands.
+-- Run in the private rehearsal database. Keep decisions to revoke a grant.
+SET LOCAL search_path = casebaton, fixture, public;
+SET LOCAL app.facility = '00000000-0000-4000-8000-000000000001';
+
+INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+SELECT id(1),id(g.staff_number),g.capability,g.role_code,'facility',id(13),now()
+FROM (VALUES
+    (10,'record_reserve_permission','theatre_clerk'),
+    (12,'record_release_follow_up','theatre_lead'),
+    (12,'approve_opening','theatre_lead'),
+    (12,'view_worklist','theatre_lead'),
+    (12,'view_case','theatre_lead')
+) g(staff_number,capability,role_code)
+WHERE NOT EXISTS (
+    SELECT FROM staff_grant existing
+    WHERE (existing.facility_id,existing.staff_id,existing.capability)=(id(1),id(g.staff_number),g.capability)
+);

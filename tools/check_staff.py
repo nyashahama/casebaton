@@ -28,8 +28,8 @@ def database_tests(cluster):
                  user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-q","-f",ROOT/"db/tests/fixture.sql",stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-qc","GRANT USAGE ON SCHEMA fixture TO casebaton_test_runtime")
-    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening)","./internal/staff"],cwd=ROOT,text=True).splitlines()
-    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening"))):
+    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission)","./internal/staff"],cwd=ROOT,text=True).splitlines()
+    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission"))):
         database = f"funding_check_{i}"
         cluster.psql("postgres","-qc",f"CREATE DATABASE {database} TEMPLATE funding_template")
         env = {**cluster.environment(database), "CASEBATON_FUNDING_TEST":"1"}

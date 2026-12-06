@@ -1,0 +1,188 @@
+package staff
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const reserveOperation = "record_reserve_permission"
+
+type reserveSubmission struct {
+	Decision           string `json:"decision"`
+	RespondentRef      string `json:"respondentRef"`
+	AuthorityRef       string `json:"authorityRef"`
+	Channel            string `json:"channel"`
+	VerifiedChannelRef string `json:"verifiedChannelRef"`
+	PreferredFrom      string `json:"preferredFrom"`
+	PreferredThrough   string `json:"preferredThrough"`
+	RestrictionsRef    string `json:"restrictionsRef"`
+}
+
+type reserveChoice struct {
+	CaseID            string `json:"caseId"`
+	CaseVersion       int64  `json:"caseVersion"`
+	PermissionID      string `json:"permissionId,omitempty"`
+	PermissionVersion int    `json:"permissionVersion,omitempty"`
+	Decision          string `json:"decision"`
+	Channel           string `json:"channel,omitempty"`
+	PreferredFrom     string `json:"preferredFrom,omitempty"`
+	PreferredThrough  string `json:"preferredThrough,omitempty"`
+}
+
+func validReserveChoice(input *reserveSubmission) bool {
+	// Save references to the hospital's checks. The hospital keeps the actual contact details.
+	for _, ref := range []*string{&input.RespondentRef, &input.AuthorityRef, &input.VerifiedChannelRef, &input.RestrictionsRef} {
+		*ref = strings.TrimSpace(*ref)
+		if len(*ref) > 512 || strings.ContainsRune(*ref, 0) {
+			return false
+		}
+	}
+	if input.RespondentRef == "" || input.AuthorityRef == "" {
+		return false
+	}
+	if input.Decision == "withdrawn" {
+		return input.Channel == "" && input.VerifiedChannelRef == "" && input.PreferredFrom == "" &&
+			input.PreferredThrough == "" && input.RestrictionsRef == ""
+	}
+	if input.Decision != "opted_in" || input.VerifiedChannelRef == "" {
+		return false
+	}
+	switch input.Channel {
+	case "phone", "in_person", "approved_message":
+	default:
+		return false
+	}
+	if input.PreferredFrom == "" && input.PreferredThrough == "" {
+		return true
+	}
+	from, firstErr := time.Parse(time.DateOnly, input.PreferredFrom)
+	through, lastErr := time.Parse(time.DateOnly, input.PreferredThrough)
+	return firstErr == nil && lastErr == nil && from.Year() > 0 && !through.Before(from)
+}
+
+func recordReservePermission(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	caseID := strings.ToLower(r.PathValue("case"))
+	if err := requireFacilityCommand(r, tx, a, reserveOperation); err != nil {
+		return Reply{}, err
+	}
+	// Hold the case and recheck its scope before serving a retry or recording a new revision.
+	if err := requireCase(r.Context(), tx, a, "view_case", caseID); err != nil {
+		return Reply{}, err
+	}
+	var lockedCase string
+	err := tx.QueryRowContext(r.Context(), "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR UPDATE",
+		a.FacilityID, caseID).Scan(&lockedCase)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Reply{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := requireCase(r.Context(), tx, a, "view_case", lockedCase); err != nil {
+		return Reply{}, err
+	}
+	expected, err := fundingExpectedVersion(r)
+	if err != nil {
+		return Reply{}, err
+	}
+	var input reserveSubmission
+	if err := readCommandBody(r, &input); err != nil {
+		return Reply{}, err
+	}
+	if !validReserveChoice(&input) {
+		return Reply{}, problem(http.StatusUnprocessableEntity, "permission_evidence_required")
+	}
+	intent := struct {
+		CaseID  string
+		Version int64
+		Input   reserveSubmission
+	}{caseID, expected, input}
+	return runSiteCommand(r, tx, a, reserveOperation, "case", intent, func() (siteCommandResult, error) {
+		result := reserveChoice{CaseID: caseID, Decision: input.Decision}
+		ctx := r.Context()
+		// The case version makes a concurrent opt-in and withdrawal choose one winner.
+		err := tx.QueryRowContext(ctx, `
+			UPDATE operative_case SET version=version+1 WHERE (facility_id,id,version)=($1,$2,$3) RETURNING version
+		`, a.FacilityID, caseID, expected).Scan(&result.CaseVersion)
+		if errors.Is(err, sql.ErrNoRows) {
+			return siteCommandResult{}, problem(http.StatusPreconditionFailed, "version_changed")
+		}
+		if err != nil {
+			return siteCommandResult{}, err
+		}
+		err = tx.QueryRowContext(ctx, `
+			WITH previous AS (
+				SELECT id,version FROM reserve_permission WHERE (facility_id,case_id)=($1,$2)
+				ORDER BY version DESC LIMIT 1
+			)
+			INSERT INTO reserve_permission (facility_id,case_id,version,previous_id,decision,respondent_ref,authority_ref,
+			        channel,verified_channel_ref,preferred_dates,restrictions_ref,captured_by_staff_id)
+			VALUES ($1,$2,coalesce((SELECT version+1 FROM previous),1),(SELECT id FROM previous),$3,$4,$5,
+			        nullif($6,''),nullif($7,''),
+			        CASE WHEN $8::text <> '' THEN daterange($8::text::date,$9::text::date,'[]') END,nullif($10,''),$11)
+			RETURNING id,version
+		`, a.FacilityID, caseID, input.Decision, input.RespondentRef, input.AuthorityRef, input.Channel,
+			input.VerifiedChannelRef, input.PreferredFrom, input.PreferredThrough, input.RestrictionsRef, a.StaffID).
+			Scan(&result.PermissionID, &result.PermissionVersion)
+		if err != nil {
+			return siteCommandResult{}, err
+		}
+		return siteCommandResult{target: caseID, body: map[string]any{
+			"caseId": caseID, "caseVersion": result.CaseVersion, "permissionId": result.PermissionID,
+			"permissionVersion": result.PermissionVersion, "decision": result.Decision,
+		}}, nil
+	})
+}
+
+// Read the latest choice and case version together. Keep the provenance references in the database.
+func reservePermissionDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	if err := requireFacilityCommand(r, tx, a, reserveOperation); err != nil {
+		return Reply{}, err
+	}
+	caseID := strings.ToLower(r.PathValue("case"))
+	if !fundingUUID.MatchString(caseID) {
+		return Reply{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", caseID); err != nil {
+		return Reply{}, err
+	}
+	result := reserveChoice{CaseID: caseID}
+	err := tx.QueryRowContext(r.Context(), `
+		SELECT c.version,coalesce(p.decision,'not_recorded'),coalesce(p.id::text,''),coalesce(p.version,0),
+		       coalesce(p.channel,''),coalesce(lower(p.preferred_dates)::text,''),
+		       coalesce((upper(p.preferred_dates)-1)::text,'')
+		FROM operative_case c LEFT JOIN LATERAL (
+			SELECT * FROM reserve_permission WHERE (facility_id,case_id)=(c.facility_id,c.id)
+			ORDER BY version DESC LIMIT 1
+		) p ON true
+		WHERE (c.facility_id,c.id)=($1,$2)
+	`, a.FacilityID, caseID).Scan(&result.CaseVersion, &result.Decision, &result.PermissionID,
+		&result.PermissionVersion, &result.Channel, &result.PreferredFrom, &result.PreferredThrough)
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := auditAccess(r, tx, a, "case", "allowed"); err != nil {
+		return Reply{}, err
+	}
+	return Reply{Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(result.CaseVersion, 10))}}, Body: result}, nil
+}
+
+func reserveReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	reply, err := readSiteCommandReceipt(r, tx, a, reserveOperation)
+	if err != nil {
+		return Reply{}, err
+	}
+	var choice reserveChoice
+	if err := json.Unmarshal(reply.Body.(json.RawMessage), &choice); err != nil {
+		return Reply{}, err
+	}
+	if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", choice.CaseID); err != nil {
+		return Reply{}, err
+	}
+	return reply, nil
+}
