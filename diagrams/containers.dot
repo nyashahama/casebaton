@@ -21,5 +21,6 @@ digraph Containers {
   {rank=same; browser; idp; source}
   browser -> web [label="HTTPS / session cookie"];
   web -> idp [label="verify staff identity"];
-  source -> worker [label="supply lists and outcomes"];
+  source -> worker [label="supply lists\nand outcomes"];
+  worker -> source [style=dashed, label="send move\nif qualified"];
 }

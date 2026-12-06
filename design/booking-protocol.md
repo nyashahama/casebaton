@@ -22,6 +22,8 @@ All identifiers and times in this example are fictional. On Friday 8 January 202
 
 ## Offer and move transitions
 
+![An open offer ends or becomes a prepared move. After submission the hospital evidence determines whether the move is confirmed, not applied, unresolved or superseded.](../diagrams/move-states.svg "Follow the solid arrows through the first attempt. The dashed return sends the booker back to the hospital record to check the result. The original instruction is issued only once.")
+
 | Record and state | Permitted event and resulting state | Effect on local claims |
 | --- | --- | --- |
 | Offer **open** | Valid accept → **accepted** and one **prepared** move. Decline → **declined**. Time limit → **expired**. Patient withdrawal or invalidation → **withdrawn** | Acceptance transfers claims in the same transaction. Other terminal offer states release them |

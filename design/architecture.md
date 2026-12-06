@@ -4,7 +4,7 @@ The coordinator has two records open. CaseBaton shows that the patient accepted 
 
 ## System context
 
-![Patient response reaches the coordinator, who records it in CaseBaton. The named booker changes and checks the hospital list.](../diagrams/context.svg "Who changes the booking? In the first release, the named booker works directly in the hospital scheduler.")
+![Patients, clinical teams, funders and outcome records supply different evidence to CaseBaton. The named booker changes the official list.](../diagrams/context.svg "The booker changes the official list. The dashed path becomes available only when the hospital has qualified an adapter. Arrows into CaseBaton identify who supplies each fact. Staff can record that evidence manually.")
 
 The patient speaks to an authorised staff member through the hospital’s existing contact process. Staff use the coordination service and the hospital booking system. Practices, clinicians and funding staff provide scoped attestations from their source records. The operating register and finance ledger supply later evidence of performance and collections. Direct interfaces to those systems depend on the site’s capabilities.
 

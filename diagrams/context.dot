@@ -1,14 +1,23 @@
 digraph Context {
-  graph [rankdir=TB, bgcolor="transparent", pad=0.08, nodesep=0.3, ranksep=0.38];
-  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#9aada6", fillcolor="#f7f8f4", fontcolor="#203638"];
+  graph [rankdir=TB, bgcolor="transparent", pad=0.14, nodesep=0.32, ranksep=0.5];
+  node [shape=box, style="rounded,filled", fontname="DejaVu Sans", fontsize=12, color="#9aada6", fillcolor="#f7f8f4", fontcolor="#203638", margin="0.16,0.12"];
   edge [fontname="DejaVu Sans", fontsize=10, color="#556b64", fontcolor="#344c44", arrowsize=0.65];
+
   patient [label="Patient or delegate"];
   clerk [label="Theatre coordinator"];
-  app [label="CaseBaton\nOffer and move history", fillcolor="#194d46", fontcolor="white"];
+  app [label="CaseBaton\nReadiness, offers and move history", fillcolor="#194d46", fontcolor="white"];
   booker [label="Named hospital booker"];
-  hospital [label="Hospital scheduler\nOfficial theatre list", fillcolor="#fff3dc"];
-  patient -> clerk [label=" accepts the offer"];
-  clerk -> app [label=" records the response"];
-  app -> booker [label=" issues one authorised instruction"];
-  booker -> hospital [label=" moves the case and checks both dates"];
+  hospital [label="Hospital scheduler\nOfficial list and staffed capacity", fillcolor="#fff3dc"];
+  clinical [label="Practice and clinical teams"];
+  funding [label="Scheme or facility finance"];
+  register [label="Operating register\nand financial ledger", fillcolor="#fff3dc"];
+
+  patient -> clerk [label=" gives a verified response"];
+  clerk -> app [label=" records the offer and reply"];
+  clinical -> app [label=" attest to readiness"];
+  funding -> app [label=" provide dated cover evidence"];
+  register -> app [label=" supply completions and receipts"];
+  app -> booker [label=" issues one authorised handoff"];
+  booker -> hospital [label=" changes and checks both dates"];
+  app -> hospital [style=dashed, label=" at qualified sites only:\n submit move and read back decision"];
 }
