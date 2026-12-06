@@ -39,7 +39,9 @@ func seedCandidateOpening(t *testing.T, admin *sql.DB) {
 	`)
 }
 
-func openingTestCall(t *testing.T, db *sql.DB, actor string) func(method, path, body, version, key string, status int) map[string]any {
+type staffTestSender func(method, path, body, version, key, operation string) *httptest.ResponseRecorder
+
+func staffTestRequest(t *testing.T, db *sql.DB, actor string) staffTestSender {
 	t.Helper()
 	h := Handler(db, LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{actor: "fixture-only"}}, fstest.MapFS{})
 	login := httptest.NewRequest("POST", "http://localhost/v1/login", strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"fixture-only"}`, actor)))
@@ -50,17 +52,27 @@ func openingTestCall(t *testing.T, db *sql.DB, actor string) func(method, path, 
 		t.Fatalf("sign in as %s: %s", actor, signed.Body)
 	}
 	cookie := signed.Result().Cookies()[0]
-	return func(method, path, body, version, key string, status int) map[string]any {
+	return func(method, path, body, version, key, operation string) *httptest.ResponseRecorder {
 		t.Helper()
 		req := httptest.NewRequest(method, "http://localhost/v1/facilities/F1"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-CSRF-Token", csrfToken(cookie.Value))
 		req.Header.Set("If-Match", version)
 		req.Header.Set("Idempotency-Key", key)
-		req.Header.Set("Command-Operation", "record_case_evidence")
+		req.Header.Set("Command-Operation", operation)
 		req.AddCookie(cookie)
 		out := httptest.NewRecorder()
 		h.ServeHTTP(out, req)
+		return out
+	}
+}
+
+func openingTestCall(t *testing.T, db *sql.DB, actor string) func(method, path, body, version, key string, status int) map[string]any {
+	t.Helper()
+	send := staffTestRequest(t, db, actor)
+	return func(method, path, body, version, key string, status int) map[string]any {
+		t.Helper()
+		out := send(method, path, body, version, key, "record_case_evidence")
 		if out.Code != status {
 			t.Fatalf("%s %s: got %d wanted %d: %s", method, path, out.Code, status, out.Body)
 		}
