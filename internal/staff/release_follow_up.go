@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 )
 
 const releaseFollowUpOperation = "record_release_follow_up"
@@ -12,6 +13,42 @@ const releaseFollowUpOperation = "record_release_follow_up"
 type releasedBooking struct {
 	bookingID, observationID, caseID, sessionID string
 	disposition, epochID, ownerID, deputyID     string
+}
+
+// Staff can check which hospital observation they are about to use.
+func releaseFollowUpDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	if err := requireFacilityCommand(r, tx, a, releaseFollowUpOperation); err != nil {
+		return Reply{}, err
+	}
+	id := strings.ToLower(r.PathValue("booking"))
+	if !fundingUUID.MatchString(id) {
+		return Reply{}, problem(http.StatusNotFound, "not_found")
+	}
+	var observationID, disposition, sessionID string
+	var observedAt, startsAt, endsAt time.Time
+	var taskID *string
+	err := tx.QueryRowContext(r.Context(), `
+		SELECT o.id,o.disposition,o.session_id,obs.observed_at,lower(o.slot),upper(o.slot),t.id
+		FROM booking b
+		JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
+		JOIN source_observation obs ON (obs.facility_id,obs.id)=(o.facility_id,o.source_observation_id)
+		LEFT JOIN work_task t ON (t.facility_id,t.case_id,t.context_id)=(b.facility_id,b.case_id,b.id)
+			AND t.requirement_kind='displacement_follow_up' AND t.context_kind='booking'
+		WHERE (b.facility_id,b.id)=($1,$2)
+	`, a.FacilityID, id).Scan(&observationID, &disposition, &sessionID, &observedAt, &startsAt, &endsAt, &taskID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Reply{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := auditAccess(r, tx, a, "booking", "allowed"); err != nil {
+		return Reply{}, err
+	}
+	return Reply{Body: map[string]any{
+		"bookingId": id, "bookingObservationId": observationID, "disposition": disposition, "sessionId": sessionID,
+		"observedAt": observedAt, "startsAt": startsAt, "endsAt": endsAt, "followUpTaskId": taskID,
+	}}, nil
 }
 
 // Follow-up belongs to the patient whose booking was released, even if the room is unavailable.

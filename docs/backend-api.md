@@ -4,7 +4,7 @@ Use the existing staff session for these requests. Send the session cookie and `
 
 ## Record follow-up for a released booking
 
-`POST /bookings/{bookingId}/release-follow-up` requires the facility's `record_release_follow_up` grant. Send the ID of the booking observation the staff member reviewed.
+`GET /bookings/{bookingId}/release-follow-up` returns the current `bookingObservationId`, `disposition`, `sessionId`, `observedAt`, `startsAt`, `endsAt` and `followUpTaskId` if one exists. Both GET and POST require the facility's `record_release_follow_up` grant. Send the reviewed observation ID on POST.
 
 ```json
 {"bookingObservationId":"00000000-0000-4000-8000-000000000260"}
