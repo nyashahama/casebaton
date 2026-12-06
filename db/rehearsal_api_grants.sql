@@ -7,6 +7,7 @@ INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,gr
 SELECT id(1),id(g.staff_number),g.capability,g.role_code,'facility',id(13),now()
 FROM (VALUES
     (10,'record_reserve_permission','theatre_clerk'),
+    (10,'review_opening_candidates','theatre_clerk'),
     (12,'record_release_follow_up','theatre_lead'),
     (12,'approve_opening','theatre_lead'),
     (12,'withdraw_opening','theatre_lead'),
