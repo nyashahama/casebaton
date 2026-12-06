@@ -52,6 +52,8 @@ func auditAccess(r *http.Request, tx *sql.Tx, a Actor, kind, outcome string) err
 	case kind == "command_receipt":
 		// Staff can choose a receipt key. A digest links attempts without storing their text.
 		ref = hex.EncodeToString(digest(r.Header.Get("Idempotency-Key")))
+	case kind == "session_report":
+		ref = sessionReportAuditRef(r)
 	case kind == "worklist":
 		ref = hex.EncodeToString(digest(r.URL.Query().Get("sessionId")))
 	}

@@ -19,6 +19,10 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/issues/{issue}/actions", s.withStaff("source_issue", recordSourceIssueAction))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/lookup", s.withStaff("identity_link_revision", sourceIdentityLink))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/{entity}/replacements", s.withStaff("identity_link_revision", replaceSourceIdentity))
+	s.mux.HandleFunc("GET "+prefix+"/reports/cohorts", s.withStaff("reporting_cohort", listReportCohorts))
+	s.mux.HandleFunc("POST "+prefix+"/reports/cohorts", s.withStaff("reporting_cohort", defineReportCohort))
+	s.mux.HandleFunc("POST "+prefix+"/reports/sessions", s.withStaff("session_report", prepareSessionReport))
+	s.mux.HandleFunc("GET "+prefix+"/reports/sessions", s.withStaff("session_report", getSessionReport))
 	s.mux.HandleFunc("GET "+prefix+"/worklist", s.withStaff("worklist", worklist))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}", s.withStaff("case", caseDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordCaseEvidence))
@@ -62,6 +66,10 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return taskReceipt(r, tx, a)
 		case sourceIssueOperation, identityReplacementOperation:
 			return sourceReviewReceipt(r, tx, a, r.Header.Get("Command-Operation"))
+		case manageReportCohortOperation:
+			return readSiteCommandReceipt(r, tx, a, manageReportCohortOperation)
+		case prepareSessionReportOperation:
+			return readSessionReportReceipt(r, tx, a)
 		case registerOutcomeOperation, financePostingOperation:
 			return caseOutcomeReceipt(r, tx, a, r.Header.Get("Command-Operation"))
 		case slotDispositionOperation:

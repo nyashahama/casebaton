@@ -38,6 +38,9 @@ FROM (VALUES
     (13,'view_case','theatre_supervisor'),
     (13,'record_register_outcome','register_reviewer'),
     (13,'record_slot_disposition','theatre_supervisor'),
+    (13,'manage_report_cohort','report_reviewer'),
+    (13,'prepare_session_report','report_reviewer'),
+    (13,'view_session_report','report_reviewer'),
     (11,'record_finance_posting','finance_reviewer'),
     (12,'view_worklist','theatre_lead'),
     (12,'view_case','theatre_lead')

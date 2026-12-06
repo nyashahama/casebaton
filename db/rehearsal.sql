@@ -19,6 +19,9 @@ INSERT INTO site_policy (facility_id,id,revision,effective_from,approved_by,rule
 SELECT facility_id,fixture.id(26),2,now(),approved_by,rules || '{
     "offerWindowMinutes": 30,
     "readinessIssuers": {"clinical": ["theatre"], "anaesthesia": ["theatre"], "resources": ["theatre"]},
+    "reportingMinimumCellSize": 2,
+    "reportingSettlementLagDays": 0,
+    "reportingCurrency": "ZAR",
     "candidateReview": {
         "priorityOrder": ["urgent", "routine"],
         "requirements": [

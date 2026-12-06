@@ -336,3 +336,43 @@ A `201` returns the record IDs, `caseVersion` and `commandId`. Recover it with `
 Send `POST /moves/{moveId}/slot-dispositions` with the current **move** version in `If-Match`, an `Idempotency-Key`, `endpointKind` (`origin` or `destination`), `sourceObservationId` and `disposition`. The reviewer needs `record_slot_disposition` at facility scope and current access to the move's case.
 
 Use `unresolved`, `idle`, `closed` or `censored` for a reviewed state. For `staffed_opening`, include `successorOpeningId` for fresh evidence in the same slot. For `completed`, include the current `registerRevisionId` for a recorded operation in that slot. A slot disposition always records evidence against the selected endpoint and has its own revision. To correct it, pass the current `slotRevisionId` as `previousRevisionId`. A move or slot disposition cannot create a completed register operation. Recover a `201` with `Command-Operation: record_slot_disposition`.
+
+## Prepare and read comparable staffed-session reports
+
+A supervisor with facility-wide `prepare_session_report` and `view_session_report` can send `POST /reports/sessions` with an `Idempotency-Key` and an object containing `cohortId` and `sourceAsOf`. Use the report cohort endpoint below to define and capture planned staffed sessions and eligible cases before analysis. The source cutoff uses RFC 3339 and must fall between the cohort's analysis cutoff and the current time. A new revision also needs `previousRunId` and a later source cutoff. A changed cohort membership requires a new cohort.
+
+A `201` returns `runId`, `cohortId`, `revision`, `sourceAsOf` and `commandId`. Recover the metadata with `Command-Operation: prepare_session_report`. Use `GET /reports/sessions?cohortId={id}` for the latest run and add `&revision={number}` to read a saved revision. Report viewing requires facility-wide `view_session_report`.
+
+The report includes the frozen cohort key, definition, date window, analysis cutoff, source cutoff, run revision, method and site policy. Each released measure has a unit, decimal-string numerator and denominator, plus applicable exclusion and missing counts. A protected row has `suppressed: true` and omits its values. The report applies the stricter disclosure threshold across the original and current site policy.
+
+- The completion measures count current operative-register outcomes as of the source cutoff. They include eligible zero-completion sessions in the denominator and report per staffed session and per staffed hour.
+- Wait measures separate completed and still-waiting cases at the analysis cutoff. The numerator is total days and the denominator is cases with dates. Missing dates are counted separately.
+- Data quality records cases without a register outcome, unresolved move slots and facility-wide register or finance records that still lack links. The facility-wide unresolved counts cover existing discrepancy records visible at the source cutoff. They cannot detect unobserved register rows or ledger lines that no reviewer or source process has recorded. Records with no case link cannot be assigned to a cohort.
+- Finance measures report settled collections and posted costs separately in the approved currency and use signed reversals against the original posting category. The policy controls the maturity lag in calendar days after the analysis cutoff. Immature postings and other currencies appear in coverage counts.
+
+The active site policy must define `reportingMinimumCellSize`, `reportingCurrency` and `reportingSettlementLagDays`. New synthetic rehearsals include policy values and supervisor grants. Report preparation needs a defined cohort.
+
+
+## Define and list report cohorts
+
+`POST /reports/cohorts` and `GET /reports/cohorts` require the facility-wide `manage_report_cohort` grant. To define a cohort, add an `Idempotency-Key` and send the reviewed cohort reference, window, analysis cutoff and explicit members.
+
+```json
+{
+  "cohortKey": "day-theatre-baseline",
+  "definitionRef": "theatre/baseline-approval",
+  "windowStart": "2027-01-11",
+  "windowEndExclusive": "2027-01-18",
+  "analysisCutoff": "2027-01-18T00:00:00+02:00",
+  "sessions": [
+    {"sessionId": "00000000-0000-4000-8000-000000000050", "eligibility": "included", "reasonRef": "approved-roster"}
+  ],
+  "cases": [
+    {"caseId": "00000000-0000-4000-8000-000000000040", "eligibility": "included", "reasonRef": "approved-waitlist"}
+  ]
+}
+```
+
+Supply 1–100 unique sessions and 1–100 unique cases. Each member needs a reviewed `reasonRef` and `eligibility` of `included`, `excluded` or `missing_evidence`. The API reads session slots and patient entry times from the facility records. The signed-in user needs current access to each selected case. Each session starts inside the site-local date window and ends by the future analysis cutoff. The cohort and its membership commit together. Use a new cohort key for a different definition or membership.
+
+A `201` returns `cohortId`, `cohortKey`, `definitionRef`, the date window, `analysisCutoff` and `commandId`. Recover the receipt using `Command-Operation: manage_report_cohort`. The index lists cohort metadata and the latest available run for each cohort. It returns `nextAfter` if more than 50 cohorts are available. Pass that value as `?after={cohortId}` to read the next page.
