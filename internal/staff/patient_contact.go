@@ -141,6 +141,9 @@ func (s *server) authorisePatientContact(r *http.Request, tx *sql.Tx, a Actor) (
 }
 
 func (s *server) tryPatientContact(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, input contactProof) (siteCommandResult, *patientContactInstruction, error) {
+	if err := requireEffectsOpen(a); err != nil {
+		return siteCommandResult{}, nil, err
+	}
 	if m.State != "confirmed" {
 		return siteCommandResult{}, nil, problem(http.StatusConflict, "move_not_confirmed")
 	}
@@ -269,6 +272,8 @@ func patientContactDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 			body["contactStatus"] = "outcome_recorded"
 		case needsContactReview || attempt.ID != "":
 			body["contactStatus"] = "verify_contact_record"
+		case a.EffectsFenced:
+			body["contactStatus"], body["reason"] = "suppressed", "effects_fenced"
 		case !enabled:
 			body["contactStatus"], body["reason"] = "suppressed", "contact_disabled"
 		}

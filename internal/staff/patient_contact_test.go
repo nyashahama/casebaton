@@ -65,6 +65,25 @@ func patientContactJournalSite(t *testing.T, dir string) LocalSite {
 		Accounts: map[string]string{"clerk": "fixture-only"}, BookingJournal: journal}
 }
 
+func TestOpeningPatientContactStopsDuringRecovery(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	path := patientContactPath(t, admin, runtime)
+	confirmContactMove(t, admin, runtime, path)
+	dir := patientContactJournalDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "generation"), []byte("2\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	clerk := staffTestRequestForSite(t, runtime, "clerk", patientContactJournalSite(t, dir))
+	view := patientContactTestResult(t, clerk("GET", path, "", "", "", ""), 200)
+	if view["contactStatus"] != "suppressed" || view["reason"] != "effects_fenced" {
+		t.Fatalf("contact looked ready during recovery: %v", view)
+	}
+	blocked := patientContactTestResult(t, clerk("POST", path, patientContactBody(), "\"3\"", "fenced", ""), 409)
+	if blocked["code"] != "effects_fenced" {
+		t.Fatalf("wrong reason for blocking contact: %v", blocked)
+	}
+}
+
 func TestOpeningPatientContactIsOneTimeAndRecordsWitnessResult(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
 	path := patientContactPath(t, admin, runtime)
