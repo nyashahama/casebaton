@@ -292,3 +292,32 @@ Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case 
 Both preference dates are optional. When supplied, give both endpoints in the facility calendar. The supported channels are `phone`, `in_person` and `approved_message`. `restrictionsRef` can identify further preferences in the hospital record. The source references stay in the database.
 
 To record a withdrawal, send `decision: "withdrawn"`, `respondentRef` and `authorityRef`. The original booking stays in place. A `201` returns `commandId`, `caseId`, `caseVersion`, `permissionId`, `permissionVersion` and `decision`. Receipt operation is `record_reserve_permission`. Expect `428 version_required` when the version is missing, `412 version_changed` when it has advanced and `422 permission_evidence_required` when a required check is missing.
+
+## Authorise and record patient contact
+
+Use `GET /moves/{moveId}/patient-contact` to see the current contact status and the move's `ETag`. The reader needs `authorise_patient_contact` or `record_patient_contact` at facility scope and current case access. A move awaiting confirmation cannot authorise an official call. A confirmed move ready for verification returns `bookingId`, `bookingObservationId`, `permissionId` and the preferred `channel`. Open reviews include `followUpTaskId`, `ownerStaffId` and `nextReviewAt`. When an attempt exists, the reader sees its ID, assigned staff member and any recorded outcome.
+
+The authorising clerk sends `POST /moves/{moveId}/patient-contact` with that move version in `If-Match`, an idempotency key and the references they checked in the hospital system. The service requires `authorise_patient_contact`, current case access, the facility's contact switch and the journal used for booking handoffs.
+
+```json
+{
+  "bookingId": "00000000-0000-4000-8000-000000000861",
+  "bookingObservationId": "00000000-0000-4000-8000-000000000863",
+  "permissionId": "00000000-0000-4000-8000-000000000821",
+  "recipientRef": "patient",
+  "recipientAuthorityRef": "checked",
+  "verifiedChannelRef": "verified-phone"
+}
+```
+
+A fresh `201` with `contactStatus: authorised` includes an `attemptId` and the one-time `instruction` with the booking revision, current slot, channel reference and `usableUntil`. The instruction has a maximum lifetime of two minutes. Staff use the approved hospital channel and verify the recipient before disclosing the date. The rehearsal uses synthetic references.
+
+Use `Command-Operation: authorise_patient_contact` to recover a receipt. A retry, a second authorisation request for the same move, or a missing or uncertain journal gives `verify_contact_record` with any known attempt and callback details. The instruction appears only in the first successful response. A confirmed move with a later hold, changed permission, preference requiring review or a source change returns `suppressed`, a reason and callback details. The move's reconciliation owner gets the callback, due within 30 minutes. The callback directs staff to establish the current booking, permission or prior delivery before contacting the patient. Expect `409 move_not_confirmed` or `409 contact_disabled` when the move or facility cannot authorise contact, `412 booking_observation_changed` for a mismatched readback revision, and `422 contact_proof_does_not_match` for a mismatched recipient or channel check.
+
+The named clerk with `record_patient_contact` sends `POST /moves/{moveId}/patient-contact/{attemptId}/outcomes` with the move version, an idempotency key and the witnessed result. A supervisor with both `record_patient_contact` and `supervise_patient_contact` can record the outcome for another staff member.
+
+```json
+{"outcome":"ambiguous","resultRef":"hospital/call-check-7"}
+```
+
+The supported outcomes are `delivered`, `not_reached`, `wrong_recipient`, `ambiguous` and `cancelled`. The `201` gives an `outcomeId`, `attemptId`, outcome, `commandId` and any remaining callback. Recorded delivery resolves the callback when the booking and permissions still permit confirmation. A new key for a second outcome returns `409 contact_outcome_already_recorded`. Read the first receipt with `Command-Operation: record_patient_contact` or use the contact detail to see the current outcome. Witness references stay in the database.
