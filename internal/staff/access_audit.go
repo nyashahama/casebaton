@@ -37,8 +37,12 @@ func auditAccess(r *http.Request, tx *sql.Tx, a Actor, kind, outcome string) err
 		if id := r.PathValue("export"); fundingUUID.MatchString(id) {
 			ref = strings.ToLower(id)
 		}
-	case kind == "booking_move":
+	case kind == "booking_move" || kind == "contact_attempt":
 		if id := r.PathValue("move"); fundingUUID.MatchString(id) {
+			ref = strings.ToLower(id)
+		}
+	case kind == "contact_outcome":
+		if id := r.PathValue("attempt"); fundingUUID.MatchString(id) {
 			ref = strings.ToLower(id)
 		}
 	case kind == "booking":

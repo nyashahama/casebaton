@@ -15,6 +15,11 @@ type BookingEffectJournal interface {
 	MarkBooking(ctx context.Context, facilityID, operationKey string, generation int64) (reference string, fresh bool, err error)
 }
 
+// ContactEffectJournal marks a possible one-time patient contact authorisation.
+type ContactEffectJournal interface {
+	MarkContact(ctx context.Context, facilityID, effectKey string, generation int64) (reference string, fresh bool, err error)
+}
+
 // DirectoryBookingJournal is the local rehearsal implementation.
 type DirectoryBookingJournal struct {
 	root *os.Root
@@ -57,11 +62,19 @@ func (j *DirectoryBookingJournal) generation() (int64, error) {
 }
 
 func (j *DirectoryBookingJournal) MarkBooking(ctx context.Context, facilityID, operationKey string, generation int64) (string, bool, error) {
+	return j.markEffect(ctx, facilityID, operationKey, "booking", generation)
+}
+
+func (j *DirectoryBookingJournal) MarkContact(ctx context.Context, facilityID, effectKey string, generation int64) (string, bool, error) {
+	return j.markEffect(ctx, facilityID, effectKey, "contact", generation)
+}
+
+func (j *DirectoryBookingJournal) markEffect(ctx context.Context, facilityID, effectKey, kind string, generation int64) (string, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return "", false, err
 	}
-	if !fundingUUID.MatchString(facilityID) || !fundingUUID.MatchString(operationKey) {
-		return "", false, errors.New("invalid booking marker key")
+	if !fundingUUID.MatchString(facilityID) || !fundingUUID.MatchString(effectKey) {
+		return "", false, errors.New("invalid effect marker key")
 	}
 	current, err := j.generation()
 	if err != nil || current != generation {
@@ -69,7 +82,7 @@ func (j *DirectoryBookingJournal) MarkBooking(ctx context.Context, facilityID, o
 	}
 
 	// Leave even partial markers in place. A crash or uncertain write must prevent a second instruction.
-	name := facilityID + "-" + operationKey + ".booking"
+	name := facilityID + "-" + effectKey + "." + kind
 	file, err := j.root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if errors.Is(err, os.ErrExist) {
 		return name, false, nil
