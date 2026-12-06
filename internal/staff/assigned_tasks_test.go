@@ -17,6 +17,8 @@ func TestFundingAssignedTaskReopensWhenProofExpires(t *testing.T) {
 	current := liaison("GET", casePath, "", "", "", 200)
 	proof := fundingTestProof(t, current["bookingDate"].(string), time.Now().UTC().Add(-time.Hour).Format(time.RFC3339), "cover-for-today")
 	saved := liaison("POST", casePath+"/evidence", proof, fmt.Sprintf(`"%.0f"`, current["caseVersion"]), "cover", 200)
+	liaison("POST", casePath+"/evidence", proof, fmt.Sprintf(`"%.0f"`, current["caseVersion"]), "cover", 200)
+	checkAuditAccess(t, admin, 11, "read", "command_receipt", fmt.Sprintf("%x", digest("cover")), "allowed")
 	taskPath := "/tasks/" + saved["taskId"].(string)
 	if task := liaison("GET", taskPath, "", "", "", 200); task["state"] != "resolved" {
 		t.Fatalf("fresh funding did not resolve the task: %v", task)

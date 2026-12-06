@@ -38,7 +38,12 @@ func TestOpeningAssignedWork(t *testing.T) {
 			version = fmt.Sprintf(`"%.0f"`, task["version"])
 		}
 	}
-	path := "/tasks/" + fundingTestID(100) + "/actions"
+	taskPath := "/tasks/" + fundingTestID(100)
+	liaison("GET", taskPath, "", "", "", 200)
+	clerk("GET", taskPath, "", "", "", 404)
+	checkAuditAccess(t, admin, 11, "read", "work_task", fundingTestID(100), "allowed")
+	checkAuditAccess(t, admin, 10, "read", "work_task", fundingTestID(100), "unavailable")
+	path := taskPath + "/actions"
 	ack := `{"action":"acknowledge","reason":"reviewed the assigned work"}`
 	clerk("POST", path, ack, version, "unassigned", 404)
 	saved := liaison("POST", path, ack, version, "ack", 200)
@@ -108,6 +113,8 @@ func TestOpeningSourceReview(t *testing.T) {
 		return booker("POST", path+"/identity-links/lookup", body, "", "", 200)
 	}
 	old := lookup("old-key")
+	checkAuditAccess(t, admin, 12, "read", "identity_link_revision", fundingTestID(851), "allowed")
+	checkAuditAccess(t, admin, 10, "read", "source_issue", fundingTestID(22), "denied")
 	if old["targetId"] != fundingTestID(60) || old["state"] != "verified" {
 		t.Fatalf("old key lookup did not match the current booking: %v", old)
 	}
