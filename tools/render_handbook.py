@@ -16,6 +16,7 @@ CHAPTERS = [
     ("overview", "README.md", "Overview"),
     ("booking-protocol", "design/booking-protocol.md", "Booking protocol"),
     ("service", "design/service.md", "Service and workstations"),
+    ("list-and-funding", "design/list-and-funding.md", "List imports and funding checks"),
     ("architecture", "design/architecture.md", "System architecture"),
     ("records", "design/records.md", "Records and invariants"),
     ("interfaces", "design/interfaces.md", "Interfaces and contracts"),

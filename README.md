@@ -13,6 +13,7 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 ## Read the design by question
 
 - [What does the coordinator see on Friday?](design/service.md) Workstations, roles and outstanding tasks.
+- [Which list is current after a rejected upload?](design/list-and-funding.md) Follow one funding task from the clerk’s import to the liaison’s verified decision.
 - [Who can change the hospital list?](design/architecture.md) System boundaries and the staff application.
 - [Which record follows the patient when the date changes?](design/records.md) Patients, procedures and bookings.
 - [What if the hospital reply never comes back?](design/booking-protocol.md#what-to-do-after-the-acknowledgement-is-lost) Recovery and patient contact.

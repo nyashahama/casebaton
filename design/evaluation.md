@@ -36,7 +36,7 @@ Follow vacated slots across the next full booking cycle, with a proposed six-wee
 | 4. Controlled site rollout | Additional comparable lists use the same protocol with an explicit comparison group | Report patient benefit, net throughput, guardrails and mature economics. A gain attributable only to added staff or extra hours changes the commercial conclusion |
 | 5. Optional electronic adapter or further sites | Each integration and new facility demonstrates independent capability and safe operating conditions | Pass the external conflict, lost-acknowledgement and restore drills in the site sandbox, then a supervised rollout. Keep the staff-mediated route available |
 
-The first engineering slice after design review would run one synthetic case from import through task closure, staff-mediated change, readback and register linkage. It should cross every major boundary before expanding the catalogue of forms, reports or integrations. The [verification matrix](verification.md) specifies the observations that determine whether each stage can proceed.
+Build the first engineering slice around [one list and one funding task](list-and-funding.md). It is complete when the clerk can recover a rejected upload, the liaison can recheck a changed booking and both can see the correct outcome under their own grants. Prove it on synthetic data before using an authorised list in shadow. A later slice follows a staff-mediated booking change through hospital readback and register linkage. The [verification matrix](verification.md) sets out the exit evidence for each stage.
 
 ## Decision to expand
 

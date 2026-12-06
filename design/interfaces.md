@@ -18,13 +18,13 @@ For a file-based pilot accept a staff-uploaded, allowlisted CSV with a manifest 
 
 | Feed | Required fields beyond the envelope | Consumer and failure handling |
 | --- | --- | --- |
-| Operating list | Booking and case/episode reference, issuer-qualified patient reference, session, room, staff identifiers, local time/zone or offset, interval, procedure/side, state and revision or observation evidence | Stage the whole declared scope. Publish a consistent snapshot and watermark atomically. Quarantine ambiguous identity rows and mark affected intervals unsafe to offer |
+| Operating list | Booking and case/episode reference, issuer-qualified patient reference, session, room, staff identifiers, local time/zone or offset, interval, procedure/side, state and revision or observation evidence | Stage the whole declared scope. Publish a consistent snapshot and watermark atomically. In the first full-session profile an ambiguous required link rejects the file and sends the affected identities for review |
 | Release/capacity | Interval, session, release reason, authority, time observed and staffed resource confirmation | Theatre lead reviews or attests capacity. A blank line or an absent booking in a new file cannot establish a usable opening |
 | Readiness and funding | Case reference, evidence type, scope, issuer, status, validity and source reference | Verify assignment and provenance. Newer adverse evidence immediately invalidates affected checks. Manual and electronic facts that disagree require owner review |
 | Operative register | Unique operation reference, case/booking match, actual date/session, procedure/side, performed/cancelled/deferred disposition, source revision | Reconcile duplicates, missing matches and corrections before counting a case |
 | Financial ledger | Facility episode reference, unique posting, type, currency, amount, posted date and reversal link | Assign the posting to one facility episode. Unmatched or disputed amounts remain separate from recognised collections |
 
-A validated full roster may establish that a previous row is absent within the declared scope. It does not establish why it disappeared. Keep the old observation and create a reconciliation task. Deduplicate by source event identity and compare payload digests. Quarantine an event ID reused with different contents. Apply reliable ordered changes only in order. If the source uses opaque ETags, fetch its current representation on disagreement. If a sequence has a gap, suspend affected decisions and refresh the covered scope. Cursor advance, data and audit commit together. Use a second source epoch and an explicit mapping review after vendor identifier resets.
+A validated full roster may establish that a previous row is absent within the declared scope. It does not establish why it disappeared. Keep the old observation and create a reconciliation task. Deduplicate by source event identity and compare payload digests. Quarantine an event ID reused with different contents. For ordered deltas, a missing predecessor suspends affected decisions until the covered scope is refreshed. A newer, independently validated full snapshot can cover a gap for its entire session. If the source uses opaque ETags, fetch its current representation on disagreement. Cursor advance, data and audit commit together. Use a second source epoch and an explicit mapping review after vendor identifier resets.
 
 ## Staff and service commands
 
@@ -34,9 +34,10 @@ The HTTP namespace is `/v1/facilities/{facility}`. The facility in the path must
 | --- | --- | --- |
 | `GET /worklist`, `GET /cases/{id}` | Permitted assignments, session/date window and cursor, with output masked by role | Rows with owner, source age, local version and permitted next actions |
 | `POST /imports` | Manifest and file or declared connector job. Restricted site role, size limit and digest | Import ID and accepted-for-validation receipt. Separate validation outcome and watermark |
+| `GET /imports/{id}` | Current importer grant for this facility and source | Submitted revision, processing outcome, safe validation error and the revision currently published for the covered session |
 | `GET /tasks`, `POST /tasks/{id}/actions` | Assigned work and scoped action such as acknowledge, hand over or escalate. Use task version and reason | New task version and audit. A workflow action alone cannot satisfy a clinical or funding requirement |
 | `GET /openings/{id}/candidates`, `POST /openings/{id}/withdrawals` | Current session, site policy, clinical tier and opt-in for candidate view. Theatre lead records loss of usable capacity | Explain eligibility within caller scope. Withdrawal closes open offers or freezes submitted moves for reconciliation |
-| `POST /cases/{id}/evidence` | Kind, verifier, scoped facts, source reference, validity and case version | New immutable evidence revision, changed readiness and task owner |
+| `POST /cases/{id}/evidence` | Evidence kind, scoped facts, issuer, source reference, validity and expected case version. The server identifies the verifier from the authorised session | New immutable evidence revision and the resulting task and readiness states |
 | `POST /cases/{id}/reserve-permissions` | Opt-in/withdrawal, respondent authority, contact channel, date preferences and case version | New permission revision. Withdrawal blocks offers and triggers any necessary follow-up |
 | `POST /openings` | Release reference, session, interval and expected hospital observations. Authorised list owner | Opening and current capacity status |
 | `POST /openings/{id}/offers` | Case, opening version, origin/destination observation IDs, available native revisions, evidence and permission versions | Offer ID and expiry after the claims commit, or a conflict with no partial claims |
@@ -44,9 +45,11 @@ The HTTP namespace is `/v1/facilities/{facility}`. The facility in the path must
 | `POST /moves/{id}/submit` | Move version, current hospital observations, authorised executor, expected evidence scope | Durable submitted receipt before handoff. Display the operation reference |
 | `POST /moves/{id}/execution-instructions` | Named booker, active generation, fresh source observations, current checks and move version | First authorised issuance returns a time-bounded actionable instruction only after an independently durable marker. Duplicates, interruptions and handovers yield verify-only guidance |
 | `POST /moves/{id}/reconciliations` | Move version, outcome class, evidence for both ends and any final refusal/void reference | Confirmed, not applied, superseded, conflict or unknown. Guards follow the booking protocol |
-| `GET /command-receipt` | Original operation name and idempotency key in request headers, authenticated as the original authorised principal/client | Recover the durable receipt when a client lost the response before learning its command ID |
+| `GET /command-receipt` | `Command-Operation` names the submitted operation. Send its original `Idempotency-Key` under the same currently authorised principal/client | Recover the durable receipt when a client lost the response before learning its command ID |
 | `GET /commands/{id}`, `GET /moves/{id}` | Same facility and permitted role/case scope | Current operation status, source age and next permitted action |
 | `POST /cases/{id}/outcomes`, `GET /reports/sessions` | Register or finance grant, provenance and restricted report scope | Reconciled register outcome or a dated aggregate with coverage and exclusions |
+
+The [list and funding walkthrough](list-and-funding.md) gives the v1 full-session file, import receipt and status, worklist response, stale save and verified evidence receipt for the first staff workflow.
 
 **Synthetic response example.** The authenticated clerk submits an already prepared move. The proposed interface uses `If-Match` for the local version. `202 Accepted` means the service has recorded the handoff. The hospital’s booking may still be pending.
 

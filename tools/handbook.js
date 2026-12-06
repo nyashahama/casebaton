@@ -10,11 +10,14 @@ function highlightChapter(id) {
   });
 }
 if ('IntersectionObserver' in window) {
-  const observer = new IntersectionObserver(entries => {
-    const visible = entries.filter(entry => entry.isIntersecting);
-    if (visible.length) highlightChapter(visible[0].target.id);
-  }, {rootMargin: '-2% 0px -65% 0px'});
-  document.querySelectorAll('article').forEach(article => observer.observe(article));
+  const chapters = [...document.querySelectorAll('main article')];
+  // Follow the chapter at a reading line one quarter of the way down the viewport.
+  const observer = new IntersectionObserver(() => {
+    const readingLine = document.documentElement.clientHeight / 4;
+    const current = chapters.find(chapter => chapter.getBoundingClientRect().bottom > readingLine);
+    if (current) highlightChapter(current.id);
+  }, {rootMargin: '-25% 0px -75% 0px'});
+  chapters.forEach(chapter => observer.observe(chapter));
 }
 const readback = document.querySelector('[data-readback]');
 if (readback) {
