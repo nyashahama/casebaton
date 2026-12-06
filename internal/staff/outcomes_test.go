@@ -77,6 +77,11 @@ func TestOpeningRegisterOutcomeAppendsReviewedRevisions(t *testing.T) {
 	clerk("POST", path, first, version, "duplicate-reference", 409)
 	correction := outcomeRegisterCorrection(t, registerTestBody(181, happened, "voided"), saved["registerRevisionId"])
 	revised := clerk("POST", path, correction, version, "correction", 201)
+	current := clerk("GET", path, "", "", "", 200)
+	register := current["register"].([]any)
+	if len(register) != 1 || register[0].(map[string]any)["registerRevisionId"] != revised["registerRevisionId"] || current["finance"] != nil {
+		t.Fatalf("register view returned the wrong revision or crossed roles: %v", current)
+	}
 	clerk("POST", path, correction, fmt.Sprintf("%q", fmt.Sprint(revised["caseVersion"])), "stale-revision", 412)
 	var entries, revisions, currentCompleted int
 	err := admin.QueryRowContext(t.Context(), `SELECT
@@ -121,6 +126,10 @@ func TestOpeningFinanceReversalPostsOnce(t *testing.T) {
 	rev := financeTestBody(185, "refund-1", "reversal", -12000, date, saved["postingId"])
 	version := fmt.Sprintf("%q", fmt.Sprint(saved["caseVersion"]))
 	reversed := liaison("POST", path, rev, version, "refund", 201)
+	current := liaison("GET", path, "", "", "", 200)
+	if len(current["finance"].([]any)) != 2 || current["register"] != nil {
+		t.Fatalf("ledger view lost a posting or crossed roles: %v", current)
+	}
 	replay := liaison("POST", path, rev, version, "refund", 201)
 	if reversed["commandId"] != replay["commandId"] || reversed["amountMinor"] != float64(-12000) {
 		t.Fatalf("reversal and replay: %v %v", reversed, replay)
@@ -147,6 +156,11 @@ func TestOpeningSlotDispositionDoesNotRecordAnOperation(t *testing.T) {
 	body := fmt.Sprintf(`{"endpointKind":"origin","sourceObservationId":%q,"disposition":"idle"}`, fundingTestID(186))
 	booker("POST", path, body, `"2"`, "stale", 412)
 	saved := booker("POST", path, body, `"3"`, "idle", 201)
+	current := booker("GET", path, "", "", "", 200)
+	slots := current["items"].([]any)
+	if len(slots) != 1 || slots[0].(map[string]any)["slotRevisionId"] != saved["slotRevisionId"] {
+		t.Fatalf("slot view lost the current revision: %v", current)
+	}
 	if saved["disposition"] != "idle" || saved["slotRevisionId"] == nil {
 		t.Fatalf("slot disposition: %v", saved)
 	}

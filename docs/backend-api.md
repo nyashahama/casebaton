@@ -338,6 +338,8 @@ The service holds the active source epoch until the write commits. A `201` retur
 
 ## Record operative register and finance outcomes
 
+Use `GET /cases/{caseId}/outcomes` to read the current register revisions and ledger postings. The response includes the case version and its `ETag`. The caller sees the `register` or `finance` list only when they hold that case's corresponding review grant.
+
 Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Match` and an `Idempotency-Key`. The signed-in reviewer needs current case access and the relevant command grant. Each input uses a facility `sourceObservationId` of the matching witness kind to establish the authority namespace, epoch and observation time.
 
 - For an operative-register entry, send `kind: "register"` and a `register` object with `sourceObservationId`, `operationRef`, `sessionId`, `procedureCode`, `side`, `happenedAt` and `disposition`. Use `completed`, `cancelled`, `deferred` or `voided`. The completion must fall in its stated session. `bookingId` and `moveId` are optional corroborating links. The command returns `registerEntryId` and `registerRevisionId`. A correction adds a new source observation and `previousRevisionId` to the same operation reference. A reviewed case-link correction also sends `previousCaseId` and `caseCorrectionRef` and requires current access and command grants for both cases.
@@ -346,6 +348,8 @@ Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Ma
 A `201` returns the record IDs, `caseVersion` and `commandId`. Recover it with `Command-Operation: record_register_outcome` or `record_finance_posting`. Use a fresh key for a new command. A duplicate source record under a new key returns `409`. A stale case or register revision returns `412`.
 
 ## Record a move slot's disposition
+
+Use `GET /moves/{moveId}/slot-dispositions` with the same grant and case scope to read the move version and the latest revision for each endpoint.
 
 Send `POST /moves/{moveId}/slot-dispositions` with the current **move** version in `If-Match`, an `Idempotency-Key`, `endpointKind` (`origin` or `destination`), `sourceObservationId` and `disposition`. The reviewer needs `record_slot_disposition` at facility scope, current access to the move's case and a `slot` source witness.
 
