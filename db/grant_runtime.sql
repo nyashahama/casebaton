@@ -46,7 +46,7 @@ GRANT SELECT, INSERT ON person, source_entity, identity_link_revision, source_ob
     move_reconciliation, contact_hold, contact_hold_release, contact_attempt, contact_outcome,
     operative_register_entry, operative_register_revision, case_displacement, slot_disposition,
     reporting_cohort, reporting_cohort_session, reporting_cohort_case, report_run, report_measure, finance_posting, command_receipt,
-    inbox_event TO :"runtime_role";
+    finance_settlement, inbox_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON operative_case, case_assignment, work_task, source_issue, opening, offer,
     booking_move, offer_person_claim, offer_resource_claim, outcome_discrepancy TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (revoked_at) ON staff_session TO :"runtime_role";

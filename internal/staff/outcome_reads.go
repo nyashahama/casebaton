@@ -58,11 +58,13 @@ func getCaseOutcomes(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if canReviewFinance {
 		var rows json.RawMessage
 		err = tx.QueryRowContext(ctx, `
-			SELECT coalesce(jsonb_agg(jsonb_build_object('postingId',id,'postingRef',posting_ref,'kind',kind,
-			    'currency',currency,'amountMinor',amount_minor,'postedOn',posted_on,'settledOn',settled_on,
-			    'reversesPostingId',reverses_posting_id,'sourceObservationId',source_observation_id)
-			    ORDER BY posted_on,recorded_at,id),'[]'::jsonb)
-			FROM finance_posting WHERE (facility_id,case_id)=($1,$2)
+			SELECT coalesce(jsonb_agg(jsonb_build_object('postingId',p.id,'postingRef',p.posting_ref,'kind',p.kind,
+			    'currency',p.currency,'amountMinor',p.amount_minor,'postedOn',p.posted_on,'settledOn',coalesce(s.settled_on,p.settled_on),
+			    'reversesPostingId',p.reverses_posting_id,'sourceObservationId',p.source_observation_id,
+			    'settlementId',s.id,'settlementSourceObservationId',s.source_observation_id)
+			    ORDER BY p.posted_on,p.recorded_at,p.id),'[]'::jsonb)
+			FROM finance_posting p LEFT JOIN finance_settlement s ON (s.facility_id,s.posting_id)=(p.facility_id,p.id)
+			WHERE (p.facility_id,p.case_id)=($1,$2)
 		`, a.FacilityID, caseID).Scan(&rows)
 		if err != nil {
 			return Reply{}, err

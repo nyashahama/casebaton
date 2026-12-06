@@ -4,7 +4,19 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
+	"time"
 )
+
+type financeSettlementInput struct {
+	PostingID           string `json:"postingId"`
+	SourceObservationID string `json:"sourceObservationId"`
+	SettledOn           string `json:"settledOn"`
+}
+
+func (in *financeSettlementInput) valid() bool {
+	date, err := time.Parse(time.DateOnly, in.SettledOn)
+	return err == nil && date.Year() > 0 && outcomeID(&in.PostingID, true) && outcomeID(&in.SourceObservationID, true)
+}
 
 func appendFinancePosting(r *http.Request, tx *sql.Tx, a Actor, caseID string, in financePostingInput) (siteCommandResult, error) {
 	var result siteCommandResult
@@ -30,5 +42,24 @@ func appendFinancePosting(r *http.Request, tx *sql.Tx, a Actor, caseID string, i
 	}
 	return siteCommandResult{target: postingID, body: map[string]any{
 		"kind": "finance", "postingId": postingID, "postingKind": in.Kind, "amountMinor": in.AmountMinor, "currency": in.Currency,
+	}}, nil
+}
+
+func appendFinanceSettlement(r *http.Request, tx *sql.Tx, a Actor, caseID string, in financeSettlementInput) (siteCommandResult, error) {
+	var settlementID string
+	err := tx.QueryRowContext(r.Context(), `
+		INSERT INTO finance_settlement (facility_id,posting_id,source_observation_id,settled_on,verified_by_staff_id)
+		SELECT facility_id,id,$4,$5::text::date,$6 FROM finance_posting
+		WHERE (facility_id,case_id,id)=($1,$2,$3)
+		RETURNING id
+	`, a.FacilityID, caseID, in.PostingID, in.SourceObservationID, in.SettledOn, a.StaffID).Scan(&settlementID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return siteCommandResult{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return siteCommandResult{}, outcomeConstraint(err)
+	}
+	return siteCommandResult{target: settlementID, body: map[string]any{
+		"kind": "finance_settlement", "settlementId": settlementID, "postingId": in.PostingID, "settledOn": in.SettledOn,
 	}}, nil
 }

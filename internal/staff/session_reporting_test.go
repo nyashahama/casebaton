@@ -12,7 +12,7 @@ func seedSessionReport(t *testing.T, admin *sql.DB) {
 	t.Helper()
 	fundingTestExec(t, admin, `
 		INSERT INTO site_policy (facility_id,id,revision,effective_from,approved_by,rules)
-		SELECT facility_id,id(27),2,now(),approved_by,rules ||
+		SELECT facility_id,id(27),(SELECT max(p.revision)+1 FROM site_policy p WHERE p.facility_id=site_policy.facility_id),now(),approved_by,rules ||
 		    '{"reportingMinimumCellSize":2,"reportingSettlementLagDays":0,"reportingCurrency":"ZAR"}'::jsonb
 		FROM site_policy WHERE id=id(20);
 		UPDATE site_control SET policy_id=id(27) WHERE facility_id=id(1);
@@ -94,8 +94,8 @@ func TestOpeningSessionReportsFreezeCoverageAndSuppressSmallCells(t *testing.T) 
 		t.Fatalf("cohort and staffed denominator: %v", current)
 	}
 	discrepancy := reportMetric(t, current, "unresolved_register_links")
-	if discrepancy["suppressed"] != true || discrepancy["numerator"] != nil {
-		t.Fatalf("small unresolved-link cell: %v", discrepancy)
+	if discrepancy["numerator"] != "2" {
+		t.Fatalf("open discrepancy and unused correction witness: %v", discrepancy)
 	}
 	correction := outcomeRegisterCorrection(t, registerTestBody(181, happened, "voided"), first["registerRevisionId"])
 	clerk("POST", casePath, correction, outcomeCaseVersion(t, runtime, "clerk", fundingTestID(40)), "void", 201)
@@ -108,6 +108,9 @@ func TestOpeningSessionReportsFreezeCoverageAndSuppressSmallCells(t *testing.T) 
 	live := clerk("GET", query, "", "", "", 200)
 	if reportMetric(t, live, "completed_operations_per_staffed_session")["suppressed"] != true {
 		t.Fatalf("one completion is protected: %v", live)
+	}
+	if row := reportMetric(t, live, "unresolved_register_links"); row["suppressed"] != true || row["numerator"] != nil {
+		t.Fatalf("the remaining unresolved record must be protected: %v", row)
 	}
 	historic := clerk("GET", query+"&revision=1", "", "", "", 200)
 	if measure := reportMetric(t, historic, "completed_operations_per_staffed_session"); measure["numerator"] != "2" {

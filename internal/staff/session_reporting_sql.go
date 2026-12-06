@@ -34,7 +34,8 @@ const saveSessionReportSQL = `
 	), eligible AS (
 		SELECT * FROM cohort_cases WHERE eligibility='included'
 	), source_observations AS (
-		SELECT o.id FROM source_observation o CROSS JOIN settings c
+		SELECT o.id,o.epoch_id,o.observation_kind,o.source_locator
+		FROM source_observation o CROSS JOIN settings c
 		WHERE o.facility_id=c.facility_id AND o.recorded_at<=c.source_cutoff AND o.observed_at<=c.source_cutoff
 	), register_latest AS (
 		SELECT DISTINCT ON (r.register_entry_id) r.*
@@ -78,28 +79,68 @@ const saveSessionReportSQL = `
 		JOIN booking_endpoint e ON (e.facility_id,e.id)=(m.facility_id,endpoint.id)
 		JOIN staffed scope ON scope.session_id=e.session_id AND scope.staffed_slot @> lower(e.slot)
 		LEFT JOIN slot_latest s ON (s.move_id,s.endpoint_kind)=(m.id,endpoint.kind)
-		LEFT JOIN completed current_register ON current_register.id=s.register_revision_id
+		LEFT JOIN register_latest current_register ON current_register.id=s.register_revision_id
+		  AND current_register.disposition='completed' AND current_register.happened_at<=c.analysis_cutoff_at
 		WHERE m.submitted_at<=c.analysis_cutoff_at
-	), discrepancy_summary AS (
-		SELECT count(*) FILTER (WHERE d.record_kind='register') AS register_count,
-		       count(*) FILTER (WHERE d.record_kind='finance') AS finance_count
+	), visible_settlements AS (
+		SELECT settled.* FROM finance_settlement settled
+		JOIN source_observations o ON o.id=settled.source_observation_id CROSS JOIN settings c
+		WHERE settled.facility_id=c.facility_id AND settled.recorded_at<=c.source_cutoff
+	), visible_postings AS (
+		SELECT p.*,coalesce(s.settled_on,p.settled_on) AS effective_settlement
+		FROM finance_posting p JOIN source_observations o ON o.id=p.source_observation_id
+		LEFT JOIN visible_settlements s ON (s.facility_id,s.posting_id)=(p.facility_id,p.id)
+		CROSS JOIN settings c
+		WHERE p.facility_id=c.facility_id AND p.recorded_at<=c.source_cutoff AND p.posted_on<=c.source_date
+	), outcome_source_links AS (
+		SELECT r.source_observation_id FROM operative_register_revision r CROSS JOIN settings c
+		WHERE r.facility_id=c.facility_id AND r.recorded_at<=c.source_cutoff
+		UNION ALL SELECT source_observation_id FROM visible_postings
+		UNION ALL SELECT source_observation_id FROM visible_settlements
+	), witnessed_outcomes AS (
+		SELECT id,epoch_id,source_locator,
+		       CASE observation_kind WHEN 'outcome_register' THEN 'register' ELSE 'finance' END AS record_kind
+		FROM source_observations WHERE observation_kind IN ('outcome_register','outcome_finance')
+	), linked_references AS (
+		SELECT DISTINCT o.record_kind,o.epoch_id,o.source_locator
+		FROM witnessed_outcomes o JOIN outcome_source_links l ON l.source_observation_id=o.id
+	), known_discrepancies AS (
+		SELECT d.record_kind,o.epoch_id,d.source_ref AS source_locator,
+		       d.resolved_at IS NOT NULL AND d.resolved_at<=c.source_cutoff AS resolved
 		FROM outcome_discrepancy d JOIN source_observations o ON o.id=d.source_observation_id
 		CROSS JOIN settings c
 		WHERE d.facility_id=c.facility_id AND d.opened_at<=c.source_cutoff
-		  AND (d.resolved_at IS NULL OR d.resolved_at>c.source_cutoff)
+	), potential_unresolved AS (
+		SELECT record_kind,epoch_id,source_locator FROM known_discrepancies WHERE NOT resolved
+		UNION
+		SELECT o.record_kind,o.epoch_id,o.source_locator
+		FROM witnessed_outcomes o
+		WHERE NOT EXISTS (
+		    SELECT FROM known_discrepancies d WHERE d.resolved
+		      AND (d.record_kind,d.epoch_id,d.source_locator)=(o.record_kind,o.epoch_id,o.source_locator)
+		)
+	), discrepancy_summary AS (
+		SELECT count(*) FILTER (WHERE record_kind='register') AS register_count,
+		       count(*) FILTER (WHERE record_kind='finance') AS finance_count
+		FROM potential_unresolved u WHERE NOT EXISTS (
+		    SELECT FROM linked_references l
+		    WHERE (l.record_kind,l.epoch_id,l.source_locator)=(u.record_kind,u.epoch_id,u.source_locator)
+		)
 	), ledger_links AS (
 		SELECT p.*, coalesce(o.kind,p.kind) AS original_kind, c.maturity_date,
-		       c.source_date, p.currency=$8 AS in_currency
-		FROM finance_posting p JOIN source_observations s ON s.id=p.source_observation_id
+		       c.source_date, p.currency=$8 AS in_currency,
+		       coalesce(p.effective_settlement<=c.source_date AND
+		           (p.reverses_posting_id IS NULL OR o.effective_settlement<=c.source_date),false) AS collection_settled
+		FROM visible_postings p
 		JOIN eligible a ON a.case_id=p.case_id
-		LEFT JOIN finance_posting o ON (o.facility_id,o.id)=(p.facility_id,p.reverses_posting_id)
+		LEFT JOIN visible_postings o ON (o.facility_id,o.id)=(p.facility_id,p.reverses_posting_id)
 		CROSS JOIN settings c
-		WHERE p.facility_id=c.facility_id AND p.recorded_at<=c.source_cutoff AND p.posted_on<=c.source_date
+		WHERE p.reverses_posting_id IS NULL OR o.id IS NOT NULL
 	), ledger_summary AS (
 		SELECT count(DISTINCT case_id) FILTER (WHERE in_currency AND source_date>=maturity_date
-		           AND original_kind='collection' AND settled_on<=source_date) AS collections_cases,
+		           AND original_kind='collection' AND collection_settled) AS collections_cases,
 		       coalesce(sum(amount_minor) FILTER (WHERE in_currency AND source_date>=maturity_date
-		           AND original_kind='collection' AND settled_on<=source_date),0) AS collections,
+		           AND original_kind='collection' AND collection_settled),0) AS collections,
 		       count(DISTINCT case_id) FILTER (WHERE in_currency AND source_date>=maturity_date
 		           AND original_kind<>'collection') AS costs_cases,
 		       coalesce(sum(amount_minor) FILTER (WHERE in_currency AND source_date>=maturity_date
@@ -107,9 +148,9 @@ const saveSessionReportSQL = `
 		       count(*) FILTER (WHERE NOT in_currency) AS other_currency,
 		       count(DISTINCT case_id) FILTER (WHERE NOT in_currency) AS other_currency_cases,
 		       count(*) FILTER (WHERE in_currency AND (source_date<maturity_date OR
-		           (original_kind='collection' AND (settled_on IS NULL OR settled_on>source_date)))) AS immature,
+		           (original_kind='collection' AND NOT collection_settled))) AS immature,
 		       count(DISTINCT case_id) FILTER (WHERE in_currency AND (source_date<maturity_date OR
-		           (original_kind='collection' AND (settled_on IS NULL OR settled_on>source_date)))) AS immature_cases
+		           (original_kind='collection' AND NOT collection_settled))) AS immature_cases
 		FROM ledger_links
 	), counts AS (
 		SELECT (SELECT count(*) FROM staffed) AS sessions,

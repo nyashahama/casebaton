@@ -76,7 +76,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return readSiteCommandReceipt(r, tx, a, manageReportCohortOperation)
 		case prepareSessionReportOperation:
 			return readSessionReportReceipt(r, tx, a)
-		case registerOutcomeOperation, financePostingOperation:
+		case registerOutcomeOperation, financePostingOperation, financeSettlementOperation:
 			return caseOutcomeReceipt(r, tx, a, r.Header.Get("Command-Operation"))
 		case slotDispositionOperation:
 			return readOfferReceipt(r, tx, a, slotDispositionOperation)
