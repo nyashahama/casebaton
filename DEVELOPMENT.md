@@ -55,6 +55,8 @@ Branch from current `main`. Name the branch for one change, such as `feat/fundin
 
 Format Go with `gofmt`. Use explicit errors and pass a context to database calls. Name SQL objects in lower snake case. Include the facility in tenant keys and foreign keys. Keep tests for a rule beside its Go package or under `db/tests/`. For a changed behaviour, reproduce the failure first and test the accepted case as well as the rejected one.
 
+Put short comments beside the code they explain, including new functions and small values. Say what a number counts, where an ID comes from, or why a check runs there. For example, `-- Row 1 is the CSV header, so the first booking is row 2.`
+
 Add the next consecutive `NNN_lowercase_name.sql` migration. Use transaction-safe SQL. The runner locks the database migration path, checks the stored filenames and SHA-256 hashes, then commits all pending migrations and their ledger entries together. Correct released SQL with a new file. For a change that affects readers or existing rows, test an upgrade from the previous revision with representative data and follow the release compatibility order. [Deployment and recovery](design/operations.md)
 
 ## Configuration and credentials

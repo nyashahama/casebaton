@@ -15,6 +15,7 @@ import (
 )
 
 func TestMigrationSequence(t *testing.T) {
+	// The examples cover a bad separator, a missing first file, and a missing number.
 	for _, name := range []string{"001_bad-name.sql", "002_gap.sql", "not_versioned.sql"} {
 		t.Run(name, func(t *testing.T) {
 			files := fstest.MapFS{name: {Data: []byte("SELECT 1;")}}
@@ -39,6 +40,7 @@ func TestApply(t *testing.T) {
 		t.Fatalf("second run = %v, %v; want no new migrations", applied, err)
 	}
 
+	// Keep the first file byte for byte. Add a second file and check the original row.
 	next := migrationFiles(string(first["001_init.sql"].Data))
 	next["002_upgrade.sql"] = &fstest.MapFile{Data: []byte("ALTER TABLE example ADD COLUMN active boolean NOT NULL DEFAULT true;")}
 	if applied, err := Apply(ctx, db, next); err != nil || !slices.Equal(applied, []string{"002_upgrade.sql"}) {
@@ -48,6 +50,7 @@ func TestApply(t *testing.T) {
 		t.Fatalf("upgrade preserved %d rows; want 1", count)
 	}
 
+	// Try to change the contents, change the name, or remove an applied file.
 	for reason, files := range map[string]fstest.MapFS{
 		"changed SQL":  migrationFiles("CREATE TABLE changed (id integer PRIMARY KEY);"),
 		"changed name": {"001_other.sql": first["001_init.sql"]},
@@ -69,6 +72,7 @@ func TestApplyRollsBackPendingMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// A SQL error and an early COMMIT must both roll back the new batch.
 	for name, ending := range map[string]string{
 		"sql error":    "SELECT 1 / 0;",
 		"early commit": "COMMIT;",
@@ -80,6 +84,7 @@ func TestApplyRollsBackPendingMigrations(t *testing.T) {
 			if _, err := Apply(ctx, db, pending); err == nil || !strings.Contains(err.Error(), "003_fail.sql") {
 				t.Fatalf("failed migration returned %v; want an error for 003_fail.sql", err)
 			}
+			// Keep the earlier commit. Reject every row, table, and ledger entry in the new batch.
 			if count := scalar(t, db, ctx, "SELECT count(*) FROM example WHERE id = 7"); count != 1 {
 				t.Fatalf("pre-existing rows = %d; want 1", count)
 			}
@@ -103,6 +108,7 @@ func TestConcurrentApplySerializes(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer blocker.Rollback()
+	// This test-only lock pauses the first runner inside its SQL file.
 	if _, err := blocker.ExecContext(ctx, "SELECT pg_advisory_xact_lock(4932)"); err != nil {
 		t.Fatal(err)
 	}
@@ -112,11 +118,13 @@ func TestConcurrentApplySerializes(t *testing.T) {
 		applied []string
 		err     error
 	}
+	// Buffer both results so a runner can finish while the test checks the lock table.
 	results := make(chan result, 2)
 	run := func() {
 		applied, err := Apply(ctx, db, files)
 		results <- result{applied, err}
 	}
+	// Check real PostgreSQL lock waits. The timer only spaces out the checks.
 	waitForBlocked := func(want int) {
 		t.Helper()
 		for {
@@ -132,6 +140,7 @@ func TestConcurrentApplySerializes(t *testing.T) {
 			}
 		}
 	}
+	// The first runner waits on the test lock. The next waits on the migration lock.
 	go run()
 	waitForBlocked(1)
 	go run()
@@ -152,21 +161,25 @@ func TestConcurrentApplySerializes(t *testing.T) {
 			t.Fatal(ctx.Err())
 		}
 	}
+	// After release, only one runner should have applied the file.
 	if appliedCount != 1 {
 		t.Fatalf("concurrent runs applied %d migrations; want 1", appliedCount)
 	}
 }
 
+// migrationFiles builds a one-file release in memory for a test.
 func migrationFiles(body string) fstest.MapFS {
 	return fstest.MapFS{"001_init.sql": {Data: []byte(body)}}
 }
 
 func testDatabase(t *testing.T, name string) (*sql.DB, context.Context) {
 	t.Helper()
+	// The test helper sets this flag when the disposable server is ready.
 	if os.Getenv("CASEBATON_MIGRATION_TEST") != "1" {
 		t.Skip("run make test for a disposable PostgreSQL database")
 	}
 
+	// Bound each test so a broken lock cannot hang the suite.
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	admin, err := sql.Open("pgx", "")
@@ -181,12 +194,14 @@ func testDatabase(t *testing.T, name string) (*sql.DB, context.Context) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Use the same test server with a new database for each test.
 	config.Database = name
 	db := stdlib.OpenDB(*config)
 	t.Cleanup(func() { db.Close() })
 	return db, ctx
 }
 
+// scalar reads a single integer, such as a row or lock count.
 func scalar(t *testing.T, db *sql.DB, ctx context.Context, query string) int {
 	t.Helper()
 	var count int

@@ -7,6 +7,7 @@ import time
 
 
 FIXTURE_CONTEXT = "SET search_path = casebaton, fixture, public; SET app.facility = '00000000-0000-4000-8000-000000000001';"
+# Limit how long each wait or reply check may run.
 TIMEOUT = 8
 
 
@@ -19,6 +20,7 @@ def query(cluster, database, sql):
 
 @contextmanager
 def client(cluster, database):
+    # Each client is a separate database session.
     with subprocess.Popen(
         [cluster.bin_dir / "psql", "-XqAt", "-v", "ON_ERROR_STOP=1",
          "-v", "VERBOSITY=verbose"],
@@ -28,6 +30,7 @@ def client(cluster, database):
         try:
             send(proc, f"BEGIN; SET LOCAL ROLE casebaton_test_runtime; {FIXTURE_CONTEXT} "
                        "SET LOCAL statement_timeout = '20s'; SELECT pg_backend_pid();")
+            # Use the backend ID to check exactly which client is blocking.
             yield proc, int(read(proc))
         finally:
             if proc.poll() is None:
@@ -61,6 +64,7 @@ def finish(proc, expected_error=None):
 
 
 def wait_for_block(cluster, database, waiting, waiting_pid, blocking_pid):
+    # Ask PostgreSQL who holds the lock instead of guessing from a delay.
     deadline = time.monotonic() + TIMEOUT
     while time.monotonic() < deadline:
         if waiting.poll() is not None:
@@ -79,6 +83,7 @@ def require(actual, expected, message):
 
 
 def setup(cluster, database):
+    # Use booking 404 for all three races.
     query(cluster, database, """
         INSERT INTO person (facility_id,id) VALUES (id(1),id(401));
         INSERT INTO operative_case
@@ -105,6 +110,7 @@ def setup(cluster, database):
 
 
 def stage(revision, surgeon):
+    # Each version gets its own staged row for the same booking.
     return f"""
         INSERT INTO booking_observation
             (facility_id,id,booking_id,case_id,session_id,source_observation_id,import_id,
@@ -128,8 +134,8 @@ def check_first_publications(cluster, database):
         require(read(older), "staged", "Older roster staged")
         require(read(newer), "staged", "Newer roster staged")
 
-        # Both inserts already hold foreign-key KEY SHARE locks on the session.
-        # Publication must acquire its serialization lock before either client closes.
+        # Both staged rows hold a KEY SHARE lock on the session.
+        # The newer file must publish while the older client is still open.
         send(newer, publish(2) + "SELECT 'published';")
         try:
             require(read(newer), "published", "Newer roster published within its transaction")
@@ -138,12 +144,15 @@ def check_first_publications(cluster, database):
             if blocked == "t":
                 raise AssertionError("First publication waited on the older staged roster's session lock") from error
             raise
+        # The older client should wait while the newer file is still being saved.
         send(older, publish(1))
         wait_for_block(cluster, database, older, older_pid, newer_pid)
         send(newer, "COMMIT;")
         finish(newer)
+        # 23514 means the older file can no longer publish.
         finish(older, "23514")
 
+    # The live booking should use version 2 and surgeon 113.
     require(query(cluster, database, """
         SELECT i.revision || ':' || o.surgeon_id
         FROM theatre_session s
@@ -152,10 +161,12 @@ def check_first_publications(cluster, database):
         JOIN booking_observation o ON (o.facility_id,o.id) = (b.facility_id,b.current_observation_id)
         WHERE (s.facility_id,s.id) = (id(1),id(403));
     """), "2:00000000-0000-4000-8000-000000000113", "Newer publication and booking remain current")
+    # The failed publish rolls back the staged row and leaves the import receipt.
     require(query(cluster, database, """
         SELECT state || ':' || (SELECT count(*) FROM booking_observation WHERE (facility_id,id) = (id(1),id(431)))
         FROM roster_import WHERE (facility_id,id) = (id(1),id(421));
     """), "received:0", "Failed older publication left its durable receipt and rolled back staging")
+    # Mark the old file rejected without putting a hold on the live list.
     query(cluster, database, """
         UPDATE roster_import SET state = 'rejected', problem_code = 'older_revision'
         WHERE (facility_id,id) = (id(1),id(421));
@@ -176,10 +187,12 @@ def check_funding_context(cluster, database):
     with client(cluster, database) as (first, first_pid), client(cluster, database) as (second, second_pid):
         send(first, insert.format(task=440) + "SELECT 'inserted';")
         require(read(first), "inserted", "First task inserted")
+        # Try a new task ID for the same case, booking, and funding check.
         send(second, insert.format(task=441))
         wait_for_block(cluster, database, second, second_pid, first_pid)
         send(first, "COMMIT;")
         finish(first)
+        # After commit, the second client should find the first task.
         send(second, "SELECT id = id(440) FROM work_task WHERE (facility_id,case_id) = (id(1),id(402)); COMMIT;")
         require(finish(second), "t", "Second task discovery sees only the already committed task")
 
@@ -190,16 +203,18 @@ def check_funding_context(cluster, database):
 
 
 def check_stale_save(cluster, database):
+    # Save the case version the liaison saw before the surgeon changed.
     version = int(query(cluster, database, """
         SELECT version FROM operative_case WHERE (facility_id,id) = (id(1),id(402));
     """))
 
     with client(cluster, database) as (publisher, publisher_pid), client(cluster, database) as (liaison, liaison_pid):
+        # Hold the surgeon change open while the liaison saves.
         send(publisher, stage(3, 112) + publish(3) + "SELECT 'published';")
         require(read(publisher), "published", "Provider change held before commit")
 
-        # A Go service would use the expected case version to gate its atomic writes.
-        # Read Committed must re-evaluate that predicate after the publisher commits.
+        # The liaison saves evidence, receipt, and audit only if the case version matches.
+        # PostgreSQL checks the version again after the wait.
         send(liaison, f"""
             WITH accepted AS (
                 UPDATE operative_case SET version = version + 1
@@ -234,6 +249,7 @@ def check_stale_save(cluster, database):
         wait_for_block(cluster, database, liaison, liaison_pid, publisher_pid)
         send(publisher, "COMMIT;")
         finish(publisher)
+        # Expect zero audit rows when the version is out of date.
         require(read(liaison), "0", "Stale CAS wrote no audit")
         send(liaison, "COMMIT;")
         finish(liaison)
@@ -243,6 +259,7 @@ def check_stale_save(cluster, database):
              + (SELECT count(*) FROM command_receipt WHERE (facility_id,case_id) = (id(1),id(402)))
              + (SELECT count(*) FROM audit_event WHERE (facility_id,object_ref) = (id(1),'case:402'));
     """), "0", "Stale CAS persisted no evidence, receipt or audit")
+    # Only the surgeon change should move the case version ahead.
     require(query(cluster, database, """
         SELECT version FROM operative_case WHERE (facility_id,id) = (id(1),id(402));
     """), str(version + 1), "Only the provider correction advanced the case version")

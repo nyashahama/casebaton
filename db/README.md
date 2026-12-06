@@ -34,9 +34,11 @@ On each request, the Go service must resolve the facility from the signed-in use
 
 ```sql
 BEGIN;
+-- true keeps the facility setting in this transaction. COMMIT clears it.
 SELECT set_config('app.facility', '00000000-0000-4000-8000-000000000001', true);
 SELECT task_id, task_state, funding_status, due_at
 FROM casebaton.funding_worklist
+-- Show the next task due first. The ID breaks a tie.
 ORDER BY due_at, task_id;
 COMMIT;
 ```

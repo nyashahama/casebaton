@@ -7,6 +7,7 @@ import (
 )
 
 func TestRunRequiresExplicitTarget(t *testing.T) {
+	// Clear settings from the test environment so no database can be picked by accident.
 	for _, name := range []string{"PGHOST", "PGPORT", "PGUSER", "PGDATABASE", "PGSERVICE"} {
 		t.Setenv(name, "")
 	}
@@ -17,6 +18,7 @@ func TestRunRequiresExplicitTarget(t *testing.T) {
 }
 
 func TestRunRejectsConnectionOverrides(t *testing.T) {
+	// Supply a complete target so only the service override causes the failure.
 	t.Setenv("PGHOST", "/tmp/casebaton-example")
 	t.Setenv("PGPORT", "5432")
 	t.Setenv("PGUSER", "migrator")
