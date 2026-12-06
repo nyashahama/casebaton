@@ -92,6 +92,25 @@ These values are for the synthetic rehearsal. A site without a valid rule return
 
 A fresh rehearsal database includes the example rule and lets the synthetic clerk review candidates. Use a fresh checkout for the example if your existing rehearsal already has its own policy.
 
+## Create a provisional offer
+
+Send `POST /openings/{openingId}/offers` with an `Idempotency-Key` and the candidate list's `openingVersion` as the quoted `If-Match` header. Use the selected candidate's `caseId`, `caseVersion`, `permissionVersion` and `originObservationId`, and the list's `policyId` and `destinationObservationId`. A booked origin uses its booking observation ID. A waiting-list origin uses its verified endpoint ID.
+
+```json
+{
+  "caseId": "00000000-0000-4000-8000-000000000041",
+  "caseVersion": 7,
+  "policyId": "00000000-0000-4000-8000-000000000026",
+  "permissionVersion": 1,
+  "originObservationId": "00000000-0000-4000-8000-000000000071",
+  "destinationObservationId": "00000000-0000-4000-8000-000000000084"
+}
+```
+
+The command requires `create_offer`, case access, and a site with offers enabled. The active site policy must set `offerWindowMinutes` between 1 and 1440. The expiry is the earlier of this window and the opening cutoff. The command rechecks the current priority order, permission and proof. It saves the decision, its evidence, the offer and the patient and theatre claims together. A waiting-list origin claims only the destination's theatre time.
+
+A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version`, `expiresAt` and `commandId`. Recover it with `Command-Operation: create_offer`. Refresh on `412 version_changed`, `409 higher_priority_candidate` or `409 resource_claimed`. A same-key retry replays the receipt. The offer is a local reservation and the hospital booking stays in place.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.

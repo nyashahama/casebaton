@@ -20,6 +20,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/openings", s.withStaff("opening", approveOpening))
 	s.mux.HandleFunc("GET "+prefix+"/openings/{opening}", s.withStaff("opening", openingDetail))
 	s.mux.HandleFunc("GET "+prefix+"/openings/{opening}/candidates", s.withStaff("opening", listOpeningCandidates))
+	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/offers", s.withStaff("opening", createOffer))
 	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/withdrawals", s.withStaff("opening", withdrawOpening))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", reservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
@@ -37,6 +38,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return readSiteCommandReceipt(r, tx, a, withdrawOpeningOperation)
 		case reserveOperation:
 			return reserveReceipt(r, tx, a)
+		case createOfferOperation:
+			return readOfferReceipt(r, tx, a, createOfferOperation)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}
