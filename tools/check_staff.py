@@ -32,8 +32,8 @@ def database_tests(cluster, route_log=None):
                  user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-q","-f",ROOT/"db/tests/fixture.sql",stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-qc","GRANT USAGE ON SCHEMA fixture TO casebaton_test_runtime")
-    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission|Facility)","./internal/staff"],cwd=ROOT,text=True).splitlines()
-    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission","TestFacility"))):
+    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission)","./internal/staff"],cwd=ROOT,text=True).splitlines()
+    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission"))):
         database = f"funding_check_{i}"
         cluster.psql("postgres","-qc",f"CREATE DATABASE {database} TEMPLATE funding_template")
         env = {**cluster.environment(database), "CASEBATON_FUNDING_TEST":"1"}
@@ -54,6 +54,35 @@ def facility_test(cluster, chrome=None):
         env["CASEBATON_FACILITY_BROWSER"] = chrome
     subprocess.run(["go","test","-tags","staffui","-count=1","-v","-run","^TestFacility","./cmd/casebaton-staff"],
                    cwd=ROOT,env={**env,"CASEBATON_FACILITY_TEST":"1"},check=True)
+    check_site_controls(cluster,database)
+
+
+def check_site_controls(cluster, database):
+    site = json.loads((ROOT/"db/example_site.json").read_text())["facilityId"]
+    scope = f"SET app.facility='{site}'; SET search_path=casebaton,pg_catalog;"
+    def read(query):
+        return cluster.psql(database,"-qAtc",scope+query,user=MIGRATION_OWNER,
+                            capture_output=True,text=True).stdout.strip()
+    approver, changed = read("SELECT changed_by,changed_at FROM site_control").split("|")
+    variables = {"facility_id":site,"approver_id":approver,"expected_changed_at":changed,"policy_revision":"1",
+                 "imports":"true","offers":"true","booking":"true","contact":"true","exports":"false",
+                 "approval_ref":"test-site-approval"}
+    args = [item for name,value in variables.items() for item in ("-v",f"{name}={value}")]
+    def run_control():
+        return cluster.psql(database,"-q",*args,"-f",ROOT/"db/set_site_controls.sql",user=MIGRATION_OWNER,
+                            capture_output=True,text=True)
+    run_control()
+    try:
+        run_control()
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        raise AssertionError("A stale operator change replaced the current site controls")
+    if read("SELECT booking_enabled AND contact_enabled AND offers_enabled AND booking_mode='staff_mediated' FROM site_control") != "t":
+        raise AssertionError("Approved supervised operating settings did not take effect")
+    if read("SELECT count(*) FROM audit_event WHERE action='set_site_controls' AND purpose='test-site-approval'") != "1":
+        raise AssertionError("Expected one audited transition to supervised operation")
+    print("PASS facility operating controls reject stale changes and retain the approval.")
 
 
 def api_routes():

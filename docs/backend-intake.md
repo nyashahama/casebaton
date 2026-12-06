@@ -8,6 +8,8 @@ The paths below start after `/v1/facilities/{facility}`. Use the source UUID and
 
 Use `GET /sources` to find a source and active epoch. An intake grant can reveal its source and epoch. The existing source-directory grants govern access to that source’s session list.
 
+In the local `make staff` rehearsal, sign in as `clerk` to register a session, a new case, a waiting-list observation or a booking identity for the `theatre` source. Choose `supervisor` as the clinical owner and `liaison` as the funding liaison. Use `booker` when the verified source record belongs to an existing patient or case and needs an explicit identity link.
+
 For a source you can register sessions or cases against, use `GET /sources/{source}/intake-options`. The response includes `sourceId`, `activeEpochId`, `canRegisterSession` and `canRegisterCase`.
 
 - With `register_intake_session`, read the configured `roomRefs` and `surgeonRefs`. To check availability for a proposed interval, send both `startsAt` and `endsAt` with RFC 3339 offsets. The response omits any room or surgeon with an overlapping registered session in the facility. The registration command checks availability again when it saves.
@@ -35,7 +37,6 @@ Send `POST /sources/{source}/cases` with `register_intake_case` for that source 
 For a new patient and case, omit `existingPersonId` and `existingCaseId`. A collision in the exact source identity, waiting-list reference, or an existing patient’s procedure and side needs review. For a distinct procedure or side for an already known patient, supply an explicitly verified `existingPersonId` with `link_existing_intake_identity` for this source. To register a new source key for a pre-existing local episode, supply both IDs and the same fixed clinical facts and assigned funding liaison. This also requires `link_existing_intake_identity`. The service checks the current and historical identity records and refuses conflicting targets. For a known active key that the hospital has replaced, use the [source identity replacement command](backend-api.md#replace-a-verified-source-identifier).
 
 New cases receive `clinical` and `funding` case assignments. Choose active staff accounts. Both assignees need current `view_case` and `manage_task` grants for the facility or practice. The clinical owner also needs `verify_clinical`, and the funding liaison needs `verify_funding`. Staff with both sets of grants can hold both duties. An assignment without the required authority returns `422 intake_assignment_without_authority`. The signed-in intake clerk cannot assign themselves. Linking an existing case preserves its established assignments.
-New cases receive `clinical` and `funding` case assignments. Use active staff with applicable `view_case` grants. The funding liaison also needs the applicable `verify_funding` grant. Give staff `manage_task` where they need to act from the assigned task queue. The signed-in intake clerk cannot assign themselves. Linking an existing case preserves its established assignments.
 
 A `201` returns `caseId`, `personId`, `caseVersion`, `linkedExistingIdentity`, `sourceId`, `epochId`, `sourceObservationId` and `commandId`.
 

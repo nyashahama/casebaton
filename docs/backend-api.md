@@ -2,6 +2,10 @@
 
 Use the existing staff session for these requests. Send the session cookie and `X-CSRF-Token` on POST. Unless stated otherwise, the routes below are relative to `/v1/facilities/{facility}`. Keep `/v1` on the same browser origin as the frontend. Use a new `Idempotency-Key` for a new intent. Resend the original key and payload when a reply is lost. Read a receipt with `GET /command-receipt`, the same key and the operation in `Command-Operation`.
 
+For a configured hospital, open `/staff` or `/auth/login` to start facility sign-in. Use `GET /v1/session` to obtain the CSRF token, facility code and default visible theatre session. Facility sign-in is bound to the issuer, subject and approved MFA class. [Facility setup](facility-backend.md)
+
+Staff can register new sessions and patients through verified intake, correct mismatches through the assigned clinical task, and reconcile patient and theatre results in separate reporting measures. [Verified intake](backend-intake.md) · [Clinical list review](backend-clinical-review.md) · [Reporting definitions](backend-reporting.md)
+
 For the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. POST a local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The facility is `F1`. Use `booker` for release, opening and move commands, `clerk` for reserve and contact, `liaison` for funding, and `supervisor` for clinical review, reporting and recovery. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
 
 Use the quoted `ETag` as `If-Match` on versioned writes. Errors return a JSON `code`. A `401` prompts sign-in, `403` means current authority rejected the action, and `404` can mean the record is outside the caller's scope. A `412` calls for a fresh read before another attempt. Booking and contact instructions appear only on first issuance. Their receipts direct staff to verify the hospital record.
@@ -17,6 +21,8 @@ A `202` means the service saved the upload. Poll the returned `statusUrl` until 
 ## Find source and session IDs
 
 `GET /sources` returns source IDs, source references, active epoch IDs and keys, and the scheduled sessions in the caller's source scope. Session entries include the UUID and source reference, dates, room and provider references. Use the source UUID in source-review paths and the session UUID in report cohorts. The default session window runs from 14 days ago through 60 days ahead in facility time. Send both `from` and `through` as dates to pick another window of up to 366 days.
+
+For `GET /worklist`, omit `sessionId` to choose the current visible staffed session, then the next or most recently ended session. An empty facility returns `sourceStatus: "no_session"` and an empty item list to authorized worklist users. Use `sessionUuid` to select one of several local sessions with the same hospital reference. On a facility session, `GET /v1/session` includes `sessionRef` and `sessionUuid`. Its `sessionId` uses the UUID when the hospital reference is ambiguous.
 
 ## Pick up work from another staff member
 

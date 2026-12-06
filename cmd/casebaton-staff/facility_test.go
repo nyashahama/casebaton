@@ -113,9 +113,11 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 		browser := exec.CommandContext(t.Context(), "node", filepath.Join(root, "staffweb/test/facility-login.mjs"))
 		browser.Dir = root
 		browser.Env = append(os.Environ(), "STAFF_URL="+publicOrigin, "CHROME_BIN="+chrome, "TEST_CERT_SPKI="+base64.StdEncoding.EncodeToString(keyDigest[:]))
-		if out, err := browser.CombinedOutput(); err != nil {
+		out, err := browser.CombinedOutput()
+		if err != nil {
 			t.Fatalf("browser sign-in: %v %s", err, out)
 		}
+		t.Log(strings.TrimSpace(string(out)))
 		return
 	}
 	client := proxy.Client()
@@ -186,6 +188,7 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	if r, body := request("GET", proxy.URL+"/v1/facilities/PILOT/sources", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"sourceRef":"theatre"`)) {
 		t.Fatalf("provisioned clerk/source: %d %s", r.StatusCode, body)
 	}
+	verifyFacilityIntake(t, client, proxy.URL)
 	if r, _ := request("GET", callback, ""); r.StatusCode != 401 {
 		t.Fatalf("repeated callback: %d", r.StatusCode)
 	}
@@ -194,5 +197,71 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 		if r, _ := signin(); r.StatusCode != 401 {
 			t.Fatalf("unapproved identity/assurance: %d", r.StatusCode)
 		}
+	}
+}
+
+// A new operator obtains every case-specific and resource key through their own
+// signed-in API. The provisioned database has no people, bookings or sessions.
+func verifyFacilityIntake(t *testing.T, client *http.Client, origin string) {
+	t.Helper()
+	var csrf string
+	call := func(method, path, key string, body map[string]any, want int) map[string]any {
+		t.Helper()
+		var payload bytes.Buffer
+		if body != nil {
+			if err := json.NewEncoder(&payload).Encode(body); err != nil {
+				t.Fatal(err)
+			}
+		}
+		req, err := http.NewRequest(method, origin+path, &payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", key)
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var result map[string]any
+		if err := json.NewDecoder(res.Body).Decode(&result); err != nil {
+			t.Fatal(err)
+		}
+		if res.StatusCode != want {
+			t.Fatalf("%s %s: %d %v", method, path, res.StatusCode, result)
+		}
+		return result
+	}
+	prefix := "/v1/facilities/PILOT"
+	sess := call("GET", "/v1/session", "", nil, 200)
+	csrf = sess["csrfToken"].(string)
+	if result := call("GET", prefix+"/worklist", "", nil, 200); result["sourceStatus"] != "no_session" {
+		t.Fatalf("unexpected initial list: %v", result)
+	}
+	src := call("GET", prefix+"/sources", "", nil, 200)["items"].([]any)[0].(map[string]any)
+	path := prefix + "/sources/" + src["sourceId"].(string)
+	opts := call("GET", path+"/intake-options", "", nil, 200)
+	practice := opts["practices"].([]any)[0].(map[string]any)
+	clinician := practice["clinicalOwners"].([]any)[0].(map[string]any)
+	liaison := practice["fundingLiaisons"].([]any)[0].(map[string]any)
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	session := call("POST", path+"/sessions", "register-test-session", map[string]any{
+		"epochId": opts["activeEpochId"], "sessionRef": "PILOT-LIST", "roomRef": opts["roomRefs"].([]any)[0],
+		"surgeonRef": opts["surgeonRefs"].([]any)[0], "startsAt": now.Add(time.Hour), "endsAt": now.Add(2 * time.Hour), "reference": "signed-room-roster", "observedAt": now,
+	}, 201)
+	if view := call("GET", "/v1/session", "", nil, 200); view["sessionId"] != "PILOT-LIST" || view["sessionUuid"] != session["sessionId"] {
+		t.Fatalf("default session: %v (%v)", view["sessionId"], view["sessionUuid"])
+	}
+	patient := call("POST", path+"/cases", "register-test-case", map[string]any{
+		"epochId": opts["activeEpochId"], "patientIssuer": "H1", "patientId": "new-person", "caseRef": "new-case", "practiceId": practice["practiceId"],
+		"clinicalOwnerId": clinician["staffId"], "fundingLiaisonId": liaison["staffId"], "procedureCode": "CATARACT", "side": "left",
+		"priority": "routine", "waitingSince": now.Add(-24 * time.Hour), "waitingListRef": "pilot-entry", "reference": "reviewed-list-entry", "observedAt": now,
+	}, 201)
+	if patient["personId"] == nil || patient["caseId"] == nil {
+		t.Fatal("verified intake did not register a patient and case")
 	}
 }

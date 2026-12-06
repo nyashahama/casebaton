@@ -163,7 +163,8 @@ func newPilotWorkflow(t *testing.T) *pilotWorkflow {
 			                   'record_register_outcome','record_slot_disposition']
 			END) capability;
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
-		VALUES (id(1),id(11),'verify_funding','funding_liaison','practice',id(21),id(13),now()),
+		VALUES (id(1),id(11),'manage_task','funding_liaison','practice',id(21),id(13),now()),
+		       (id(1),id(11),'verify_funding','funding_liaison','practice',id(21),id(13),now()),
 		       (id(1),id(11),'view_case','funding_liaison','practice',id(21),id(13),now());
 		INSERT INTO site_policy (facility_id,id,revision,effective_from,approved_by,rules)
 		VALUES (id(1),id(820),2,now(),id(13),'{"offerWindowMinutes":30,"fundingFreshnessHours":24,

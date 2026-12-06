@@ -14,9 +14,10 @@ try {
     const values = await page.evaluate(async () => {
       const session = await (await fetch('/v1/session')).json()
       const sources = await (await fetch('/v1/facilities/PILOT/sources')).json()
-      return [session.subject, session.facilityId, sources.items[0].sourceRef]
+      const list = await (await fetch('/v1/facilities/PILOT/worklist')).json()
+      return [session.subject, session.facilityId, sources.items[0].sourceRef, list.sourceStatus]
     })
-    assert.deepEqual(values, ['clerk', 'PILOT', 'theatre'])
+    assert.deepEqual(values, ['clerk', 'PILOT', 'theatre', 'no_session'])
     await page.close()
     console.log('PASS facility OIDC browser login and scoped source at width ' + width)
   }

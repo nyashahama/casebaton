@@ -44,7 +44,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 
 | Tool | Version | Used for |
 | --- | --- | --- |
-| Go | 1.26.3 | Build the migrator and run Go tests. The Makefile selects the toolchain from `go.mod`. |
+| Go | 1.26.11 | Build the migrator and run Go tests. The Makefile selects the toolchain from `go.mod`. |
 | Node and npm | 24.15.0 and 11.12.1 | Build the staff browser with the dependency versions in `staffweb/package-lock.json`. |
 | PostgreSQL server and client | 18.6 with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
 | Python | 3.14.4 with `venv` and pip | Manage local databases, run the verification scripts and render the handbook. |
@@ -83,5 +83,7 @@ Add the next consecutive `NNN_lowercase_name.sql` migration. Use transaction-saf
 | Tests | `make test` creates disposable clusters with synthetic records. It runs Go vet and tests, schema and role checks, two-client races, a dump and restore, the protocol checks and the handbook consistency check. |
 | Staging | Inject the staging host, database, certificate and identities from the staging secret store. Rehearse the release against synthetic or site-approved staging data. |
 | Production | Promote the reviewed binary. Use the facility’s production database, certificate, separate identities and secret store. Use the site’s approved backup and recovery process. |
+
+For a hospital pilot, follow the [facility provisioning and sign-in guide](docs/facility-backend.md).
 
 For a managed environment, the release job supplies `PGHOST`, `PGPORT`, `PGDATABASE` and `PGUSER` for the migration owner. Leave `PGSERVICE` unset. Set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` for a remote connection. If a password is needed, mount it in a mode-0600 file and set `PGPASSFILE`. Run `bin/casebaton-migrate up`. Provision the application role separately and give it the grants described in the database guide. Keep real credentials, exports and dumps outside the repository.

@@ -103,11 +103,15 @@ func (s *server) actor(ctx context.Context, tx *sql.Tx, token string, r *http.Re
 	if err != nil {
 		return a, err
 	}
+	issuer := localIssuer
+	if s.site.Login != nil {
+		issuer = s.site.Login.issuer
+	}
 	var csrf []byte
 	// A concurrent sign-out must finish before this request or wait for its commit.
 	err = tx.QueryRowContext(ctx, `SELECT u.id,u.subject,k.csrf_digest,k.recovery_generation FROM staff_session k JOIN staff u ON (u.facility_id,u.id)=(k.facility_id,k.staff_id)
         WHERE k.facility_id=$1 AND k.token_digest=$2 AND k.revoked_at IS NULL AND k.expires_at>clock_timestamp()
-          AND k.recovery_generation=$3 AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token), generation).Scan(&a.StaffID, &a.Subject, &csrf, &a.RecoveryGeneration)
+          AND k.recovery_generation=$3 AND u.issuer=$4 AND u.principal_kind='staff' AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token), generation, issuer).Scan(&a.StaffID, &a.Subject, &csrf, &a.RecoveryGeneration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, problem(401, "sign_in_required")
 	}
@@ -144,7 +148,19 @@ func (s *server) session(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	cookie, _ := r.Cookie(s.sessionCookie().Name)
-	return Reply{Body: map[string]any{"subject": a.Subject, "timeZone": zone, "facilityId": a.FacilityCode, "csrfToken": csrfToken(cookie.Value), "sessionId": s.site.SessionRef, "canImport": canImport, "canVerify": canVerify}}, nil
+	result := map[string]any{"subject": a.Subject, "timeZone": zone, "facilityId": a.FacilityCode, "csrfToken": csrfToken(cookie.Value),
+		"sessionId": s.site.SessionRef, "canImport": canImport, "canVerify": canVerify}
+	if s.site.Login != nil {
+		session, err := defaultWorklistSession(r.Context(), tx, a, "")
+		if err != nil {
+			return Reply{}, err
+		}
+		result["sessionRef"], result["sessionUuid"], result["sessionId"] = session.Ref, session.ID, session.Ref
+		if session.Ambiguous {
+			result["sessionId"] = session.ID
+		}
+	}
+	return Reply{Body: result}, nil
 }
 
 func (s *server) logout(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {

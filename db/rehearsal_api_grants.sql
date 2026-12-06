@@ -66,3 +66,21 @@ WHERE NOT EXISTS (
     WHERE (existing.facility_id,existing.staff_id,existing.capability,existing.source_id)=
           (id(1),id(g.staff_number),'record_outcome_observation',id(22))
 );
+
+-- Mirror the intake duties in the example site. An existing revocation remains effective.
+INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,source_id,granted_by,valid_from)
+SELECT id(1),id(g.staff_number),g.capability,g.role_code,'source',id(22),id(13),now()
+FROM (VALUES
+    (10,'register_intake_session','theatre_clerk'),
+    (10,'register_intake_case','theatre_clerk'),
+    (10,'register_booking_identity','theatre_clerk'),
+    (10,'record_waiting_observation','theatre_clerk'),
+    (12,'register_intake_case','hospital_booker'),
+    (12,'register_booking_identity','hospital_booker'),
+    (12,'link_existing_intake_identity','hospital_booker')
+) g(staff_number,capability,role_code)
+WHERE NOT EXISTS (
+    SELECT FROM staff_grant existing
+    WHERE (existing.facility_id,existing.staff_id,existing.capability,existing.source_id)=
+          (id(1),id(g.staff_number),g.capability,id(22))
+);
