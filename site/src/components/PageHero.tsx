@@ -1,20 +1,16 @@
 import type { ReactNode } from 'react';
+import { TheatreLight } from './Light';
 import { delay } from './ui';
 
-export function PageHero({ eyebrow, title, lede, children, art = 'dusk' }: {
+export function PageHero({ eyebrow, title, lede, children }: {
   eyebrow?: ReactNode;
   title: ReactNode;
   lede?: ReactNode;
   children?: ReactNode;
-  art?: 'dusk' | 'dawn' | 'noon' | 'none';
 }) {
   return (
     <section className="page-hero">
-      {art !== 'none' && (
-        <div className="page-hero-art" aria-hidden="true">
-          <img src={`/art/${art}-small.webp`} alt="" />
-        </div>
-      )}
+      <TheatreLight variant="page" />
       <div className="wrap page-hero-inner">
         {eyebrow && <p className="eyebrow rise">{eyebrow}</p>}
         <h1 className="h1 rise" style={delay(60)}>{title}</h1>

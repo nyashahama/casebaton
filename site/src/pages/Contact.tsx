@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
+import { TheatreLight } from '../components/Light';
 import { Button, delay } from '../components/ui';
 
 // Set VITE_FORM_ENDPOINT at build time to receive requests as JSON.
@@ -71,7 +72,7 @@ export default function Contact() {
   return (
     <Page current="/contact/" final={false}>
       <section className="contact">
-        <div className="contact-art" aria-hidden="true"><img src="/art/dusk-small.webp" alt="" /></div>
+        <TheatreLight variant="page" />
         <div className="wrap contact-grid">
           <div className="contact-intro">
             <p className="eyebrow rise">Contact</p>

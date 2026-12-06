@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
-import { Brand, Button, Mark } from './ui';
+import { TheatreLight } from './Light';
+import { Brand, Button } from './ui';
 
 const nav = [
   { href: '/product/', label: 'Product' },
@@ -100,8 +101,8 @@ export function FinalCta({
 }: { title?: ReactNode; body?: string }) {
   return (
     <section className="final section" aria-labelledby="final-title">
+      <TheatreLight variant="standby" />
       <div className="final-inner wrap">
-        <div className="final-mark" aria-hidden="true" data-reveal><Mark size={132} /></div>
         <h2 id="final-title" className="h2" data-reveal>{title}</h2>
         <p className="body final-body" data-reveal>{body}</p>
         <div className="final-actions" data-reveal>

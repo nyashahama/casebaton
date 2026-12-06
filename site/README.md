@@ -52,9 +52,12 @@ screen, drawn in SVG and CSS. See the notes at the top of
   trimmed by `tools/fonts.py` to the characters the site sets with every
   OpenType feature kept, and self-hosted from `public/fonts/` under the
   SIL Open Font License.
-- **Artwork.** The skies in `public/art/` (and the sharing image `public/og.jpg`) are painted procedurally by
-  `tools/paint.py` (`python3 -I tools/paint.py`). No stock or
-  third-party imagery is used.
+- **Light.** The site has no photographs or paintings. One surgical
+  lamp (`public/lamp.svg`) and CSS beams (`TheatreLight` in
+  `src/components/Light.tsx`) light the hero, inner pages, note cards
+  and closing section; the walkthrough and the statement section use
+  the same rail of lamps, lit and unlit. `public/og.jpg` is a capture
+  of the lamp over the headline. No stock or third-party imagery.
 - **Product screens.** Built in HTML in `src/screens/Screens.tsx`. All
   cases, names and dates are fictional, and patients appear only as a
   case reference and initials.

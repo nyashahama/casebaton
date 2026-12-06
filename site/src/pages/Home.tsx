@@ -1,8 +1,9 @@
 import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
-import { Carousel, DarkRail, ScrollWords, type Moment, Walkthrough, type Feature, type Step } from '../components/Motion';
+import { DarkRail, OwnerTimer, ToolGrid, ScrollWords, type Moment, Walkthrough, type Feature, type Step } from '../components/Motion';
 import { list, offerStates } from '../content/states';
 import { AppFrame, MoveScreen } from '../screens/Screens';
+import { TheatreLight } from '../components/Light';
 import { Button, Checks, delay, Dot, Faq, Head, Mark, Pill, type FaqItem } from '../components/ui';
 
 
@@ -55,48 +56,54 @@ function MiniRows({ rows }: { rows: [string, string, string?][] }) {
 
 const features: Feature[] = [
   {
-    icon: 'inbox', title: 'Coordinator worklist', href: '/product/#worklist', tint: '#5b5a3a',
+    icon: 'inbox', title: 'Coordinator worklist', href: '/product/#worklist', closes: '01–04', owner: 'Coordinator',
     body: 'Overdue first, then deadlines, then list order. Every row has an owner.',
     visual: <MiniRows rows={[['Confirm release staffed', 'Overdue', 'risk'], ['Verify funding', '14:30', 'warn'], ['Lens for right eye', '15:00', 'info'], ['Anaesthesia attested', '16:15']]} />,
   },
   {
-    icon: 'file', title: 'Readiness evidence', href: '/product/#evidence', tint: '#3d4a5e',
+    icon: 'file', title: 'Readiness evidence', href: '/product/#evidence', closes: 'Before 02', owner: 'Accountable staff',
     body: 'Funding, lens, team and clinical facts, recorded by whoever is accountable.',
     visual: <MiniRows rows={[['Funding', 'Verified', 'ok'], ['Lens model', 'Reserved', 'ok'], ['Team', 'Staffed', 'ok'], ['Anaesthesia', 'Recheck', 'warn']]} />,
   },
   {
-    icon: 'users', title: 'Screened reserve list', href: '/product/#reserve', tint: '#3f5a45',
+    icon: 'users', title: 'Screened reserve list', href: '/product/#reserve', closes: '02', owner: 'Theatre clerk',
     body: 'Clinical priority order, with every exclusion explained in plain words.',
     visual: <MiniRows rows={[['1 · CB-024', 'Ready', 'ok'], ['2 · CB-031', 'Funding', 'warn'], ['3 · CB-027', 'Lens', 'warn'], ['4 · CB-019', 'Review', 'warn']]} />,
   },
   {
-    icon: 'handoff', title: 'One offer at a time', href: '/product/#offers', tint: '#4e3f5c',
+    icon: 'handoff', title: 'One offer at a time', href: '/product/#offers', closes: '02', owner: 'Theatre clerk',
     body: 'One clerk, one offer, one patient. Nobody is double-booked into a slot.',
     visual: <div className="mini mini-states">{list(offerStates).map((s) => <span key={s.id} className={s.id === 'accepted' ? 'is-on' : ''}>{s.label}</span>)}</div>,
   },
   {
-    icon: 'shield', title: 'Dual-end verification', href: '/product/#verify', tint: '#2f5257',
+    icon: 'shield', title: 'Dual-end verification', href: '/product/#verify', closes: '03', owner: 'Hospital booker',
     body: 'Official only when the new booking and the released slot are both seen.',
     visual: <div className="mini mini-ends"><span><Icon name="check" size={12} />Monday booked</span><span><Icon name="check" size={12} />Wednesday released</span><span><Icon name="check" size={12} />Same change</span></div>,
   },
   {
-    icon: 'chart', title: 'Linked outcomes', href: '/product/#outcomes', tint: '#5c4234',
+    icon: 'chart', title: 'Linked outcomes', href: '/product/#outcomes', closes: 'After 04', owner: 'Finance reviewer',
     body: 'Register, vacated slot and collections reconciled, each on its own.',
-    visual: <div className="mini mini-bars">{[38, 54, 46, 72, 64, 88].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}</div>,
+    visual: <MiniRows rows={[['Register outcome', 'Verified', 'ok'], ['Vacated slot', 'Refilled', 'ok'], ['Collections', 'Reconciled', 'ok'], ['Displaced case', 'Followed', 'info']]} />,
   },
 ];
 
 const targets = [
-  { value: '<2s', label: 'Worklist response', note: '95th percentile, 30 staff in a session' },
-  { value: '<60s', label: 'To a named owner', note: 'After a lost hospital reply' },
-  { value: '99.5%', label: 'Availability', note: 'During agreed staffed hours' },
-  { value: '≤15m', label: 'Recovery point', note: 'Restore rehearsed before writes resume' },
+  { value: '<\u00a02', unit: 's', label: 'Worklist response', note: '95th percentile, 30 staff in a session' },
+  { value: '<\u00a060', unit: 's', label: 'To a named owner', note: 'After a lost hospital reply', live: true },
+  { value: '99.5', unit: '%', label: 'Availability', note: 'During agreed staffed hours' },
+  { value: '≤\u00a015', unit: 'min', label: 'Recovery point', note: 'Restore rehearsed before writes resume' },
 ];
 
-const pillars: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'building', title: 'Hospital', body: 'Keeps the official list. Its booker executes every change.' },
-  { icon: 'stethoscope', title: 'Practice', body: 'Sees its own cases, funding and readiness, nothing more.' },
-  { icon: 'phone', title: 'Patient', body: 'Hears one confirmed date, from one named person.' },
+const rules = [
+  { n: '1', text: 'offer out at a time' },
+  { n: '2', text: 'ends verified per move' },
+  { n: '0', text: 'patient calls before the hospital confirms' },
+];
+
+const pillars: { icon: IconName; title: string; sees: string[]; never: string }[] = [
+  { icon: 'building', title: 'Hospital', sees: ['Keeps the official theatre list', 'Its booker executes every change'], never: 'CaseBaton never changes the list itself' },
+  { icon: 'stethoscope', title: 'Practice', sees: ['Its own cases', 'Their funding and readiness'], never: 'Never sees another practice’s cases' },
+  { icon: 'phone', title: 'Patient', sees: ['One confirmed date', 'From one named person'], never: 'Never hears a date the hospital hasn’t confirmed' },
 ];
 
 const faqs: FaqItem[] = [
@@ -113,42 +120,7 @@ export default function Home() {
     <Page>
       {/* Hero */}
       <section className="hero hero-theatre" aria-labelledby="hero-title">
-        <div className="theatre-light" aria-hidden="true">
-          <svg className="theatre-lamp" viewBox="0 0 220 96" width="220" height="96">
-            <defs>
-              <radialGradient id="lamp-face" cx="50%" cy="45%" r="55%">
-                <stop offset="0" stopColor="#f6fcfb" />
-                <stop offset="0.6" stopColor="#d5ece8" />
-                <stop offset="1" stopColor="#8fb7b1" />
-              </radialGradient>
-              <linearGradient id="lamp-body" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" stopColor="#2a302f" />
-                <stop offset="1" stopColor="#141817" />
-              </linearGradient>
-            </defs>
-            {/* arm from the ceiling, with a joint above the dish */}
-            <path d="M110 0 V30" stroke="#3a4140" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="110" cy="32" r="5" fill="#444b4a" />
-            <path d="M110 36 V46" stroke="#3a4140" strokeWidth="3" />
-            {/* dish: body, rim, lit face */}
-            <ellipse cx="110" cy="62" rx="98" ry="26" fill="url(#lamp-body)" />
-            <ellipse cx="110" cy="66" rx="90" ry="21" fill="#0d100f" />
-            <ellipse cx="110" cy="67" rx="84" ry="18" fill="url(#lamp-face)" />
-            {/* LED cells in two rings, seen in perspective */}
-            {Array.from({ length: 14 }, (_, i) => {
-              const a = (i / 14) * Math.PI * 2;
-              return <circle key={`o${i}`} cx={110 + Math.cos(a) * 68} cy={67 + Math.sin(a) * 13.5} r="3" fill="#fff" opacity="0.9" />;
-            })}
-            {Array.from({ length: 8 }, (_, i) => {
-              const a = (i / 8) * Math.PI * 2 + 0.4;
-              return <circle key={`i${i}`} cx={110 + Math.cos(a) * 30} cy={67 + Math.sin(a) * 6} r="2.6" fill="#fff" opacity="0.95" />;
-            })}
-            {/* sterile handle at the centre */}
-            <ellipse cx="110" cy="67" rx="11" ry="4.5" fill="#1d2221" />
-            <ellipse cx="110" cy="66" rx="6" ry="2.4" fill="#39403e" />
-          </svg>
-          <div className="theatre-cone" />
-        </div>
+        <TheatreLight />
         <div className="hero-content wrap">
           <a className="hero-note rise" href="/notes/the-hospital-owns-the-booking/">
             <span className="hero-note-tag">Field note</span>
@@ -204,8 +176,8 @@ export default function Home() {
         <div className="wrap">
           <Head id="features-title" title={<>Six tools, one record.<br /><span className="dim">Each one closes a handoff.</span></>} />
         </div>
-        <div className="wrap-wide" data-reveal>
-          <Carousel items={features} />
+        <div className="wrap">
+          <ToolGrid items={features} />
         </div>
       </section>
 
@@ -213,15 +185,22 @@ export default function Home() {
       <section className="section-tight proof" aria-labelledby="targets-title">
         <div className="wrap">
           <h2 id="targets-title" className="sr-only">Proposed pilot engineering targets</h2>
-          <dl className="targets" data-reveal>
-            {targets.map((t) => (
-              <div className="target" key={t.label}>
-                <dd className="target-value num">{t.value}</dd>
-                <dt className="target-label">{t.label}</dt>
-                <dd className="target-note">{t.note}</dd>
-              </div>
-            ))}
-          </dl>
+          <div className="readout" data-reveal>
+            <div className="readout-head">
+              <p><span className="readout-live" aria-hidden="true" />Pilot targets · design baseline</p>
+              <p className="readout-flag">Targets, not results</p>
+            </div>
+            <dl className="readout-grid">
+              {targets.map((t) => (
+                <div className={`readout-cell ${t.live ? 'is-live' : ''}`} key={t.label}>
+                  <dt className="readout-label">{t.label}<span className="readout-tag">Target</span></dt>
+                  <dd className="readout-value ref">{t.value}<small>{t.unit}</small></dd>
+                  <dd className="readout-note">{t.note}</dd>
+                  {t.live && <dd className="readout-sim"><OwnerTimer /></dd>}
+                </div>
+              ))}
+            </dl>
+          </div>
           <p className="targets-caption micro" data-reveal>Proposed targets from the design baseline. Each pilot site confirms them before go-live.</p>
 
           <div className="proof-grid">
@@ -231,35 +210,41 @@ export default function Home() {
               <p className="body small">Scripted wording once a change has been attempted but the hospital hasn’t replied. Staff never name a date the hospital record doesn’t show, not even the original one.</p>
               <figcaption className="micro muted">Fictional case CB-024</figcaption>
             </figure>
-            <div className="proof-art" data-reveal style={delay(100)}>
-              <img src="/art/dusk-small.webp" alt="" loading="lazy" />
-              <div className="proof-art-stats">
-                <div><span className="num">1</span><small>offer out at a time</small></div>
-                <div><span className="num">2</span><small>ends verified per move</small></div>
-                <div className="wide"><span className="num">0</span><small>patient calls before the hospital confirms</small></div>
-              </div>
+            <div className="rules" data-reveal style={delay(100)}>
+              <p className="rules-title">Rules the software enforces</p>
+              <ul>
+                {rules.map((r) => <li key={r.text}><span className="ref">{r.n}</span>{r.text}</li>)}
+              </ul>
+              <p className="micro muted">These are built into the workflow, not measured results.</p>
             </div>
           </div>
         </div>
       </section>
 
       {/* Interlude */}
-      <section className="interlude" aria-labelledby="interlude-title">
-        <div className="interlude-art" aria-hidden="true">
-          <img src="/art/noon.webp" srcSet="/art/noon-small.webp 1280w, /art/noon.webp 2560w" sizes="100vw" alt="" loading="lazy" />
-        </div>
+      <section className="interlude section" aria-labelledby="interlude-title">
         <div className="interlude-content wrap">
           <h2 id="interlude-title" className="h2" data-reveal>One record for the<br />whole theatre list.</h2>
           <p className="body interlude-lede" data-reveal>The hospital owns the booking. CaseBaton owns the follow-through, so each party sees what it needs and no more.</p>
-          <div className="interlude-mark" aria-hidden="true" data-reveal><Mark size={72} /></div>
-          <div className="pillars">
-            {pillars.map((p, i) => (
-              <div className="pillar" key={p.title} data-reveal style={delay(i * 80)}>
-                <p className="pillar-title"><Icon name={p.icon} size={14} />{p.title}</p>
-                <p className="small">{p.body}</p>
-              </div>
-            ))}
+          <div className="record" data-reveal>
+            <div className="record-node">
+              <TheatreLight variant="card" />
+              <Mark size={30} />
+              <span>One record</span>
+            </div>
+            <span className="record-branches" aria-hidden="true" />
           </div>
+          <ul className="slices">
+            {pillars.map((p, i) => (
+              <li className="slice" key={p.title} data-reveal style={delay(120 + i * 90)}>
+                <p className="slice-title"><Icon name={p.icon} size={15} />{p.title}</p>
+                <ul className="slice-sees" aria-label={`${p.title} sees`}>
+                  {p.sees.map((x) => <li key={x}><Icon name="eye" size={13} />{x}</li>)}
+                </ul>
+                <p className="slice-never"><Icon name="lock" size={13} />{p.never}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </section>
 
@@ -271,29 +256,20 @@ export default function Home() {
             title={<>Start with a rehearsal. <span className="dim">Not a rollout.</span></>}
             lede="Every pilot moves through stages with exit evidence. Nothing changes the live list until your team has rehearsed, shadowed and signed off."
           />
-          <div className="plans">
-            <article className="plan" data-reveal>
-              <Pill>Weeks 1–3</Pill>
-              <h3 className="plan-title">Qualify and rehearse</h3>
-              <p className="body small">Map your list authority, roles and sources. Staff walk fictional cases through declines, duplicates and a lost reply.</p>
-              <Checks items={['No live patient data', 'Signed-off sample mapping', 'Call wording tested with patients']} />
-            </article>
-            <article className="plan plan-feature" data-reveal style={delay(90)}>
-              <Pill>Weeks 4–10</Pill>
-              <h3 className="plan-title">Shadow the real list</h3>
-              <p className="body small">Import authorised lists read-only and track readiness beside normal practice. Nothing changes the live list.</p>
-              <div className="plan-art">
-                <img src="/art/dusk-small.webp" alt="" loading="lazy" />
-                <Checks items={['Baseline reconstructed', 'Identifiers reconciled', 'Register outcomes matched', 'Freshness and blockers tracked']} />
-              </div>
-            </article>
-            <article className="plan" data-reveal style={delay(180)}>
-              <Pill>From week 11</Pill>
-              <h3 className="plan-title">Operate under supervision</h3>
-              <p className="body small">One clinical team runs the full workflow with a duty owner and a recovery plan, against a comparison group.</p>
-              <Checks items={['Pause rule on any unsafe move', 'Patient benefit reported', 'Safety and fairness reviewed']} />
-            </article>
-          </div>
+          <ol className="plans">
+            {[
+              { when: 'Weeks 1–3', title: 'Qualify and rehearse', body: 'Map your list authority, roles and sources. Staff walk fictional cases through declines, duplicates and a lost reply.', checks: ['No live patient data', 'Signed-off sample mapping', 'Call wording tested with patients'] },
+              { when: 'Weeks 4–10', title: 'Shadow the real list', body: 'Import authorised lists read-only and track readiness beside normal practice. Nothing changes the live list.', checks: ['Baseline reconstructed', 'Identifiers reconciled', 'Register outcomes matched', 'Freshness and blockers tracked'] },
+              { when: 'From week 11', title: 'Operate under supervision', body: 'One clinical team runs the full workflow with a duty owner and a recovery plan, against a comparison group.', checks: ['Pause rule on any unsafe move', 'Patient benefit reported', 'Safety and fairness reviewed'] },
+            ].map((plan, i) => (
+              <li className="plan" key={plan.title} data-reveal style={delay(i * 90)}>
+                <p className="plan-when ref">{plan.when}</p>
+                <h3 className="plan-title">{plan.title}</h3>
+                <p className="body small">{plan.body}</p>
+                <Checks items={plan.checks} />
+              </li>
+            ))}
+          </ol>
           <p className="plans-note micro muted" data-reveal>Durations are a planning example. Each site agrees its own timeline. <a className="link" href="/pilot/">See all six stages</a></p>
         </div>
       </section>

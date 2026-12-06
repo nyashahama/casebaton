@@ -43,7 +43,7 @@ export default function Pilot() {
         eyebrow="Pilot programme"
         title={<>Prove it on your list <span className="dim">before it touches a patient.</span></>}
         lede="A CaseBaton pilot moves through stages, each with its own exit evidence. Nothing changes the live list until your team has rehearsed with fictional cases and shadowed the real list."
-        art="dawn"
+       
       >
         <Button href="/contact/?topic=pilot" arrow>Start with a qualification call</Button>
       </PageHero>

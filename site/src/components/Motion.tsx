@@ -236,66 +236,66 @@ export function Walkthrough({ steps }: { steps: Step[] }) {
   );
 }
 
-/* ---------- Feature carousel ---------- */
+/* ---------- A fictional lost reply, timed to a named owner ----------
+   Runs once when it scrolls into view: the timer counts up and stops
+   when a duty owner is assigned. Reduced motion shows the end state. */
 
-export type Feature = { icon: IconName; title: string; body: string; tint: string; visual: ReactNode; href: string };
+const ASSIGNED_AT = 38;
 
-export function Carousel({ items }: { items: Feature[] }) {
-  const track = useRef<HTMLUListElement>(null);
-  const [page, setPage] = useState(0);
-  const [pages, setPages] = useState(1);
+export function OwnerTimer() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [t, setT] = useState(0);
 
   useEffect(() => {
-    const el = track.current;
+    const el = ref.current;
     if (!el) return;
-    const measure = () => {
-      const max = el.scrollWidth - el.clientWidth;
-      if (el.clientWidth <= 0 || max <= 4) { setPages(1); setPage(0); return; }
-      const n = Math.min(items.length, Math.max(2, Math.ceil(el.scrollWidth / el.clientWidth)));
-      setPages(n);
-      setPage(Math.min(n - 1, Math.round((el.scrollLeft / max) * (n - 1))));
-    };
-    measure();
-    el.addEventListener('scroll', measure, { passive: true });
-    window.addEventListener('resize', measure);
-    return () => { el.removeEventListener('scroll', measure); window.removeEventListener('resize', measure); };
-  }, [items.length]);
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setT(ASSIGNED_AT); return; }
+    let timer = 0;
+    const io = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      io.disconnect();
+      const start = performance.now();
+      // Simulated seconds run at 12x, so 38 s takes about 3 s.
+      timer = window.setInterval(() => {
+        const s = Math.min(ASSIGNED_AT, Math.floor(((performance.now() - start) / 1000) * 12));
+        setT(s);
+        if (s >= ASSIGNED_AT) clearInterval(timer);
+      }, 60);
+    }, { threshold: 0.6 });
+    io.observe(el);
+    return () => { io.disconnect(); clearInterval(timer); };
+  }, []);
 
-  const go = (dir: number) => {
-    const el = track.current;
-    if (!el) return;
-    const card = el.querySelector<HTMLElement>('.feat');
-    const step = card ? card.offsetWidth + 12 : el.clientWidth * 0.8;
-    el.scrollBy({ left: dir * step, behavior: 'smooth' });
-  };
-
+  const done = t >= ASSIGNED_AT;
   return (
-    <div className="carousel">
-      <ul className="carousel-track" ref={track} aria-label="Product features">
-        {items.map((item) => (
-          <li key={item.title} className="carousel-item">
-            <a className="feat" href={item.href} style={{ '--tint': item.tint } as CSSProperties}>
-              <div className="feat-visual" aria-hidden="true">{item.visual}</div>
-              <div className="feat-text">
-                <p className="feat-title"><Icon name={item.icon} size={14} />{item.title}</p>
-                <p className="feat-body">{item.body}</p>
-              </div>
-            </a>
-          </li>
-        ))}
-      </ul>
-      <div className="carousel-controls">
-        <button type="button" className="carousel-btn" onClick={() => go(-1)} aria-label="Previous features" disabled={page === 0}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-        <div className="carousel-dots" aria-hidden="true">
-          {Array.from({ length: pages }, (_, i) => <span key={i} className={i === page ? 'is-active' : ''} />)}
-        </div>
-        <button type="button" className="carousel-btn" onClick={() => go(1)} aria-label="Next features" disabled={page >= pages - 1}>
-          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        </button>
-      </div>
+    <div className={`owner-timer ${done ? 'is-done' : ''}`} ref={ref}>
+      <span className="owner-timer-row"><span>Hospital reply lost</span><span className="ref">0:{String(t).padStart(2, '0')}</span></span>
+      <span className="owner-timer-bar" aria-hidden="true"><span style={{ width: `${(t / 60) * 100}%` }} /></span>
+      <span className="owner-timer-who" aria-live="polite">{done ? <>Duty owner <strong>Sipho K.</strong></> : 'Finding a duty owner…'}</span>
+      <span className="owner-timer-note">Simulation, fictional case</span>
     </div>
+  );
+}
+
+/* ---------- Tool grid: six tools, each closing a handoff ---------- */
+
+export type Feature = { icon: IconName; title: string; body: string; closes: string; owner: string; visual: ReactNode; href: string };
+
+export function ToolGrid({ items }: { items: Feature[] }) {
+  return (
+    <ul className="tools">
+      {items.map((item, i) => (
+        <li key={item.title} data-reveal style={{ '--delay': `${(i % 3) * 70}ms` } as CSSProperties}>
+          <a className="tool" href={item.href}>
+            <span className="tool-light" aria-hidden="true" />
+            <p className="tool-closes"><span className="ref">{item.closes}</span>{item.owner}</p>
+            <p className="tool-title"><Icon name={item.icon} size={15} />{item.title}</p>
+            <p className="tool-body">{item.body}</p>
+            <div className="tool-visual" aria-hidden="true">{item.visual}</div>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
