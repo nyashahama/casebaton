@@ -1,0 +1,261 @@
+package staff
+
+import (
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const taskOperation = "record_task_action"
+const manageTask = "manage_task"
+
+type assignedTask struct {
+	TaskID            string    `json:"taskId"`
+	CaseID            string    `json:"caseId"`
+	Kind              string    `json:"kind"`
+	Context           string    `json:"context"`
+	BookingID         *string   `json:"bookingId"`
+	OpeningID         *string   `json:"openingId"`
+	Version           int64     `json:"version"`
+	State             string    `json:"state"`
+	OwnerStaffID      *string   `json:"ownerStaffId"`
+	OwnerRole         *string   `json:"ownerRole"`
+	EscalationOwnerID *string   `json:"escalationOwnerId"`
+	DueAt             time.Time `json:"dueAt"`
+	EvidenceID        *string   `json:"evidenceId"`
+}
+
+const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,t.state,
+	t.owner_staff_id,t.owner_role,t.escalation_owner_id,t.due_at,t.evidence_id`
+
+// Read limits are shared by the two queues. Each cursor uses a timestamp and the row ID as a tie breaker.
+func assignedPage(r *http.Request) (int, any, any, error) {
+	limit := 50
+	if value := r.URL.Query().Get("limit"); value != "" {
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 100 {
+			return 0, nil, nil, problem(400, "invalid_limit")
+		}
+		limit = n
+	}
+	value := r.URL.Query().Get("cursor")
+	if value == "" {
+		return limit, nil, nil, nil
+	}
+	if len(value) > 256 {
+		return 0, nil, nil, problem(400, "invalid_cursor")
+	}
+	var cursor fundingCursor
+	data, err := base64.RawURLEncoding.DecodeString(value)
+	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.DueAt.IsZero() || !fundingUUID.MatchString(cursor.TaskID) {
+		return 0, nil, nil, problem(400, "invalid_cursor")
+	}
+	return limit, cursor.DueAt, cursor.TaskID, nil
+}
+
+func assignedCursor(at time.Time, id string) *string {
+	data, _ := json.Marshal(fundingCursor{DueAt: at, TaskID: id})
+	value := base64.RawURLEncoding.EncodeToString(data)
+	return &value
+}
+
+func (t *assignedTask) scan(row interface{ Scan(...any) error }) error {
+	return row.Scan(&t.TaskID, &t.CaseID, &t.Kind, &t.Context, &t.BookingID, &t.OpeningID, &t.Version, &t.State,
+		&t.OwnerStaffID, &t.OwnerRole, &t.EscalationOwnerID, &t.DueAt, &t.EvidenceID)
+}
+
+// A role-owned task can only be claimed by a current holder of that role for the case.
+const taskAssignedSQL = `(t.owner_staff_id=$2 OR has_task_role($2,t.owner_role,t.case_id))`
+
+func listAssignedTasks(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	limit, dueAt, id, err := assignedPage(r)
+	if err != nil {
+		return Reply{}, err
+	}
+	rows, err := tx.QueryContext(r.Context(), `
+		SELECT `+taskFields+` FROM work_task t WHERE t.facility_id=$1
+		  AND t.state IN ('open','in_progress','awaiting_evidence')
+		  AND ($3::timestamptz IS NULL OR (t.due_at,t.id)>($3,$4::uuid))
+		  AND `+taskAssignedSQL+`
+		  AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)
+		ORDER BY t.due_at,t.id LIMIT $5
+	`, a.FacilityID, a.StaffID, dueAt, id, limit+1)
+	if err != nil {
+		return Reply{}, err
+	}
+	defer rows.Close()
+	items := []assignedTask{}
+	for rows.Next() {
+		var item assignedTask
+		if err := item.scan(rows); err != nil {
+			return Reply{}, err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		return Reply{}, err
+	}
+	var next *string
+	if len(items) > limit {
+		items = items[:limit]
+		next = assignedCursor(items[limit-1].DueAt, items[limit-1].TaskID)
+	}
+	if err := auditAccess(r, tx, a, "work_task", "allowed"); err != nil {
+		return Reply{}, err
+	}
+	return Reply{Body: map[string]any{"items": items, "nextCursor": next}}, nil
+}
+
+func taskCase(r *http.Request, tx *sql.Tx, a Actor, taskID string) (string, error) {
+	if !fundingUUID.MatchString(taskID) {
+		return "", problem(404, "not_found")
+	}
+	var caseID string
+	err := tx.QueryRowContext(r.Context(), "SELECT case_id FROM work_task WHERE (facility_id,id)=($1,$2)", a.FacilityID, taskID).Scan(&caseID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", problem(404, "not_found")
+	}
+	return caseID, err
+}
+
+func taskDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	taskID := strings.ToLower(r.PathValue("task"))
+	var item assignedTask
+	err := readAssignedTask(r, tx, a, taskID, false, &item)
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := auditAccess(r, tx, a, "work_task", "allowed"); err != nil {
+		return Reply{}, err
+	}
+	return Reply{Body: item}, nil
+}
+
+func readAssignedTask(r *http.Request, tx *sql.Tx, a Actor, taskID string, lock bool, item *assignedTask) error {
+	if !fundingUUID.MatchString(taskID) {
+		return problem(404, "not_found")
+	}
+	query := `SELECT ` + taskFields + ` FROM work_task t WHERE (t.facility_id,t.id)=($1,$3) AND ` + taskAssignedSQL + `
+		AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)`
+	if lock {
+		query += " FOR UPDATE OF t"
+	}
+	err := item.scan(tx.QueryRowContext(r.Context(), query, a.FacilityID, a.StaffID, taskID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return problem(404, "not_found")
+	}
+	return err
+}
+
+type taskAction struct {
+	Action       string `json:"action"`
+	OwnerStaffID string `json:"ownerStaffId,omitempty"`
+	Reason       string `json:"reason"`
+}
+
+func recordTaskAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	id := strings.ToLower(r.PathValue("task"))
+	caseID, err := taskCase(r, tx, a, id)
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := requireCase(r.Context(), tx, a, manageTask, caseID); err != nil {
+		return Reply{}, err
+	}
+	version, err := fundingExpectedVersion(r)
+	if err != nil {
+		return Reply{}, err
+	}
+	var input taskAction
+	if err := readCommandBody(r, &input); err != nil {
+		return Reply{}, err
+	}
+	if !importKey(input.Reason) || (input.Action == "handover") != (input.OwnerStaffID != "") ||
+		(input.Action == "handover" && !fundingUUID.MatchString(input.OwnerStaffID)) {
+		return Reply{}, problem(422, "invalid_task_action")
+	}
+	intent := struct {
+		ID      string
+		Version int64
+		Input   taskAction
+	}{id, version, input}
+	authorizeReplay := func() error { return holdFundingCaseAccess(r.Context(), tx, a, manageTask, caseID) }
+	return runAuthorizedCommand(r, tx, a, taskOperation, "work_task", intent, http.StatusOK, authorizeReplay, func() (siteCommandResult, error) {
+		return applyTaskAction(r, tx, a, id, caseID, version, input)
+	})
+}
+
+func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, version int64, input taskAction) (siteCommandResult, error) {
+	// An owner change also advances the case. Take that lock before touching the task.
+	if _, err := tx.ExecContext(r.Context(), "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR UPDATE", a.FacilityID, caseID); err != nil {
+		return siteCommandResult{}, err
+	}
+	var item assignedTask
+	if err := readAssignedTask(r, tx, a, id, true, &item); err != nil {
+		return siteCommandResult{}, err
+	}
+	if item.Version != version {
+		return siteCommandResult{}, problem(412, "version_changed")
+	}
+	if item.State != "open" && item.State != "in_progress" && item.State != "awaiting_evidence" {
+		return siteCommandResult{}, problem(409, "task_closed")
+	}
+	owner, state := a.StaffID, "open"
+	switch input.Action {
+	case "acknowledge":
+		if item.State != "open" {
+			return siteCommandResult{}, problem(409, "task_already_acknowledged")
+		}
+		state = "in_progress"
+	case "handover":
+		owner = strings.ToLower(input.OwnerStaffID)
+	case "escalate":
+		if item.EscalationOwnerID == nil {
+			return siteCommandResult{}, problem(422, "escalation_owner_required")
+		}
+		owner = *item.EscalationOwnerID
+	default:
+		return siteCommandResult{}, problem(422, "invalid_task_action")
+	}
+	if input.Action != "acknowledge" {
+		assignee := Actor{FacilityID: a.FacilityID, StaffID: owner}
+		if owner == a.StaffID {
+			return siteCommandResult{}, problem(422, "invalid_task_owner")
+		}
+		for _, cap := range []string{"view_case", manageTask} {
+			ok, err := allowed(r.Context(), tx, assignee, cap, "case", caseID)
+			if err != nil {
+				return siteCommandResult{}, err
+			}
+			if !ok {
+				return siteCommandResult{}, problem(422, "invalid_task_owner")
+			}
+		}
+	}
+	err := item.scan(tx.QueryRowContext(r.Context(), `
+		UPDATE work_task t SET state=$3,owner_staff_id=$4,owner_role=NULL,changed_by=$5,reason=$6
+		WHERE (t.facility_id,t.id)=($1,$2) RETURNING `+taskFields,
+		a.FacilityID, id, state, owner, a.StaffID, input.Reason))
+	if err != nil {
+		return siteCommandResult{}, err
+	}
+	return siteCommandResult{target: id, body: map[string]any{
+		"taskId": item.TaskID, "caseId": item.CaseID, "version": item.Version, "state": item.State,
+		"ownerStaffId": item.OwnerStaffID, "evidenceId": item.EvidenceID, "action": input.Action,
+	}}, nil
+}
+
+func taskReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+	return readAuthorizedReceipt(r, tx, a, taskOperation, func(taskID string) error {
+		caseID, err := taskCase(r, tx, a, taskID)
+		if err != nil {
+			return err
+		}
+		return holdFundingCaseAccess(r.Context(), tx, a, manageTask, caseID)
+	})
+}

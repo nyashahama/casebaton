@@ -96,7 +96,12 @@ WITH target AS MATERIALIZED (
                    AND (e.procedure_code,e.side,e.provider_id)=(c.procedure_code,c.side,o.surgeon_id)
                    AND e.valid_dates @> o.service_date
                    AND obs.observed_at<=statement_timestamp()
-                   AND obs.observed_at+make_interval(hours=>rule."maxAgeHours")>statement_timestamp() AS current
+                   AND obs.observed_at+make_interval(hours=>rule."maxAgeHours")>statement_timestamp()
+                   AND NOT EXISTS (
+                       SELECT FROM work_task t
+                       WHERE (t.facility_id,t.case_id,t.opening_id,t.requirement_kind)=(e.facility_id,e.case_id,e.opening_id,e.kind)
+                         AND (t.state<>'resolved' OR t.evidence_id IS DISTINCT FROM e.id)
+                   ) AS current
             FROM readiness_evidence e
             JOIN source_observation obs ON (obs.facility_id,obs.id)=(e.facility_id,e.source_observation_id)
             JOIN source_epoch ep ON (ep.facility_id,ep.id)=(obs.facility_id,obs.epoch_id)

@@ -38,8 +38,9 @@ func readCommandBody(r *http.Request, into any) error {
 }
 
 type siteCommandResult struct {
-	target string
-	body   map[string]any
+	target   string
+	auditRef string
+	body     map[string]any
 }
 
 // The write, receipt and audit must all commit before the client gets a result.
@@ -50,14 +51,19 @@ func runSiteCommand(r *http.Request, tx *sql.Tx, a Actor, operation, objectKind 
 
 func runSiteCommandWithGrant(r *http.Request, tx *sql.Tx, a Actor, operation, grant, objectKind string, intent any,
 	write func() (siteCommandResult, error)) (Reply, error) {
+	if err := requireFacilityCommand(r, tx, a, grant); err != nil {
+		return Reply{}, err
+	}
+	return runAuthorizedCommand(r, tx, a, operation, objectKind, intent, http.StatusCreated, nil, write)
+}
+
+// A scoped caller checks the target grant before using this write and replay path.
+func runAuthorizedCommand(r *http.Request, tx *sql.Tx, a Actor, operation, objectKind string, intent any,
+	status int, authorizeReplay func() error, write func() (siteCommandResult, error)) (Reply, error) {
 	key, err := staffIdempotencyKey(r)
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := requireFacilityCommand(r, tx, a, grant); err != nil {
-		return Reply{}, err
-	}
-
 	ctx := r.Context()
 	data, err := json.Marshal(intent)
 	if err != nil {
@@ -79,13 +85,18 @@ func runSiteCommandWithGrant(r *http.Request, tx *sql.Tx, a Actor, operation, gr
 	`, a.FacilityID, a.StaffID, operation, key).Scan(&priorDigest, &prior)
 	switch {
 	case err == nil:
+		if authorizeReplay != nil {
+			if err := authorizeReplay(); err != nil {
+				return Reply{}, err
+			}
+		}
 		if !bytes.Equal(priorDigest, requestDigest) {
 			return Reply{}, problem(http.StatusConflict, "key_reused")
 		}
 		if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
 			return Reply{}, err
 		}
-		return Reply{Status: http.StatusCreated, Body: prior}, nil
+		return Reply{Status: status, Body: prior}, nil
 	case !errors.Is(err, sql.ErrNoRows):
 		return Reply{}, err
 	}
@@ -110,11 +121,15 @@ func runSiteCommandWithGrant(r *http.Request, tx *sql.Tx, a Actor, operation, gr
 	if err != nil {
 		return Reply{}, err
 	}
+	auditRef := result.auditRef
+	if auditRef == "" {
+		auditRef = result.target
+	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO audit_event (facility_id,principal_id,purpose,action,object_kind,object_ref,outcome,command_id,correlation_id)
 		VALUES ($1,$2,'theatre coordination',$3,$4,$5,'recorded',$6,$6)
-	`, a.FacilityID, a.StaffID, operation, objectKind, result.target, commandID)
-	return Reply{Status: http.StatusCreated, Body: json.RawMessage(body)}, err
+	`, a.FacilityID, a.StaffID, operation, objectKind, auditRef, commandID)
+	return Reply{Status: status, Body: json.RawMessage(body)}, err
 }
 
 func readSiteCommandReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (Reply, error) {
@@ -137,6 +152,32 @@ func readSiteCommandReceiptWithGrant(r *http.Request, tx *sql.Tx, a Actor, opera
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	if err != nil {
+		return Reply{}, err
+	}
+	if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
+		return Reply{}, err
+	}
+	return Reply{Body: body}, nil
+}
+
+// A receipt retains its authorization target even if the happy path assigned the work to someone else.
+func readAuthorizedReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string, authorize func(string) error) (Reply, error) {
+	key, err := staffIdempotencyKey(r)
+	if err != nil {
+		return Reply{}, err
+	}
+	var target string
+	var body json.RawMessage
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT target_ref,result FROM command_receipt WHERE (facility_id,principal_id,operation,idempotency_key)=($1,$2,$3,$4)
+	`, a.FacilityID, a.StaffID, operation, key).Scan(&target, &body)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Reply{}, problem(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return Reply{}, err
+	}
+	if err := authorize(target); err != nil {
 		return Reply{}, err
 	}
 	if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
