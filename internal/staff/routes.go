@@ -7,9 +7,13 @@ import (
 )
 
 // Handler serves staff pages and the API on the same origin.
-func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
+func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
 	const prefix = "/v1/facilities/{facility}"
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/sessions", s.withStaff("theatre_session", registerIntakeSession))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases", s.withStaff("case", registerIntakeCase))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases/{case}/waiting-observations", s.withStaff("case", recordWaitingObservation))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases/{case}/booking-identities", s.withStaff("booking", registerBookingIdentity))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/outcome-observations", s.withStaff("source_observation", recordOutcomeObservation))
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
@@ -17,6 +21,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/tasks/{task}", s.withStaff("work_task", taskDetail))
 	s.mux.HandleFunc("POST "+prefix+"/tasks/{task}/actions", s.withStaff("work_task", recordTaskAction))
 	s.mux.HandleFunc("GET "+prefix+"/sources", s.withStaff("source_directory", sourceDirectory))
+	s.mux.HandleFunc("GET "+prefix+"/sources/{source}/intake-options", s.withStaff("intake_options", intakeOptions))
 	s.mux.HandleFunc("GET "+prefix+"/sources/{source}/issues", s.withStaff("source_issue", listSourceIssues))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/issues/{issue}/actions", s.withStaff("source_issue", recordSourceIssueAction))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/lookup", s.withStaff("identity_link_revision", sourceIdentityLink))
@@ -63,6 +68,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		switch r.Header.Get("Command-Operation") {
+		case registerIntakeSessionOperation, registerIntakeCaseOperation, recordWaitingObservationOperation, registerBookingIdentityOperation:
+			return readIntakeReceipt(r, tx, a, r.Header.Get("Command-Operation"))
 		case importOperation:
 			return importReceipt(r, tx, a)
 		case fundingOperation:

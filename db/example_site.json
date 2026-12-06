@@ -1,0 +1,120 @@
+{
+  "facilityId": "92ab2173-82dc-4056-abea-14ff9887fea0",
+  "code": "PILOT",
+  "timezone": "Africa/Johannesburg",
+  "issuer": "https://identity.example",
+  "approvedBy": "supervisor",
+  "approvalRef": "signed-pilot-policy",
+  "staff": ["clerk", "booker", "supervisor", "liaison"],
+  "practices": ["eye-practice"],
+  "resources": [
+    {
+      "kind": "room",
+      "ref": "OR-1"
+    },
+    {
+      "kind": "surgeon",
+      "ref": "SURGEON-1"
+    }
+  ],
+  "sources": [
+    {
+      "namespace": "theatre",
+      "epoch": "first",
+      "owner": "booker",
+      "deputy": "supervisor",
+      "maxAgeMinutes": 120
+    }
+  ],
+  "fundingAuthorities": [
+    {
+      "source": "theatre",
+      "issuer": "SCHEME-EXAMPLE",
+      "maxAgeMinutes": 1440
+    }
+  ],
+  "rules": {
+    "fundingFreshnessHours": 24,
+    "offerWindowMinutes": 30,
+    "readinessIssuers": {
+      "clinical": ["theatre"],
+      "anaesthesia": ["theatre"],
+      "resources": ["theatre"]
+    },
+    "reportingMinimumCellSize": 5,
+    "reportingSettlementLagDays": 30,
+    "reportingCurrency": "ZAR",
+    "candidateReview": {
+      "priorityOrder": ["urgent", "routine"],
+      "requirements": [
+        {
+          "kind": "clinical",
+          "maxAgeHours": 24
+        },
+        {
+          "kind": "anaesthesia",
+          "maxAgeHours": 24
+        },
+        {
+          "kind": "resources",
+          "maxAgeHours": 24
+        }
+      ]
+    }
+  },
+  "grants": [
+    {
+      "subject": "clerk",
+      "role": "theatre_clerk",
+      "scope": "source",
+      "target": "theatre",
+      "capabilities": ["import_list", "register_intake_session", "register_intake_case", "record_waiting_observation", "register_booking_identity", "record_outcome_observation"]
+    },
+    {
+      "subject": "clerk",
+      "role": "theatre_clerk",
+      "scope": "facility",
+      "capabilities": ["view_case", "view_worklist", "record_reserve_permission", "review_opening_candidates", "create_offer", "record_offer_response", "authorise_patient_contact", "record_patient_contact", "record_register_outcome"]
+    },
+    {
+      "subject": "booker",
+      "role": "hospital_booker",
+      "scope": "source",
+      "target": "theatre",
+      "capabilities": ["review_source_identity", "link_existing_intake_identity", "register_intake_case", "register_booking_identity"]
+    },
+    {
+      "subject": "booker",
+      "role": "hospital_booker",
+      "scope": "facility",
+      "capabilities": ["view_case", "view_worklist", "manage_task", "record_release_follow_up", "approve_opening", "withdraw_opening", "submit_booking_move", "issue_booking_instruction", "reconcile_booking_move", "record_slot_disposition", "withdraw_prepared_move"]
+    },
+    {
+      "subject": "supervisor",
+      "role": "theatre_supervisor",
+      "scope": "source",
+      "target": "theatre",
+      "capabilities": ["review_source_identity", "record_outcome_observation"]
+    },
+    {
+      "subject": "supervisor",
+      "role": "theatre_supervisor",
+      "scope": "practice",
+      "target": "eye-practice",
+      "capabilities": ["view_case", "manage_task", "verify_clinical", "verify_anaesthesia", "verify_resources"]
+    },
+    {
+      "subject": "supervisor",
+      "role": "theatre_supervisor",
+      "scope": "facility",
+      "capabilities": ["view_worklist", "manage_report_cohort", "prepare_session_report", "view_session_report", "supervise_patient_contact", "record_patient_contact", "supervise_booking_move", "reconcile_booking_move", "manage_recovery"]
+    },
+    {
+      "subject": "liaison",
+      "role": "funding_liaison",
+      "scope": "practice",
+      "target": "eye-practice",
+      "capabilities": ["view_case", "view_worklist", "verify_funding", "manage_task", "record_finance_posting"]
+    }
+  ]
+}

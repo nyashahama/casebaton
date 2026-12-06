@@ -35,8 +35,8 @@ func main() {
 
 // run handles one command. Main prints any error and sets the exit code.
 func run(ctx context.Context, args []string, output io.Writer) error {
-	const usage = "usage: casebaton-migrate up | --version"
-	if len(args) != 1 {
+	const usage = "usage: casebaton-migrate up | provision PROFILE.json | --version"
+	if len(args) == 0 || (args[0] == "provision" && len(args) != 2) || (args[0] != "provision" && len(args) != 1) {
 		return errors.New(usage)
 	}
 	switch args[0] {
@@ -44,7 +44,7 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 		// Version output works before a database exists.
 		fmt.Fprintln(output, "casebaton-migrate", revision, runtime.Version())
 		return nil
-	case "up":
+	case "up", "provision":
 	default:
 		return errors.New(usage)
 	}
@@ -68,6 +68,13 @@ func run(ctx context.Context, args []string, output io.Writer) error {
 	database := stdlib.OpenDB(*config)
 	defer database.Close()
 
+	if args[0] == "provision" {
+		if err := provision(ctx, database, args[1]); err != nil {
+			return err
+		}
+		fmt.Fprintln(output, "Facility profile applied.")
+		return nil
+	}
 	// The release contains the SQL. It can run outside the source checkout.
 	files, err := db.Migrations()
 	if err != nil {

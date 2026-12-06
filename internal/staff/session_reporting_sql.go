@@ -6,7 +6,7 @@ const reportMethodNameSQL = `split_part(method_ref,'/',1) || '/' || split_part(m
 // Save the data and disclosure populations under one PostgreSQL snapshot.
 // The method reference keeps the approved policy and a fingerprint of cohort membership.
 const saveSessionReportSQL = `
-	WITH settings AS (
+	WITH RECURSIVE settings AS (
 		SELECT c.*, f.timezone, $3::timestamptz AS source_cutoff,
 		       ($3::timestamptz AT TIME ZONE f.timezone)::date AS source_date,
 		       (c.analysis_cutoff_at AT TIME ZONE f.timezone)::date + $9::integer AS maturity_date
@@ -37,7 +37,7 @@ const saveSessionReportSQL = `
 	), eligible AS (
 		SELECT * FROM cohort_cases WHERE eligibility='included'
 	), source_observations AS (
-		SELECT o.id,o.epoch_id,o.observation_kind,o.source_locator
+		SELECT o.id,o.epoch_id,o.observation_kind,o.source_locator,o.observed_at
 		FROM source_observation o CROSS JOIN settings c
 		WHERE o.facility_id=c.facility_id AND o.recorded_at<=c.source_cutoff AND o.observed_at<=c.source_cutoff
 	), register_latest AS (
@@ -46,16 +46,17 @@ const saveSessionReportSQL = `
 		CROSS JOIN settings c
 		WHERE r.facility_id=c.facility_id AND r.recorded_at<=c.source_cutoff
 		ORDER BY r.register_entry_id,r.revision DESC
-	), comparable_register AS (
-		SELECT r.* FROM register_latest r JOIN staffed s ON s.session_id=r.session_id
-		JOIN eligible p ON p.case_id=r.case_id CROSS JOIN settings c
+	), register_at_analysis AS (
+		SELECT r.* FROM register_latest r CROSS JOIN settings c
 		WHERE r.happened_at<=c.analysis_cutoff_at
-		  AND (r.disposition<>'completed' OR s.staffed_slot @> r.happened_at)
-	), completed AS (
-		SELECT * FROM comparable_register WHERE disposition='completed'
+	), staffed_operations AS (
+		SELECT r.* FROM register_at_analysis r JOIN staffed s ON s.session_id=r.session_id
+		WHERE r.disposition='completed' AND s.staffed_slot @> r.happened_at
+	), patient_register AS (
+		SELECT r.* FROM register_at_analysis r JOIN eligible p ON p.case_id=r.case_id
 	), patient_operations AS (
 		SELECT case_id,min(happened_at) AS first_operation
-		FROM completed GROUP BY case_id
+		FROM patient_register WHERE disposition='completed' GROUP BY case_id
 	), wait_summary AS (
 		SELECT count(*) FILTER (WHERE p.entry_at<=o.first_operation) AS completed_known,
 		       coalesce(sum(extract(epoch FROM (o.first_operation-p.entry_at))/86400)
@@ -68,24 +69,7 @@ const saveSessionReportSQL = `
 		       count(*) FILTER (WHERE o.first_operation IS NULL AND
 		           (p.entry_at IS NULL OR p.entry_at>c.analysis_cutoff_at)) AS waiting_unknown
 		FROM eligible p LEFT JOIN patient_operations o ON o.case_id=p.case_id CROSS JOIN settings c
-	), slot_latest AS (
-		SELECT DISTINCT ON (s.move_id,s.endpoint_kind) s.*
-		FROM slot_disposition s JOIN source_observations o ON o.id=s.source_observation_id
-		CROSS JOIN settings c WHERE s.facility_id=c.facility_id AND s.recorded_at<=c.source_cutoff
-		ORDER BY s.move_id,s.endpoint_kind,s.revision DESC
-	), move_slots AS (
-		SELECT m.case_id, s.disposition IS NULL OR s.disposition='unresolved' OR
-		       (s.disposition='completed' AND current_register.id IS NULL) AS unresolved
-		FROM settings c JOIN booking_move m ON m.facility_id=c.facility_id
-		JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
-		CROSS JOIN LATERAL (VALUES ('origin',o.origin_endpoint_id),('destination',o.destination_endpoint_id)) endpoint(kind,id)
-		JOIN booking_endpoint e ON (e.facility_id,e.id)=(m.facility_id,endpoint.id)
-		JOIN staffed scope ON scope.session_id=e.session_id AND scope.staffed_slot @> lower(e.slot)
-		LEFT JOIN slot_latest s ON (s.move_id,s.endpoint_kind)=(m.id,endpoint.kind)
-		LEFT JOIN register_latest current_register ON current_register.id=s.register_revision_id
-		  AND current_register.disposition='completed' AND current_register.happened_at<=c.analysis_cutoff_at
-		WHERE m.submitted_at<=c.analysis_cutoff_at
-	), visible_settlements AS (
+	), ` + sessionReportMoveCTEs + `, visible_settlements AS (
 		SELECT settled.* FROM finance_settlement settled
 		JOIN source_observations o ON o.id=settled.source_observation_id CROSS JOIN settings c
 		WHERE settled.facility_id=c.facility_id AND settled.recorded_at<=c.source_cutoff
@@ -163,31 +147,41 @@ const saveSessionReportSQL = `
 		       (SELECT count(*) FROM eligible) AS cases,
 		       (SELECT count(*) FROM cohort_cases WHERE eligibility='excluded') AS omitted_cases,
 		       (SELECT count(*) FROM cohort_cases WHERE eligibility='missing_evidence') AS unknown_cases,
-		       (SELECT count(*) FROM completed) AS operations,
-		       (SELECT count(*) FROM patient_operations) AS operated_cases,
+		       (SELECT count(*) FROM staffed_operations) AS operations,
+		       (SELECT count(DISTINCT case_id) FROM staffed_operations) AS operation_cases,
 		       (SELECT count(*) FROM eligible e WHERE NOT EXISTS (
-		           SELECT FROM comparable_register r WHERE r.case_id=e.case_id AND r.disposition<>'voided'
+		           SELECT FROM patient_register r WHERE r.case_id=e.case_id AND r.disposition<>'voided'
 		       )) AS cases_without_register,
 		       (SELECT count(*) FROM move_slots) AS move_endpoints,
 		       (SELECT count(DISTINCT case_id) FROM move_slots) AS move_cases,
 		       (SELECT count(*) FROM move_slots WHERE unresolved) AS unresolved_move_slots,
 		       (SELECT count(DISTINCT case_id) FROM move_slots WHERE unresolved) AS unresolved_move_cases,
 		       (SELECT count(DISTINCT case_id) FROM move_slots WHERE NOT unresolved) AS resolved_move_cases,
-		       wait_summary.*, discrepancy_summary.*, ledger_summary.*
+		       wait_summary.*, discrepancy_summary.*, ledger_summary.*,
+		       chain_summary.*, displacement_summary.*, advanced_summary.*
 		FROM wait_summary CROSS JOIN discrepancy_summary CROSS JOIN ledger_summary
+		CROSS JOIN chain_summary CROSS JOIN displacement_summary CROSS JOIN advanced_summary
 	), measures AS (
 		SELECT metric,unit,numerator,denominator,excluded_count,missing_count,privacy_count
 		FROM counts c CROSS JOIN LATERAL (VALUES
 			('completed_operations_per_staffed_session','operations/session',operations,sessions,omitted_sessions,unknown_sessions,
-				least(sessions,cases,nullif(operated_cases,0),nullif(cases-operated_cases,0))),
+				least(sessions,nullif(operation_cases,0))),
 			('completed_operations_per_staffed_hour','operations/hour',operations,hours,omitted_sessions,unknown_sessions,
-				least(sessions,cases,nullif(operated_cases,0),nullif(cases-operated_cases,0))),
+				least(sessions,nullif(operation_cases,0))),
 			('cases_without_register_outcome','cases',cases_without_register,cases,omitted_cases,unknown_cases,
 				least(cases,nullif(cases_without_register,0),nullif(cases-cases_without_register,0))),
 			('unresolved_register_links','source_records',register_count,0,0,0,register_count),
 			('unresolved_finance_links','source_records',finance_count,0,0,0,finance_count),
 			('unresolved_move_slot_dispositions','move_endpoints',unresolved_move_slots,move_endpoints,0,0,
 				least(move_cases,nullif(unresolved_move_cases,0),nullif(resolved_move_cases,0))),
+			('completed_vacated_slot_chains','chains',chains_completed,chains,0,0,chain_privacy),
+			('idle_vacated_slot_chains','chains',chains_idle,chains,0,0,chain_privacy),
+			('closed_vacated_slot_chains','chains',chains_closed,chains,0,0,chain_privacy),
+			('censored_vacated_slot_chains','chains',chains_censored,chains,0,0,chain_privacy),
+			('completed_displaced_cases','cases',displaced_completed,displaced,0,0,displaced_privacy),
+			('censored_displaced_cases','cases',displaced-displaced_completed,displaced,0,0,displaced_privacy),
+			('displaced_case_delay_days','days/case',displaced_delay,displaced_completed,0,0,displaced_privacy),
+			('verified_date_advancement_days','days/case',advanced_days,advanced_cases,0,0,advanced_cases),
 			('completed_patient_wait_days','days/case',completed_days,completed_known,omitted_cases,completed_unknown+unknown_cases,
 				least(cases,completed_known,nullif(cases-completed_known,0))),
 			('censored_patient_wait_days','days/case',waiting_days,waiting_known,omitted_cases,waiting_unknown+unknown_cases,

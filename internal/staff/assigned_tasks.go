@@ -13,21 +13,24 @@ import (
 
 const taskOperation = "record_task_action"
 const manageTask = "manage_task"
+const clinicalListReviewKind = "clinical_list_review"
+const verifyClinical = "verify_clinical"
 
 type assignedTask struct {
-	TaskID            string    `json:"taskId"`
-	CaseID            string    `json:"caseId"`
-	Kind              string    `json:"kind"`
-	Context           string    `json:"context"`
-	BookingID         *string   `json:"bookingId"`
-	OpeningID         *string   `json:"openingId"`
-	Version           int64     `json:"version"`
-	State             string    `json:"state"`
-	OwnerStaffID      *string   `json:"ownerStaffId"`
-	OwnerRole         *string   `json:"ownerRole"`
-	EscalationOwnerID *string   `json:"escalationOwnerId"`
-	DueAt             time.Time `json:"dueAt"`
-	EvidenceID        *string   `json:"evidenceId"`
+	TaskID            string              `json:"taskId"`
+	CaseID            string              `json:"caseId"`
+	Kind              string              `json:"kind"`
+	Context           string              `json:"context"`
+	BookingID         *string             `json:"bookingId"`
+	OpeningID         *string             `json:"openingId"`
+	Version           int64               `json:"version"`
+	State             string              `json:"state"`
+	OwnerStaffID      *string             `json:"ownerStaffId"`
+	OwnerRole         *string             `json:"ownerRole"`
+	EscalationOwnerID *string             `json:"escalationOwnerId"`
+	DueAt             time.Time           `json:"dueAt"`
+	EvidenceID        *string             `json:"evidenceId"`
+	ClinicalReview    *clinicalListReview `json:"clinicalReview,omitempty"`
 }
 
 const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
@@ -130,6 +133,13 @@ func taskDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	if item.Kind == clinicalListReviewKind && item.BookingID != nil {
+		review, err := readClinicalListReview(r, tx, a, item)
+		if err != nil {
+			return Reply{}, err
+		}
+		item.ClinicalReview = review
+	}
 	if err := auditAccess(r, tx, a, "work_task", "allowed"); err != nil {
 		return Reply{}, err
 	}
@@ -153,9 +163,10 @@ func readAssignedTask(r *http.Request, tx *sql.Tx, a Actor, taskID string, lock 
 }
 
 type taskAction struct {
-	Action       string `json:"action"`
-	OwnerStaffID string `json:"ownerStaffId,omitempty"`
-	Reason       string `json:"reason"`
+	Action               string `json:"action"`
+	OwnerStaffID         string `json:"ownerStaffId,omitempty"`
+	Reason               string `json:"reason"`
+	BookingObservationID string `json:"bookingObservationId,omitempty"`
 }
 
 func recordTaskAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -176,23 +187,35 @@ func recordTaskAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	if !importKey(input.Reason) || (input.Action == "handover") != (input.OwnerStaffID != "") ||
-		(input.Action == "handover" && !fundingUUID.MatchString(input.OwnerStaffID)) {
+		(input.Action == "handover" && !fundingUUID.MatchString(input.OwnerStaffID)) ||
+		(input.BookingObservationID != "" && (input.Action != "resolve" || !fundingUUID.MatchString(input.BookingObservationID))) {
 		return Reply{}, problem(422, "invalid_task_action")
 	}
+	input.BookingObservationID = strings.ToLower(input.BookingObservationID)
 	intent := struct {
 		ID      string
 		Version int64
 		Input   taskAction
 	}{id, version, input}
-	authorizeReplay := func() error { return holdFundingCaseAccess(r.Context(), tx, a, manageTask, caseID) }
+	authorizeReplay := func() error { return authorizeTaskReceipt(r, tx, a, caseID) }
 	return runAuthorizedCommand(r, tx, a, taskOperation, "work_task", intent, http.StatusOK, authorizeReplay, func() (siteCommandResult, error) {
 		return applyTaskAction(r, tx, a, id, caseID, version, input)
 	})
 }
 
 func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, version int64, input taskAction) (siteCommandResult, error) {
+	ctx := r.Context()
+	var sessionID *string
+	if input.Action == "resolve" && input.BookingObservationID != "" {
+		// Use the publisher's lock order before taking the case and task locks.
+		var err error
+		sessionID, err = lockClinicalListSession(r, tx, a, id)
+		if err != nil {
+			return siteCommandResult{}, err
+		}
+	}
 	// An owner change also advances the case. Take that lock before touching the task.
-	if _, err := tx.ExecContext(r.Context(), "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR UPDATE", a.FacilityID, caseID); err != nil {
+	if _, err := tx.ExecContext(ctx, "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR UPDATE", a.FacilityID, caseID); err != nil {
 		return siteCommandResult{}, err
 	}
 	var item assignedTask
@@ -205,7 +228,7 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, ve
 	if item.State != "open" && item.State != "in_progress" && item.State != "awaiting_evidence" {
 		return siteCommandResult{}, problem(409, "task_closed")
 	}
-	owner, state := a.StaffID, "open"
+	owner, state, evidenceID := a.StaffID, "open", item.EvidenceID
 	switch input.Action {
 	case "acknowledge":
 		if item.State != "open" {
@@ -215,8 +238,17 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, ve
 	case "resolve":
 		releaseFollowUp := item.Context == "booking" && (item.Kind == "displacement_follow_up" || item.Kind == "patient_follow_up")
 		moveFollowUp := item.Context == "opening" && (item.Kind == "move_follow_up" || item.Kind == "move_withdrawal_follow_up")
-		if !releaseFollowUp && !moveFollowUp {
+		switch {
+		case item.Kind == clinicalListReviewKind && item.BookingID != nil:
+			proof, err := confirmClinicalListReview(r, tx, a, item, sessionID, input.BookingObservationID)
+			if err != nil {
+				return siteCommandResult{}, err
+			}
+			evidenceID = &proof
+		case !releaseFollowUp && !moveFollowUp:
 			return siteCommandResult{}, problem(422, "task_requires_workflow_evidence")
+		case input.BookingObservationID != "":
+			return siteCommandResult{}, problem(422, "invalid_task_action")
 		}
 		state = "resolved"
 	case "handover":
@@ -245,16 +277,20 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, ve
 		}
 	}
 	err := item.scan(tx.QueryRowContext(r.Context(), `
-		UPDATE work_task t SET state=$3,owner_staff_id=$4,owner_role=NULL,changed_by=$5,reason=$6
+		UPDATE work_task t SET state=$3,owner_staff_id=$4,owner_role=NULL,changed_by=$5,reason=$6,evidence_id=$7
 		WHERE (t.facility_id,t.id)=($1,$2) RETURNING `+taskFields,
-		a.FacilityID, id, state, owner, a.StaffID, input.Reason))
+		a.FacilityID, id, state, owner, a.StaffID, input.Reason, evidenceID))
 	if err != nil {
 		return siteCommandResult{}, err
 	}
-	return siteCommandResult{target: id, body: map[string]any{
+	result := map[string]any{
 		"taskId": item.TaskID, "caseId": item.CaseID, "version": item.Version, "state": item.State,
 		"ownerStaffId": item.OwnerStaffID, "evidenceId": item.EvidenceID, "action": input.Action,
-	}}, nil
+	}
+	if input.BookingObservationID != "" {
+		result["bookingObservationId"] = input.BookingObservationID
+	}
+	return siteCommandResult{target: id, body: result}, nil
 }
 
 func taskReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -263,6 +299,32 @@ func taskReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if err != nil {
 			return err
 		}
-		return holdFundingCaseAccess(r.Context(), tx, a, manageTask, caseID)
+		return authorizeTaskReceipt(r, tx, a, caseID)
 	})
+}
+
+// Recorded clinical confirmations retain their clinical access requirement on replay.
+func authorizeTaskReceipt(r *http.Request, tx *sql.Tx, a Actor, caseID string) error {
+	ctx := r.Context()
+	if err := holdFundingCaseAccess(ctx, tx, a, manageTask, caseID); err != nil {
+		return err
+	}
+	key, err := staffIdempotencyKey(r)
+	if err != nil {
+		return err
+	}
+	var clinical bool
+	if err := tx.QueryRowContext(ctx, `
+		SELECT result ? 'bookingObservationId' FROM command_receipt
+		WHERE (facility_id,principal_id,operation,idempotency_key)=($1,$2,$3,$4)
+	`, a.FacilityID, a.StaffID, taskOperation, key).Scan(&clinical); err != nil {
+		return err
+	}
+	if clinical {
+		if err := requireCase(ctx, tx, a, "view_case", caseID); err != nil {
+			return err
+		}
+		return requireCase(ctx, tx, a, verifyClinical, caseID)
+	}
+	return nil
 }

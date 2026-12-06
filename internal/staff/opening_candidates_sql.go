@@ -70,7 +70,10 @@ WITH target AS MATERIALIZED (
         JOIN source_observation obs ON (obs.facility_id,obs.id)=(e.facility_id,e.source_observation_id)
         JOIN source_epoch ep ON (ep.facility_id,ep.id)=(obs.facility_id,obs.epoch_id)
         JOIN source_system src ON (src.facility_id,src.id)=(ep.facility_id,ep.source_id)
+        -- Eligibility uses independent waiting-list observations. The submitted
+        -- move's preflight copy pins the instruction.
         WHERE (e.facility_id,e.case_id)=(c.facility_id,c.id) AND e.disposition IN ('waiting','placed')
+          AND obs.observation_kind <> 'move_check'
         ORDER BY obs.observed_at DESC,e.observed_at DESC,e.id LIMIT 1
     ) waiting ON origin.booking_id IS NULL
     LEFT JOIN LATERAL (

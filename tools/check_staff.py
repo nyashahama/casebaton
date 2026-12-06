@@ -43,6 +43,48 @@ def database_tests(cluster, route_log=None):
         cluster.psql("postgres", "-qc", f"DROP DATABASE {database}")
 
 
+def facility_test(cluster, chrome=None):
+    database = "facility_check"
+    cluster.psql("postgres","-qc",f"CREATE DATABASE {database} OWNER {MIGRATION_OWNER}")
+    env = cluster.environment(database,MIGRATION_OWNER)
+    subprocess.run([ROOT/"bin/casebaton-migrate","up"],env=env,check=True)
+    cluster.psql(database,"-q","-v",f"runtime_role={APP_USER}","-f",ROOT/"db/grant_runtime.sql",
+                 user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
+    if chrome:
+        env["CASEBATON_FACILITY_BROWSER"] = chrome
+    subprocess.run(["go","test","-tags","staffui","-count=1","-v","-run","^TestFacility","./cmd/casebaton-staff"],
+                   cwd=ROOT,env={**env,"CASEBATON_FACILITY_TEST":"1"},check=True)
+    check_site_controls(cluster,database)
+
+
+def check_site_controls(cluster, database):
+    site = json.loads((ROOT/"db/example_site.json").read_text())["facilityId"]
+    scope = f"SET app.facility='{site}'; SET search_path=casebaton,pg_catalog;"
+    def read(query):
+        return cluster.psql(database,"-qAtc",scope+query,user=MIGRATION_OWNER,
+                            capture_output=True,text=True).stdout.strip()
+    approver, changed = read("SELECT changed_by,changed_at FROM site_control").split("|")
+    variables = {"facility_id":site,"approver_id":approver,"expected_changed_at":changed,"policy_revision":"1",
+                 "imports":"true","offers":"true","booking":"true","contact":"true","exports":"false",
+                 "approval_ref":"test-site-approval"}
+    args = [item for name,value in variables.items() for item in ("-v",f"{name}={value}")]
+    def run_control():
+        return cluster.psql(database,"-q",*args,"-f",ROOT/"db/set_site_controls.sql",user=MIGRATION_OWNER,
+                            capture_output=True,text=True)
+    run_control()
+    try:
+        run_control()
+    except subprocess.CalledProcessError:
+        pass
+    else:
+        raise AssertionError("A stale operator change replaced the current site controls")
+    if read("SELECT booking_enabled AND contact_enabled AND offers_enabled AND booking_mode='staff_mediated' FROM site_control") != "t":
+        raise AssertionError("Approved supervised operating settings did not take effect")
+    if read("SELECT count(*) FROM audit_event WHERE action='set_site_controls' AND purpose='test-site-approval'") != "1":
+        raise AssertionError("Expected one audited transition to supervised operation")
+    print("PASS facility operating controls reject stale changes and retain the approval.")
+
+
 def api_routes():
     staff = ROOT / "internal/staff"
     routes = (staff / "routes.go").read_text()
@@ -122,6 +164,7 @@ def main():
             if not args.browser:
                 route_log = state / "api-routes.log" if args.contracts else None
                 database_tests(cluster, route_log)
+                facility_test(cluster)
                 if route_log is not None:
                     patterns = api_routes()
                     check_http_routes(route_log, patterns)
@@ -136,6 +179,7 @@ def main():
             chrome = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
             if not chrome:
                 raise SystemExit("Set CHROME_BIN to the local Chrome or Chromium executable.")
+            facility_test(cluster,chrome)
             with staff_process(cluster,accounts) as origin:
                 # An unauthenticated browser must never receive staff data.
                 try:

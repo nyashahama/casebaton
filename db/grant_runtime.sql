@@ -22,11 +22,13 @@ $check$;
 GRANT USAGE ON SCHEMA casebaton TO :"runtime_role";
 SET LOCAL search_path = casebaton, pg_catalog;
 GRANT EXECUTE ON FUNCTION require_site_action(uuid,text,text) TO :"runtime_role";
+GRANT SELECT, INSERT, DELETE ON staff_login_challenge TO :"runtime_role";
 -- The API may lock a matching grant or import session without gaining the right to edit it.
 GRANT EXECUTE ON FUNCTION staff_allowed(uuid,text,text,uuid), lock_import_session(uuid,uuid),
     lock_import_links(uuid,uuid,text,jsonb) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION source_reviewer_allowed(uuid,uuid), lock_source_identity(uuid,uuid,uuid), lock_readiness_source(text), has_task_role(uuid,text,uuid) TO :"runtime_role";
-GRANT EXECUTE ON FUNCTION effective_task_state(work_task) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION effective_task_state(work_task), matched_clinical_list_row(booking_observation),
+    clinical_list_review_ready(booking_observation) TO :"runtime_role";
 GRANT SELECT, INSERT ON roster_upload TO :"runtime_role";
 -- Hold the current booking, site policy and source settings during a funding decision.
 GRANT EXECUTE ON FUNCTION lock_funding_list(uuid,uuid,text) TO :"runtime_role";
@@ -35,6 +37,7 @@ GRANT EXECUTE ON FUNCTION lock_offer_context(uuid,uuid,uuid),
     has_other_current_booking(uuid,uuid,uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION ensure_release_follow_up(uuid,uuid,uuid,boolean) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_outcome_source_epoch(uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION lock_intake_source(uuid,uuid,timestamptz) TO :"runtime_role";
 GRANT SELECT ON opening_review TO :"runtime_role";
 
 -- The service reads the site rules. A site administrator makes changes to them.
@@ -62,7 +65,7 @@ GRANT INSERT ON audit_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (state,problem_code,problem_record,problem_field) ON roster_import TO :"runtime_role";
 GRANT SELECT, INSERT (facility_id,id,case_id), UPDATE (current_observation_id) ON booking TO :"runtime_role";
 -- The list publisher sets published_import_id after it has checked the file.
-GRANT SELECT, INSERT (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot) ON theatre_session TO :"runtime_role";
+GRANT SELECT, INSERT (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot,registration_observation_id) ON theatre_session TO :"runtime_role";
 -- A worker can claim a job and finish it. It cannot rewrite the saved payload.
 GRANT SELECT, INSERT, UPDATE (state,available_at,lease_owner,lease_until) ON outbox_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (ended_at,outcome,result_ref) ON delivery_attempt TO :"runtime_role";

@@ -12,9 +12,9 @@ import (
 
 const prepareSessionReportOperation = "prepare_session_report"
 const viewSessionReportOperation = "view_session_report"
-const sessionReportMethod = "session-report/v2"
+const sessionReportMethod = "session-report/v3"
 
-var readableSessionReportMethods = []string{"session-report/v1", sessionReportMethod}
+var readableSessionReportMethods = []string{"session-report/v1", "session-report/v2", sessionReportMethod}
 
 type sessionReportInput struct {
 	CohortID      string    `json:"cohortId"`

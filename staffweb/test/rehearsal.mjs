@@ -69,6 +69,19 @@ async function fillApproval(page, day, observedAt) {
 try {
   const clerk = await signIn('clerk', 1440)
   const liaison = await signIn('liaison', 390)
+  const sourcesURL = origin + '/v1/facilities/F1/sources'
+  const catalogue = await clerk.request.get(sourcesURL)
+  assert.equal(catalogue.status(), 200)
+  const theatre = (await catalogue.json()).items.find(source => source.sourceRef === 'theatre')
+  assert.ok(theatre, 'the clerk can find the rehearsal theatre source')
+  const options = await clerk.request.get(sourcesURL + '/' + theatre.sourceId + '/intake-options')
+  assert.equal(options.status(), 200, 'the signed-in rehearsal clerk can start intake')
+  const intake = await options.json()
+  assert.equal(intake.canRegisterSession && intake.canRegisterCase, true)
+  assert.ok(intake.roomRefs.length && intake.surgeonRefs.length)
+  assert.ok(intake.practices.some(practice =>
+    practice.clinicalOwners.some(staff => staff.subject === 'supervisor') &&
+    practice.fundingLiaisons.some(staff => staff.subject === 'liaison')))
   await clerk.getByText('No list published', {exact:true}).first().waitFor()
   assert.equal(await liaison.getByRole('link',{name:'Upload list'}).count(),0)
   await upload(clerk,7,'published')

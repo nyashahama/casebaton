@@ -1,6 +1,8 @@
 package staff
 
 import (
+	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,6 +13,30 @@ import (
 	"strings"
 	"testing"
 )
+
+func testStaffAccounts(subjects ...string) map[string]string {
+	accounts := make(map[string]string, len(subjects))
+	for _, subject := range subjects {
+		accounts[subject] = rand.Text()
+	}
+	return accounts
+}
+
+func signInTestStaff(t *testing.T, send func(*http.Request) *httptest.ResponseRecorder, subject, password string) *http.Cookie {
+	t.Helper()
+	body, err := json.Marshal(map[string]string{"username": subject, "password": password})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://localhost/v1/login", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	out := send(req)
+	cookies := out.Result().Cookies()
+	if out.Code != http.StatusOK || len(cookies) != 1 {
+		t.Fatalf("sign in as %s: HTTP %d, %d cookies", subject, out.Code, len(cookies))
+	}
+	return cookies[0]
+}
 
 // Use real loopback HTTP for the contract run. The ordinary suite still uses in-process requests.
 func staffHTTPTestClient(t *testing.T, handler http.Handler) func(*http.Request) *httptest.ResponseRecorder {
