@@ -19,7 +19,7 @@ const inboxCopy: Partial<Record<Role, string>> = {
 };
 
 export function Inbox({ role }: { role: Role }) {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const base = useBase();
   const mine = state.tasks.filter((t) => t.ownerId === me.id);
   const open = mine.filter(isOpen).sort(byDue);
@@ -28,12 +28,12 @@ export function Inbox({ role }: { role: Role }) {
   const resolved = mine.filter((t) => t.state === 'resolved').length;
   return (
     <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.startsWith('Dr') ? `Dr ${me.name.split(' ').at(-1)}` : me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · {me.team ?? me.title} · {inboxCopy[role]}</>} />
+      <PageHead title={`${greeting(state.clock)}, ${me.name.startsWith('Dr') ? `Dr ${me.name.split(' ').at(-1)}` : me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · {me.team ?? me.title} · {api ? "Requests assigned to you." : inboxCopy[role]}</>} />
       <Stats items={[
         { label: 'Open requests', value: open.length, note: role === 'practice' ? 'For your practice' : 'For your patients' },
         { label: 'Due today', value: today, tone: today ? 'warn' : undefined, note: today ? 'Before the end of the day' : 'Nothing else due today' },
         { label: 'Overdue', value: overdue, tone: overdue ? 'risk' : undefined, note: overdue ? `Escalates to ${open[0]?.escalation.split(' · ')[0]}` : 'Nothing overdue' },
-        { label: 'Resolved', value: resolved, tone: resolved ? 'ok' : undefined, note: 'Closed with evidence' },
+        ...(!api ? [{ label: 'Resolved', value: resolved, tone: resolved ? 'ok' as const : undefined, note: 'Closed with evidence' }] : []),
       ]} />
       <Section title="Waiting for you" note="earliest due first">
         {open.length === 0 ? <Empty title="Your inbox is clear">New requests for your {role === 'practice' ? 'practice' : 'patients'} will appear here with a due time.</Empty>
@@ -67,7 +67,7 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
   return (
     <>
       <PageHead back={{ to: base, label: 'Inbox' }} title={t.title}
-        sub={<>{kindLabel[t.kind]} · <span className="num">{t.id}</span>{c && <> · <span className="ref num">{c.id}</span> · {c.initials}</>}</>}
+        sub={<>{kindLabel[t.kind]} · <span className="num">{t.id}</span>{c && <> · <span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}</>}
         aside={<>{isOpen(t) && <Due due={t.due} />}<TaskStatePill state={t.state} /></>} />
       <div className="split">
         <div className="split-main">

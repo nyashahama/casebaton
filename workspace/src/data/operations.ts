@@ -73,7 +73,7 @@ async function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Pro
   const items = [...page.items];
   let cursor = page.nextCursor;
   while (cursor) {
-    const next = await api.get<Page<T>>(`${path}?cursor=${encodeURIComponent(cursor)}`);
+    const next = await api.get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
     items.push(...next.items);
     cursor = next.nextCursor;
   }
@@ -107,7 +107,7 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
     const booking = canOperate(api, 'submit_booking_move', 'reconcile_booking_move');
     const contact = canOperate(api, 'authorise_patient_contact', 'record_patient_contact');
     if (['', 'moves', 'calls', 'history'].includes(page) && (booking || contact)) {
-      load('moves', () => collect(api, '/moves'));
+      load('moves', () => collect(api, page === 'history' ? '/moves?state=closed' : '/moves'));
     }
     if (page === 'moves' && id) {
       const path = `/moves/${encodeURIComponent(id)}`;

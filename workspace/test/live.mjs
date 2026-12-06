@@ -14,7 +14,7 @@ async function signIn(username, width) {
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password').fill(accounts[username]);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.waitForURL(origin + (username === 'liaison' ? '/practice' : '/clerk'));
+  await page.waitForURL(origin + (({ liaison: '/practice', supervisor: '/manager' }[username] ?? '/clerk')));
   return page;
 }
 
@@ -23,12 +23,23 @@ try {
     const page = await signIn('clerk', width);
     const response = await page.request.get(origin + '/v1/facilities/F1/workspace');
     assert.equal(response.status(), 200);
+    assert.equal(response.headers()['cache-control'], 'no-store');
     const directory = await response.json();
     const caseId = directory.cases.find(item => item.label === 'W1').id;
     await page.goto(origin + '/clerk/worklist');
     await page.getByRole('heading', { name: 'Worklist', exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const overflow = await page.evaluate(() => ({
+      viewport: innerWidth,
+      document: document.documentElement.scrollWidth,
+      elements: [...document.querySelectorAll('main *')].filter((element) =>
+        element.getBoundingClientRect().right > innerWidth + 1).slice(0, 8).map((element) => element.className),
+    }));
+    if (overflow.document > overflow.viewport && process.env.STAFF_SCREENSHOTS) {
+      await page.screenshot({ path: process.env.STAFF_SCREENSHOTS + `/workspace-overflow-${width}.png` });
+    }
+    assert.ok(overflow.document <= overflow.viewport, JSON.stringify(overflow));
     assert.equal(await page.evaluate(() => sessionStorage.length), 0);
+    if (process.env.STAFF_SCREENSHOTS) await page.screenshot({ path: process.env.STAFF_SCREENSHOTS + `/workspace-${width}.png` });
     await page.goto(origin + '/admin');
     await page.waitForURL(origin + '/clerk');
 
@@ -46,26 +57,14 @@ try {
       await page.getByRole('button', { name: 'Review permission' }).click();
       await page.getByText('opted in', { exact: true }).waitFor();
 
-      const session = await (await page.request.get(origin + '/v1/session')).json();
-      const manifest = await readFile(files + '/revision-7/manifest.json');
-      const roster = await readFile(files + '/revision-7/roster.csv');
-      const submission = await page.request.post(origin + '/v1/facilities/F1/imports', {
-        headers: { 'X-CSRF-Token': session.csrfToken, 'Idempotency-Key': 'live-browser-test-import' },
-        multipart: {
-          manifest: { name: 'manifest.json', mimeType: 'application/json', buffer: manifest },
-          roster: { name: 'roster.csv', mimeType: 'text/csv', buffer: roster },
-        },
-      });
-      assert.equal(submission.status(), 202, await submission.text());
-      const { statusUrl } = await submission.json();
-      let status = 'received';
-      for (let attempt = 0; attempt < 60 && status === 'received'; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 100));
-        status = (await (await page.request.get(origin + statusUrl)).json()).state;
-      }
-      assert.equal(status, 'published');
+      await page.goto(origin + '/clerk/lists/import');
+      await page.getByLabel('Manifest (JSON)').setInputFiles(files + '/revision-7/manifest.json');
+      await page.getByLabel('Roster (CSV)').setInputFiles(files + '/revision-7/roster.csv');
+      await page.getByRole('button', { name: 'Upload list' }).click();
+      await page.getByText('Revision 7 · published', { exact: false }).waitFor();
+      await page.getByRole('link', { name: 'Open theatre lists' }).click();
+      await page.getByText('W1', { exact: true }).waitFor();
     }
-    if (process.env.STAFF_SCREENSHOTS) await page.screenshot({ path: process.env.STAFF_SCREENSHOTS + `/workspace-${width}.png` });
     await page.close();
   }
 
@@ -73,9 +72,10 @@ try {
   const task = liaison.getByRole('button', { name: /Verify funding.*W1/ });
   await task.click();
   await liaison.getByLabel('Source issuer').fill('SCHEME1');
+  if (process.env.STAFF_SCREENSHOTS) await liaison.screenshot({ path: process.env.STAFF_SCREENSHOTS + '/workspace-funding.png' });
   await liaison.getByLabel('Source record reference').fill('WORKSPACE-APP-1');
   await liaison.getByLabel('Observed at').fill(new Date(Date.now() - 60_000).toISOString());
-  await liaison.getByRole('checkbox', { name: /I checked that the source record applies/ }).check();
+  await liaison.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
   const reply = liaison.waitForResponse(result => result.url().endsWith('/evidence') && result.request().method() === 'POST');
   await liaison.getByRole('button', { name: 'Save evidence' }).click();
   const result = await reply;
@@ -87,6 +87,13 @@ try {
   assert.equal(caseData.fundingStatus, 'verified');
   assert.ok(caseData.evidence.some(evidence => evidence.sourceRef === 'WORKSPACE-APP-1'));
   await liaison.close();
+  const supervisor = await signIn('supervisor', 390);
+  for (const pathname of ['/surgeon', '/anaesthetist', '/pharmacy', '/pharmacy/schedule']) {
+    await supervisor.goto(origin + pathname);
+    await supervisor.locator('main h1').waitFor();
+    assert.equal(new URL(supervisor.url()).pathname, pathname);
+  }
+  await supervisor.close();
   console.log('PASS workspace sign-in and role access at desktop and mobile widths, reserve permission, funding save and resolved readback');
 } finally {
   await browser.close();

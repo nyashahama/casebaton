@@ -1,3 +1,5 @@
+import { LiveMovesList, LiveMoveDetail, LiveBookingQueue } from './views/operation-moves';
+import { LiveReleases } from './views/operation-releases';
 import { useEffect, type ReactNode } from 'react';
 import { useStore } from './data/store';
 import { navigate } from './router';
@@ -16,20 +18,20 @@ import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Re
 function view(role: Role, rest: string[]): ReactNode {
   const [a, b] = rest;
   if (a === 'cases' && b) return ['pharmacy', 'finance', 'admin'].includes(role) ? <Restricted role={role} /> : <CaseRecord key={b} id={b} role={role} />;
-  if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return <MoveDetail key={b} id={b} role={role} />;
+  if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return (__LIVE_WORKSPACE__ ? <LiveMoveDetail key={b} id={b} /> : <MoveDetail key={b} id={b} role={role} />);
   if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
   const page = a ?? '';
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
       '': () => <ClerkToday />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
-      moves: () => <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : <TheatreLists role="clerk" />),
+      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : <TheatreLists role="clerk" />),
       exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
     },
     manager: {
-      '': () => <ManagerToday />, releases: () => <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
-      worklist: () => <Worklist />, lists: () => <TheatreLists role="manager" />, moves: () => <MovesList />,
+      '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
+      worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <TheatreLists role="manager" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
     },
-    booker: { '': () => <BookingQueue />, history: () => <MovesList title="Completed moves" filter="done" />, lists: () => <TheatreLists role="booker" /> },
+    booker: { '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />, history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />, lists: () => <TheatreLists role="booker" /> },
     practice: { '': () => <Inbox role="practice" />, patients: () => <Patients role="practice" />, done: () => <Resolved /> },
     surgeon: { '': () => <Inbox role="surgeon" />, lists: () => <ClinicalLists role="surgeon" />, patients: () => <Patients role="surgeon" /> },
     anaesthetist: { '': () => <Inbox role="anaesthetist" />, lists: () => <ClinicalLists role="anaesthetist" /> },

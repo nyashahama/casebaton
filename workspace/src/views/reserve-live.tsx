@@ -40,7 +40,7 @@ export function LiveReserve() {
     <PageHead title="Reserve list" sub="Review and record earlier-date permission. Eligibility for a specific time is checked on that opening." />
     {!permitted ? <Notice tone="warn">This account cannot record reserve permissions.</Notice> : <Section title="Find a case">
       <Card><form className="form" onSubmit={(event) => { event.preventDefault(); setSaved(false); void load(id); }}>
-        <Field label="Case"><select value={id} required onChange={(event) => { setId(event.target.value); setView(undefined); setSaved(false); }}>
+        <Field label="Case"><select aria-label="Case" value={id} required onChange={(event) => { setId(event.target.value); setView(undefined); setSaved(false); }}>
           <option value="">Select a case</option>
           {cases.map((c) => <option key={c.id} value={c.id}>{c.label ?? c.id}</option>)}
         </select></Field>

@@ -133,10 +133,10 @@ def check_signed_out_routes(origin, patterns):
 
 
 @contextlib.contextmanager
-def staff_process(cluster, accounts, database=DATABASE):
+def staff_process(cluster, accounts):
     # Port zero asks the OS for an unused loopback port.
     with subprocess.Popen([ROOT/"bin/casebaton-staff","-accounts",accounts,"-listen","127.0.0.1:0"],
-                          env=cluster.environment(database, APP_USER),stdout=subprocess.PIPE,text=True) as proc:
+                          env=cluster.environment(DATABASE, APP_USER),stdout=subprocess.PIPE,text=True) as proc:
         try:
             line = proc.stdout.readline()
             if not line.startswith("Staff rehearsal at http://127.0.0.1:"):
@@ -182,9 +182,11 @@ def main():
             facility_test(cluster,chrome)
             # The new and earlier staff UIs use separate fixture databases so each can publish its own list revisions.
             cluster.psql("postgres", "-qc", f"CREATE DATABASE workspace_check TEMPLATE {DATABASE}")
-            with staff_process(cluster, accounts, "workspace_check") as origin:
-                env = {**cluster.environment("workspace_check"),"STAFF_URL":origin,"STAFF_FILES":tmp,"CHROME_BIN":chrome}
+            with staff_process(cluster, accounts) as origin:
+                env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":tmp,"CHROME_BIN":chrome}
                 subprocess.run(["node","workspace/test/live.mjs"],cwd=ROOT,env=env,check=True)
+            cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
+            cluster.psql("postgres", "-qc", f"ALTER DATABASE workspace_check RENAME TO {DATABASE}")
             with staff_process(cluster,accounts) as origin:
                 # An unauthenticated browser must never receive staff data.
                 try:

@@ -1,4 +1,5 @@
 import type { Role } from './types';
+import { roleOrder } from '../roles';
 
 export type LiveSession = {
   staffId: string;
@@ -35,9 +36,19 @@ const workspaceRoles: Record<string, Role> = {
   finance_reviewer: 'finance', report_reviewer: 'finance', site_administrator: 'admin',
 };
 
+// A facility can assign clinical duties to a supervisor or another named role.
+const dutyWorkspaces: Record<string, Role> = {
+  verify_clinical: 'surgeon', verify_anaesthesia: 'anaesthetist', verify_resources: 'pharmacy',
+};
+
 export async function readSession(): Promise<LiveSession> {
   const value = await request<LiveSession & { grants: Grant[] }>('/v1/session');
-  const roles = [...new Set(value.grants.flatMap(({ role }) => workspaceRoles[role] ? [workspaceRoles[role]] : []))];
+  const grantedRoles = new Set<Role>();
+  for (const { role, capability } of value.grants) {
+    if (workspaceRoles[role]) grantedRoles.add(workspaceRoles[role]);
+    if (dutyWorkspaces[capability]) grantedRoles.add(dutyWorkspaces[capability]);
+  }
+  const roles = roleOrder.filter((role) => grantedRoles.has(role));
   const capabilities = [...new Set(value.grants.map(({ capability }) => capability))];
   return { ...value, roles, capabilities };
 }

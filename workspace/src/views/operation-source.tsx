@@ -19,7 +19,7 @@ export function LiveExceptions() {
           <span className="row-main"><strong>{words(issue.reason)}</strong>
             <small>{source.sourceRef}{issue.record ? ` · record ${issue.record}` : ''}{issue.field ? ` · ${issue.field}` : ''}</small>
           </span>
-          {issue.importId && <Link to={`/clerk/lists/import?id=${issue.importId}`} className="link">View import</Link>}
+          {issue.importId && api?.session.roles.includes('clerk') && <Link to={`/clerk/lists/import?id=${issue.importId}`} className="link">View import</Link>}
           <Btn size="sm" onClick={() => select({ source, issue })}>Review</Btn>
         </div>)}
       </div>}

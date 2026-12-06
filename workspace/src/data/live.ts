@@ -118,7 +118,12 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     if (index >= 0) tasks[index] = detail;
     else tasks.push(detail);
   }
-  state.tasks = tasks.filter((row) => role !== 'pharmacy' || row.kind === 'resources').map((row) => {
+  const dutyKinds: Partial<Record<Role, string[]>> = {
+    surgeon: ['clinical', 'clinical_list_review', 'priority'],
+    anaesthetist: ['anaesthesia'],
+    pharmacy: ['resources'],
+  };
+  state.tasks = tasks.filter((row) => dutyKinds[role]?.includes(row.kind) ?? true).map((row) => {
     const [kind, title] = kinds[row.kind] ?? ['identity', row.kind.replaceAll('_', ' ')];
     return {
       id: row.taskId, kind, title, caseId: row.caseId, detail: state.cases[row.caseId]?.label ?? row.caseId,
@@ -126,5 +131,26 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       escalation: row.escalationOwnerId ?? '—', history: [], live: row,
     };
   });
+  if (rest[0] === 'worklist' && capabilities.includes('view_worklist')) {
+    type FundingRow = { caseId: string; taskId: string; taskState: Task['state']; dueAt: string; owner: string; holdReason: string | null };
+    const pages = await Promise.all(state.sessions.map((session) =>
+      allPages<FundingRow>((cursor) => api.get(`/worklist?sessionUuid=${session.id}&taskState=all&cursor=${encodeURIComponent(cursor)}`))
+        .catch((error) => {
+          if (error instanceof ApiError && [403, 404].includes(error.status)) return [];
+          throw error;
+        }),
+    ));
+    const known = new Set(state.tasks.map((task) => task.id));
+    for (const row of pages.flat()) {
+      if (known.has(row.taskId)) continue;
+      known.add(row.taskId);
+      state.tasks.push({
+        id: row.taskId, caseId: row.caseId, kind: 'funding', title: 'Verify funding',
+        detail: row.holdReason?.replaceAll('_', ' ') ?? 'Funding for the current booking',
+        due: minute(row.dueAt), state: row.taskState, ownerTeam: row.owner, ownerRole: 'practice',
+        escalation: '—', history: [],
+      });
+    }
+  }
   return state;
 }

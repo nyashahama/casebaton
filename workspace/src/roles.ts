@@ -17,7 +17,7 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
     nav: [
       { to: '', label: 'Today', icon: 'home' },
       { to: '/worklist', label: 'Worklist', icon: 'inbox', count: (s) => open(s).length },
-      { to: '/openings', label: 'Openings', icon: 'calendar', count: (s) => s.openings.filter((o) => o.state === 'approved').length },
+      { to: '/openings', label: 'Openings', icon: 'calendar', count: (s) => s.operations?.openings?.length ?? s.openings.filter((o) => o.state === 'approved').length },
       { to: '/moves', label: 'Moves', icon: 'handoff', count: (s) => s.moves.filter((m) => m.state !== 'confirmed' && m.state !== 'rejected').length },
       { to: '/calls', label: 'Calls', icon: 'phone', count: (s) => s.calls.filter((c) => c.state !== 'done').length },
       { to: '/lists', label: 'Theatre lists', icon: 'list', group: 'more' },
@@ -36,6 +36,7 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
       { to: '/reports', label: 'Reports', icon: 'chart' },
       { to: '/worklist', label: 'Worklist', icon: 'inbox', group: 'more', count: (s) => open(s).filter((t) => t.due < s.clock).length },
       { to: '/lists', label: 'Theatre lists', icon: 'list', group: 'more' },
+      ...(__LIVE_WORKSPACE__ ? [{ to: '/exceptions', label: 'Import exceptions', icon: 'alert' as const, group: 'more' as const }] : []),
       { to: '/moves', label: 'Moves', icon: 'handoff', group: 'more' },
     ],
   },

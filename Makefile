@@ -62,6 +62,7 @@ stop:
 test: build
 	go vet -tags staffui -mod=readonly ./...
 	npm --prefix staffweb test
+	node --test workspace/test/*.test.mjs
 	$(PYTHON) tools/dev_db.py test-migrator
 	$(PYTHON) tools/check_schema.py
 	$(PYTHON) tools/check_staff.py

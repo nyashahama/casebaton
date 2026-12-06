@@ -20,6 +20,7 @@ try {
     assert.deepEqual(values, ['clerk', 'PILOT', 'theatre', 'no_session'])
     const firstSession = (await page.context().cookies()).find(cookie => cookie.name === '__Host-casebaton_staff')
     assert.ok(firstSession)
+    if (width < 700) await page.getByRole('button', {name: 'Open menu'}).click()
     await page.locator('.user-btn').click()
     await page.getByRole('menuitem', {name: 'Sign out'}).click()
     for (const cause of ['sign-out', 'revoked session']) {

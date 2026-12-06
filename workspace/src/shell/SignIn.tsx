@@ -58,7 +58,7 @@ function StaffSignIn({ live }: { live: NonNullable<ReturnType<typeof useStore>['
     <main id="main" className="signin-main">
       <div className="signin-head"><h1 className="signin-title">Staff sign-in</h1></div>
       {live.error ? <Notice tone="risk">{live.error} <Btn onClick={live.retry}>Retry</Btn></Notice>
-        : live.signInUrl ? <a className="btn btn-primary" href={live.signInUrl}>Sign in with your hospital account</a>
+        : live.signInUrl ? <a className="b b-primary b-md" href={live.signInUrl}>Sign in with your hospital account</a>
         : <form className="form" onSubmit={async (event) => {
           event.preventDefault();
           setBusy(true);

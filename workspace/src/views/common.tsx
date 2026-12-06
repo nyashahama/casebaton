@@ -35,14 +35,14 @@ const roleTitle: Record<Role, string> = {
 export function TaskRow({ t, onOpen, masked, showOwner = true }: { t: Task; onOpen: () => void; masked?: boolean; showOwner?: boolean }) {
   const { state } = useStore();
   const c = t.caseId ? state.cases[t.caseId] : undefined;
-  const where = c?.slot ? `${dayLabel(c.slot.start)} ${time(c.slot.start)}` : c ? 'Waiting for a date' : 'Theatre 2';
+  const where = c?.slot ? `${dayLabel(c.slot.start)} ${time(c.slot.start)}` : c ? 'Waiting for a date' : t.live ? 'Assigned request' : 'Theatre 2';
   return (
     <button className="row row-btn" onClick={onOpen}>
       {isOpen(t) ? <Due due={t.due} /> : <span className="due due-plain num">{time(t.history.at(-1)?.at ?? t.due)}</span>}
       <span className="row-main">
         <strong>{t.title}</strong>
         <small>
-          {c && <><span className="ref num">{c.id}</span>{!masked && ` · ${c.initials}`} · </>}{where} · {kindLabel[t.kind]}
+          {c && <><span className="ref num">{c.label ?? c.id}</span>{!masked && c.initials && ` · ${c.initials}`} · </>}{where} · {kindLabel[t.kind]}
         </small>
       </span>
       {showOwner && <span className="row-owner">{ownerText(t)}</span>}
@@ -53,7 +53,7 @@ export function TaskRow({ t, onOpen, masked, showOwner = true }: { t: Task; onOp
 }
 
 export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onClose: () => void; canManage: boolean }) {
-  const { state, act } = useStore();
+  const { state, act, api } = useStore();
   const base = useBase();
   const [assignee, setAssignee] = useState('');
   const [reason, setReason] = useState('');
@@ -66,7 +66,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
         <>
           {c && <Btn variant="ghost" icon="file" onClick={() => { onClose(); navigate(`${base}/cases/${c.id}`); }}>Open case record</Btn>}
           {t.kind === 'identity' && <Btn variant="ghost" icon="alert" onClick={() => { onClose(); navigate(`${base}/exceptions`); }}>Open exceptions</Btn>}
-          {t.kind === 'release' && base === '/manager' && <Btn variant="ghost" icon="calendar" onClick={() => { onClose(); navigate('/manager/releases'); }}>Review release</Btn>}
+          {(t.kind === 'release' || (api && t.kind === 'followup')) && base === '/manager' && <Btn variant="ghost" icon="calendar" onClick={() => { onClose(); navigate('/manager/releases'); }}>Review release</Btn>}
           <span className="grow" />
           <Btn variant="secondary" onClick={onClose}>Close</Btn>
         </>
@@ -81,7 +81,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
             ['Escalates to', t.escalation],
             ...(c ? [['Case', <span><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
           ]} />
-          {t.live ? <LiveTaskActions task={t} evidence={false} /> : canManage && isOpen(t) && (
+          {api ? (t.live && <LiveTaskActions task={t} evidence={false} />) : canManage && isOpen(t) && (
             <div className="sheet-actions">
               <Field label="Reassign to" hint="The new owner sees it at once. Their own authority at the source still applies.">
                 <div className="inline">
@@ -112,7 +112,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
 type DayFilter = 'all' | 'today' | 'mon' | 'later';
 
 export function Worklist({ canManage = true }: { canManage?: boolean }) {
-  const { state } = useStore();
+  const { state, api } = useStore();
   const [owner, setOwner] = useState<'all' | Role>('all');
   const [day, setDay] = useState<DayFilter>('all');
   const [kind, setKind] = useState<'all' | TaskKind>('all');
@@ -126,7 +126,7 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
     .filter((t) => kind === 'all' || t.kind === kind)
     .filter((t) => {
       const d = Math.floor(t.due / DAY);
-      return day === 'all' || (day === 'today' && d <= today) || (day === 'mon' && d === 3) || (day === 'later' && d > 3);
+      return day === 'all' || (day === 'today' && d <= today) || (day === 'mon' && d === 3) || (day === 'later' && d > (api ? today : 3));
     })
     .sort((a, b) => Number(!isOpen(a)) - Number(!isOpen(b)) || byDue(a, b));
   const overdue = open.filter((t) => t.due < state.clock).length;
@@ -134,9 +134,9 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 
   return (
     <>
-      <PageHead title="Worklist" sub={<>{open.length} open tasks across Theatre 2 · {overdue} overdue · ordered by overdue work, then due time</>} />
+      <PageHead title="Worklist" sub={<>{open.length} open tasks {api ? "within your access" : "across Theatre 2"} · {overdue} overdue · ordered by overdue work, then due time</>} />
       <div className="filters">
-        <Segmented label="Due" value={day} onChange={setDay} options={[{ value: 'all', label: 'Any day' }, { value: 'today', label: 'Today' }, { value: 'mon', label: 'Monday' }, { value: 'later', label: 'Later' }]} />
+        <Segmented label="Due" value={day} onChange={setDay} options={[{ value: 'all', label: 'Any day' }, { value: 'today', label: 'Today' }, ...(!api ? [{ value: 'mon' as const, label: 'Monday' }] : []), { value: 'later', label: 'Later' }]} />
         <select aria-label="Owner" value={owner} onChange={(e) => setOwner(e.target.value as Role | 'all')}>
           <option value="all">Every owner</option>
           {owners.map((o) => <option key={o} value={o}>{roleTitle[o]}</option>)}
@@ -148,7 +148,7 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
         <Check checked={showDone} onChange={() => setShowDone((v) => !v)}>Include resolved</Check>
       </div>
       {tasks.length === 0 ? (
-        <Empty title="Nothing matches these filters">The hospital list was checked at {time(Math.max(...state.sessions.map((s) => s.checkedAt)))}, so an empty result means the list is clear, not missing.</Empty>
+        <Empty title="Nothing matches these filters" />
       ) : (
         <div className="rows">{tasks.map((t) => <TaskRow key={t.id} t={t} onOpen={() => setSel(t)} />)}</div>
       )}
@@ -160,16 +160,19 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 /* ---------- Theatre lists ---------- */
 
 export function TheatreLists({ role }: { role: Role }) {
-  const { state, me, act } = useStore();
+  const { state, me, act, api } = useStore();
   const sessions = state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id);
   const [id, setId] = useState(sessions[0]?.id);
   const s = sessions.find((x) => x.id === id) ?? sessions[0];
-  if (!s) return <Empty title="No lists assigned to you" />;
+  if (!s) return <>
+    <PageHead title="Theatre lists" aside={api?.session.canImport && <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>} />
+    <Empty title="No visible bookings" />
+  </>;
   const stale = state.clock - s.checkedAt > 12 * 60;
   return (
     <>
       <PageHead title="Theatre lists" sub="The hospital’s published list, with each booking’s readiness and the time the source was last checked."
-        aside={role === 'clerk' && <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>} />
+        aside={role === 'clerk' && (!api || api.session.canImport) && <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>} />
       <div className="tabs" role="tablist" aria-label="Session">
         {sessions.map((x) => (
           <button key={x.id} role="tab" aria-selected={x.id === s.id} className={x.id === s.id ? 'is-on' : ''} onClick={() => setId(x.id)}>

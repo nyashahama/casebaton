@@ -12,13 +12,35 @@ import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen } from './common';
 /* ---------- Today ---------- */
 
 export function ManagerToday() {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const [sel, setSel] = useState<Task | null>(null);
   const open = state.tasks.filter(isOpen);
   const overdue = open.filter((t) => t.due < state.clock).sort(byDue);
   const releases = state.openings.filter((o) => o.state === 'reported');
   const reviews = state.overrides.filter((o) => o.state === 'open');
   const unknown = state.moves.filter((m) => m.state === 'unknown');
+  if (api) {
+    const openings = state.operations?.openings;
+    const moves = state.operations?.moves;
+    const releaseTasks = open.filter((task) => task.kind === 'followup' && task.live?.bookingId);
+    return <>
+      <PageHead title={`${greeting(state.clock)}, ${me.name}.`} sub={longDay(state.clock)} />
+      <Stats items={[
+        { label: 'Staffed openings', value: openings?.length ?? '—', to: '/manager/releases' },
+        { label: 'Overdue assigned tasks', value: overdue.length, to: '/manager/worklist', tone: overdue.length ? 'risk' : undefined },
+        { label: 'Moves in the queue', value: moves?.length ?? '—', to: '/manager/moves' },
+      ]} />
+      <Section title="Release follow-up">
+        {releaseTasks.length ? <div className="rows">{releaseTasks.map((task) =>
+          <TaskRow key={task.id} t={task} onOpen={() => setSel(task)} />)}</div> : <Empty title="No assigned release follow-ups" />}
+      </Section>
+      <Section title="Overdue assigned work">
+        {overdue.length ? <div className="rows">{overdue.map((task) =>
+          <TaskRow key={task.id} t={task} onOpen={() => setSel(task)} />)}</div> : <Empty title="No overdue tasks" />}
+      </Section>
+      <TaskSheet task={sel} onClose={() => setSel(null)} canManage />
+    </>;
+  }
   return (
     <>
       <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {open.length} open tasks across all owners</>} />

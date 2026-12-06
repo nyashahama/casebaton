@@ -34,12 +34,12 @@ export function LiveMoveRow({ move }: { move: MoveSummary }) {
 export function LiveMovesList({ title = 'Moves', filter = 'active' }: { title?: string; filter?: 'active' | 'done' | 'all' }) {
   const { state } = useStore();
   const queue = state.operations?.moves;
-  const show = filter === 'all' ? queue : queue?.filter((move) => move.work === (filter === 'active' ? 'booking' : 'patient_contact'));
+  const show = filter === 'all' ? queue : queue?.filter((move) => move.work === (filter === 'active' ? 'booking' : 'history'));
   return <>
-    <PageHead title={title} sub={filter === 'done' ? 'Follow-up for confirmed hospital bookings.' : 'Track booking changes against the official hospital record.'} />
+    <PageHead title={title} sub={filter === 'done' ? 'Outcomes for booking changes within your case access.' : 'Track booking changes against the official hospital record.'} />
     {show === undefined ? <Empty title="The move queue is unavailable for this account" /> :
       show.length ? <div className="rows">{show.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div> :
-        <Empty title={filter === 'done' ? 'No completed moves in the operational queue' : 'No moves in progress'} />}
+        <Empty title={filter === 'done' ? 'No completed moves within your case access' : 'No moves in progress'} />}
   </>;
 }
 

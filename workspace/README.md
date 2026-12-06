@@ -1,6 +1,6 @@
 # CaseBaton workspaces
 
-Every role's workspace, running on one fictional working day at one facility (Friday 13 March 2026, 14:08). There is no backend: one in-browser store holds the records, so work handed on in one workspace is waiting in the next.
+The standalone demo shows every role's workspace on one fictional working day at one facility (Friday 13 March 2026, 14:08). There is no backend: one in-browser store holds the records, so work handed on in one workspace is waiting in the next.
 
 ```
 make workspace        # or: cd workspace && npm ci && npm run dev
@@ -22,38 +22,30 @@ Open http://127.0.0.1:5180 and choose who to sign in as. Switch people from the 
 
 Roles see only what `design/access-safety.md` allows: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records.
 
-The type, colours, fonts, mark and icons are the marketing site's (`@site` points at `site/src`), so the product screens on the site and the workspaces are one design. The records live in `src/data/seed.ts`; the actions in `src/data/store.tsx` are where a later integration would call the staff API (`docs/backend-api.md`).
+The type, colours, fonts, mark and icons are the marketing site's (`@site` points at `site/src`), so the product screens on the site and the workspaces are one design. The demo records live in `src/data/seed.ts`.
 
-## Wiring in the staff API
+## Run the live workspace
 
-Every change goes through one action in `src/data/store.tsx`. Each action clones the state, applies the change and writes an audit entry. To integrate an action, replace its body with the staff API call and refresh the affected reads. Routes, headers, versions and idempotency rules are in [`docs/backend-api.md`](../docs/backend-api.md).
+From the repository root, run `make setup` and then `make staff`. Open
+`http://127.0.0.1:8090/`. Run `make staff-accounts` in another terminal
+to get the sandbox credentials. The Go binary serves the workspace and API
+on the same origin. A configured facility starts its own sign-in flow.
 
-| Store action | Staff API (relative to `/v1/facilities/{facility}`) |
-| --- | --- |
-| `signIn` | `POST /v1/login`, `GET /v1/session` |
-| `setTaskState`, `reassign` | `GET /tasks`, `POST /tasks/{taskId}/actions` |
-| `verifyFunding` | `GET /cases/{caseId}?openingId=`, `POST /cases/{caseId}/evidence` (funding) |
-| `attest`, `recordLens`, `recordArrangement` | `POST /cases/{caseId}/evidence` (clinical, anaesthesia, resource) |
-| `approveOpening` | `GET /bookings/{bookingId}/release-follow-up`, `POST /openings` |
-| `returnOpening` | `POST /openings/{openingId}/withdrawals` |
-| `makeOffer` | `GET /openings/{openingId}/candidates`, `POST /openings/{openingId}/offers` |
-| `respondOffer` | `GET /offers/{offerId}`, `POST /offers/{offerId}/responses` |
-| `submitMove` | `POST /moves/{moveId}/submit`, `POST /moves/{moveId}/execution-instructions` |
-| `markUnknown`, `confirmMove`, `rejectMove` | `POST /moves/{moveId}/reconciliations` (`unknown`, `confirmed`, `not_applied` or `conflict`) |
-| `recordCall` | `POST /moves/{moveId}/patient-contact`, `POST /moves/{moveId}/patient-contact/{attemptId}/outcomes` |
-| `publishList`, `recheckSource` | `POST /imports`, `GET /sources` |
-| `resolveException` | `GET /sources/{sourceId}/issues`, `POST /sources/{sourceId}/issues/{issueId}/actions` |
-| `linkLedger`, `reconcile`, `queryEntry` | `POST /sources/{sourceId}/outcome-observations`, `GET`/`POST /cases/{caseId}/outcomes` |
-| `setDisposition` | `GET`/`POST /moves/{moveId}/slot-dispositions` |
-| Reserve list | `GET`/`POST /cases/{caseId}/reserve-permissions` |
-| Reports | `POST /reports/cohorts`, `POST /reports/sessions`, `GET /reports/sessions` |
+The signed-in account's current grants determine which workspaces are
+available. Pages use the case directory, assigned tasks and the relevant
+workflow endpoints. The Go service enforces scope and validates the evidence
+submitted with each command. The browser keeps live records in memory.
+`make workspace` still starts the original standalone demo.
 
-The staff API has no routes yet for these, so they stay local until it does:
+The staff service currently provides operational queues and completed moves.
+Site membership and audit administration, duty and handover,
+priority override review, and a finance query queue need backend workflows.
+The live pages show these limits. Reports need a reviewed cohort. Finance
+records a collection or disposition with the applicable case or move ID
+and a matching source reference. Confirmed contact and one-time booking
+instructions need the independent effect journal configured for the site.
 
-- the manager's duty roster and handover note (`setDuty`, `setHandover`)
-- reviews of out-of-order offers (`reviewOverride`)
-- member grants, suspensions and invites (`setGrants`, `setMemberStatus`, `invite`)
-- the audit log and connector status
-- the checklist ticks (`toggleOpeningCheck`, `toggleMoveCheck`), which become the references sent with the command
-
-Remove the `sessionStorage` persistence in `StoreProvider` before real records flow through it.
+Run `make test-staff-browser` to exercise sign-in, reserve permission, list
+upload, and funding evidence against a disposable PostgreSQL database.
+Run `node --test workspace/test/operations.test.mjs workspace/test/finance.test.mjs`
+for the workspace command and response checks.

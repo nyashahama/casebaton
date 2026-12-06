@@ -6,6 +6,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, readSession, request, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
 import { emptyState, loadWorkspace } from './live';
+import { loadOperations } from './operations';
 import { roles, useRoute } from '../roles';
 import { navigate } from '../router';
 import { initialState, person } from './seed';
@@ -487,8 +488,8 @@ function useLiveStore(): Store {
     let current = true;
     setLoadError(undefined);
     const rest = path.split('/').slice(2).filter(Boolean);
-    loadWorkspace(api, role, rest).then(
-      (state) => { if (current) setLoaded({ path, state }); },
+    Promise.all([loadWorkspace(api, role, rest), loadOperations(api, role, rest)]).then(
+      ([state, operations]) => { if (current) setLoaded({ path, state: { ...state, ...operations } }); },
       (failure: unknown) => {
         if (!current) return;
         setLoaded(undefined);

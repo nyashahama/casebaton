@@ -3,7 +3,7 @@ import { ApiError } from '../data/api';
 import type { CaseFacts } from '../data/live';
 import { useStore } from '../data/store';
 import type { Task } from '../data/types';
-import { Btn, Card, Field, KV, Notice, Section } from '../ui/ui';
+import { Btn, Card, Check, Field, KV, Notice, Section } from '../ui/ui';
 
 export function LiveTaskActions({ task, evidence = true }: { task: Task; evidence?: boolean }) {
   const { api } = useStore();
@@ -110,9 +110,11 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ content: ReactNode; ok: boolean }>();
   const [stale, setStale] = useState(false);
+  const [checked, setChecked] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!checked) return;
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
     const observedAt = field('observedAt');
@@ -153,12 +155,8 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
         <Field label="Valid from"><input type="date" name="from" defaultValue={facts.bookingDate} required /></Field>
         <Field label="Valid through"><input type="date" name="through" defaultValue={facts.bookingDate} required /></Field>
       </div>
-      <CheckScope />
-      <div><Btn variant="primary" type="submit" disabled={busy || stale || result?.ok}>Save evidence</Btn></div>
+      <Check checked={checked} onChange={() => setChecked(!checked)}>I checked that the source record applies to these booking details.</Check>
+      <div><Btn variant="primary" type="submit" disabled={busy || stale || !checked || result?.ok}>Save evidence</Btn></div>
     </form></Card>
   </Section>;
-}
-
-function CheckScope() {
-  return <label className="small"><input type="checkbox" required /> I checked that the source record applies to these booking details.</label>;
 }
