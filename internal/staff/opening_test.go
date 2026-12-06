@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 // This test uses the normal HTTP handler and the restricted PostgreSQL login.
@@ -84,4 +85,71 @@ func TestOpeningWorkflow(t *testing.T) {
 		t.Fatalf("a release must create one follow-up and no opening: %d %d %v", tasks, openings, err)
 	}
 
+	// A second staff decision confirms the capacity and names the supporting record.
+	observed := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
+	cutoff := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	openingBody := fmt.Sprintf(`{"followUpTaskId":%q,"bookingObservationId":%q,"resourceCheckRef":"resources-50","observedAt":%q,"usableUntil":%q}`,
+		followUp["taskId"], fundingTestID(260), observed, cutoff)
+	call("POST", "/openings", openingBody, "no-grant", "", clerkCookie, clerkCSRF, 403)
+	expired := strings.Replace(openingBody, cutoff, observed, 1)
+	call("POST", "/openings", expired, "expired-cutoff", "", leadCookie, leadCSRF, 422)
+
+	// Race two staff requests for the same interval. Only one may register capacity.
+	type attempt struct {
+		key      string
+		response *httptest.ResponseRecorder
+	}
+	results := make(chan attempt, 2)
+	start := make(chan struct{})
+	for _, key := range []string{"opening-a", "opening-b"} {
+		go func() {
+			<-start
+			request := httptest.NewRequest("POST", "http://localhost/v1/facilities/F1/openings", strings.NewReader(openingBody))
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("X-CSRF-Token", leadCSRF)
+			request.Header.Set("Idempotency-Key", key)
+			request.AddCookie(leadCookie)
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			results <- attempt{key, response}
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first.response.Code == 409 {
+		first, second = second, first
+	}
+	if first.response.Code != 201 || second.response.Code != 409 {
+		t.Fatalf("capacity race: %d %s and %d %s", first.response.Code, first.response.Body, second.response.Code, second.response.Body)
+	}
+	var opening map[string]any
+	if err := json.Unmarshal(first.response.Body.Bytes(), &opening); err != nil {
+		t.Fatal(err)
+	}
+	replay := call("GET", "/command-receipt", "", first.key, "approve_opening", leadCookie, leadCSRF, 200)
+	if opening["openingId"] == nil || replay["openingId"] != opening["openingId"] || opening["state"] != "staffed" {
+		t.Fatalf("opening receipt: %v %v", opening, replay)
+	}
+	path := "/openings/" + opening["openingId"].(string)
+	current := call("GET", path, "", "", "", leadCookie, leadCSRF, 200)
+	if current["openingId"] != opening["openingId"] || current["state"] != "staffed" || current["version"] != float64(1) {
+		t.Fatalf("current capacity: %v", current)
+	}
+	call("GET", path, "", "", "", clerkCookie, clerkCSRF, 403)
+	call("POST", "/openings", openingBody, "opening-again", "", leadCookie, leadCSRF, 409)
+	changedBody := strings.Replace(openingBody, "resources-50", "resources-51", 1)
+	call("POST", "/openings", changedBody, first.key, "", leadCookie, leadCSRF, 409)
+	var releases, audits int
+	err = admin.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM casebaton.capacity_release),
+		(SELECT count(*) FROM casebaton.opening),
+		(SELECT count(*) FROM casebaton.audit_event WHERE action='approve_opening')`).Scan(&releases, &openings, &audits)
+	if err != nil || releases != 1 || openings != 1 || audits != 1 {
+		t.Fatalf("expected one committed release, opening and audit: %d %d %d %v", releases, openings, audits, err)
+	}
+	fundingTestExec(t, admin, `
+		UPDATE staff_grant SET revoked_at=clock_timestamp(),revoked_by=id(13)
+		WHERE capability='approve_opening';
+	`)
+	call("GET", "/command-receipt", "", first.key, "approve_opening", leadCookie, leadCSRF, 403)
 }

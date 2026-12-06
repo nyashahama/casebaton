@@ -13,3 +13,21 @@ Use the existing staff session for these requests. Send the session cookie and `
 A `201` returns `commandId`, `taskId`, `ownerStaffId`, `state`, `bookingId`, `bookingObservationId` and `disposition`. The source owner gets the task and the deputy is the escalation owner. The task stays attached to the booking across subsequent reviews. Receipt operation is `record_release_follow_up`.
 
 Expect `412 version_changed` if the observation has been replaced, `422 booking_unreleased` if the booking was not cancelled or deferred, and `422 release_needs_review` if source freshness, procedure or side needs review. The command records follow-up. Capacity needs a separate decision.
+
+## Approve a staffed opening
+
+`POST /openings` requires `approve_opening` at facility scope. Give the follow-up task ID, the same current booking observation ID and the reference and observation time for the theatre lead's room, team and capacity check. The cutoff must be in the future and no later than the start of the released slot.
+
+```json
+{
+  "followUpTaskId": "6f5cccdd-41f1-47ef-bfc0-6147c1addc2c",
+  "bookingObservationId": "00000000-0000-4000-8000-000000000260",
+  "resourceCheckRef": "resources-50",
+  "observedAt": "2027-01-08T09:20:00+02:00",
+  "usableUntil": "2027-01-11T07:30:00+02:00"
+}
+```
+
+A `201` returns `commandId`, `openingId`, `releaseId`, `sessionId`, `followUpTaskId`, `state`, `version` and `usableUntil`. The first version is `1` and the state is `staffed`. Receipt operation is `approve_opening`. Use `GET /openings/{openingId}` with the same grant for current state and the version ETag.
+
+Expect `409 capacity_occupied` for overlapping room or surgeon time, `422 capacity_needs_review` for a held source or an invalid capacity observation, and `422 invalid_cutoff` for a cutoff outside the allowed time.

@@ -5,16 +5,13 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 )
 
 const releaseFollowUpOperation = "record_release_follow_up"
 
 type releasedBooking struct {
-	bookingID, observationID, caseID, sessionID, roomID, surgeonID string
-	disposition, sourceObservationID, epochID                      string
-	ownerID, deputyID                                              string
-	start                                                          time.Time
+	bookingID, observationID, caseID, sessionID string
+	disposition, epochID, ownerID, deputyID     string
 }
 
 // Follow-up belongs to the patient whose booking was released, even if the room is unavailable.
@@ -84,10 +81,10 @@ func lockReleasedBooking(r *http.Request, tx *sql.Tx, a Actor, bookingID, observ
 	if _, err := tx.ExecContext(ctx, "SELECT lock_import_session($1,$2)", a.FacilityID, booking.sessionID); err != nil {
 		return booking, err
 	}
-	var standingsMatch bool
+	var clinicalFactsMatch bool
 	var validSource bool
 	err = tx.QueryRowContext(ctx, `
-		SELECT o.id,o.case_id,o.room_id,o.surgeon_id,lower(o.slot),o.disposition,o.source_observation_id,
+		SELECT o.id,o.case_id,o.disposition,
 		       obs.epoch_id,s.owner_id,s.deputy_id,
 		       (c.procedure_code,c.side)=(o.listed_procedure,o.listed_side),
 		       ep.active AND session.source_id=ep.source_id AND s.list_max_age IS NOT NULL
@@ -102,9 +99,8 @@ func lockReleasedBooking(r *http.Request, tx *sql.Tx, a Actor, bookingID, observ
 		WHERE (b.facility_id,b.id)=($1,$2)
 		FOR SHARE OF b,c
 	`, a.FacilityID, bookingID).Scan(
-		&booking.observationID, &booking.caseID, &booking.roomID, &booking.surgeonID, &booking.start,
-		&booking.disposition, &booking.sourceObservationID, &booking.epochID, &booking.ownerID,
-		&booking.deputyID, &standingsMatch, &validSource)
+		&booking.observationID, &booking.caseID, &booking.disposition, &booking.epochID,
+		&booking.ownerID, &booking.deputyID, &clinicalFactsMatch, &validSource)
 	if errors.Is(err, sql.ErrNoRows) {
 		return booking, problem(http.StatusPreconditionFailed, "version_changed")
 	}
@@ -116,7 +112,7 @@ func lockReleasedBooking(r *http.Request, tx *sql.Tx, a Actor, bookingID, observ
 		return booking, problem(http.StatusPreconditionFailed, "version_changed")
 	case booking.disposition != "cancelled" && booking.disposition != "deferred":
 		return booking, problem(http.StatusUnprocessableEntity, "booking_unreleased")
-	case !validSource || !standingsMatch:
+	case !validSource || !clinicalFactsMatch:
 		return booking, problem(http.StatusUnprocessableEntity, "release_needs_review")
 	}
 	return booking, nil
