@@ -37,6 +37,90 @@ export function ScrollWords({ text, className = '', as: Tag = 'p' }: { text: str
   );
 }
 
+/* ---------- The unlit rail: the same Friday without an owner ----------
+   The walkthrough's rail, switched off. A dim bead crosses the weekend;
+   at each moment the rail is broken, the bead falls through, and the
+   lamp above flickers once and dies. Scroll drives it directly. */
+
+export type Moment = { time: string; at: number; title: string; body: string };
+
+// Rail positions and the minute (from Friday 00:00) shown at each.
+const RAIL_START = 800;        // Fri 13:20
+const RAIL_END = 3 * 1440 + 450; // Mon 07:30
+const SPOTS = [1 / 6, 1 / 2, 5 / 6];
+const GAP = 0.035;
+const DAYS = ['Fri', 'Sat', 'Sun', 'Mon'];
+const stamp = (m: number) => { const r = Math.round(m); const d = Math.floor(r / 1440); const t = r % 1440; return `${DAYS[d]} ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+
+export function DarkRail({ moments }: { moments: Moment[] }) {
+  const root = useRef<HTMLDivElement>(null);
+  const time = useRef<HTMLSpanElement>(null);
+  const owner = useRef<HTMLElement>(null);
+  const [reached, setReached] = useState(0);
+
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const knots: [number, number][] = [[0, RAIL_START], ...SPOTS.map((x, i): [number, number] => [x, moments[i].at]), [1, RAIL_END]];
+    let frame = 0;
+    let last = -1;
+    const update = () => {
+      frame = 0;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      // 0 as the rail reaches 80% of the viewport, 1 as it reaches 30%.
+      const p = Math.min(1, Math.max(0, (vh * 0.8 - r.top) / (vh * 0.5)));
+      el.style.setProperty('--p', String(p));
+      const k = Math.max(0, knots.findIndex(([x], j) => p >= x && p <= (knots[j + 1]?.[0] ?? 1)));
+      const [x0, m0] = knots[k], [x1, m1] = knots[Math.min(k + 1, knots.length - 1)];
+      const m = x1 === x0 ? m1 : m0 + (m1 - m0) * ((p - x0) / (x1 - x0));
+      if (time.current) time.current.textContent = stamp(m);
+      const near = SPOTS.findIndex((x) => Math.abs(p - x) < GAP);
+      // Fall through a gap: drop and fade, then reappear past it.
+      const d = near >= 0 ? 1 - Math.abs(p - SPOTS[near]) / GAP : 0;
+      el.style.setProperty('--drop', String(d));
+      if (owner.current) { owner.current.textContent = near >= 0 ? 'nobody' : 'unclear'; owner.current.classList.toggle('is-none', near >= 0); }
+      const now = SPOTS.filter((x) => p >= x - GAP).length;
+      if (now !== last) { last = now; setReached(now); }
+    };
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(frame); };
+  }, [moments]);
+
+  return (
+    <div className="dark-rail" ref={root}>
+      <div className="dr-gantry" aria-hidden="true">
+        <p className="dr-clock">
+          <span className="dr-clock-time ref" ref={time}>{stamp(RAIL_START)}</span>
+          <span className="dr-owner">Owner: <strong ref={owner}>unclear</strong></span>
+        </p>
+        <div className="dr-rail">
+          {[0, 1, 2, 3].map((seg) => (
+            <span key={seg} className="dr-seg" style={{ '--a': seg === 0 ? 0 : SPOTS[seg - 1] + GAP, '--b': seg === 3 ? 1 : SPOTS[seg] - GAP } as CSSProperties} />
+          ))}
+          <span className="dr-bead" />
+          {SPOTS.map((x, i) => (
+            <span key={x} className={`dr-lamp ${i < reached ? 'is-dead' : ''}`} style={{ '--x': x } as CSSProperties} />
+          ))}
+          <span className="dr-end ref">Mon 07:30 · list starts</span>
+        </div>
+      </div>
+      <div className="moments">
+        {moments.map((m, i) => (
+          <article className={`moment ${i < reached ? 'is-reached' : ''}`} key={m.title}>
+            <p className="moment-time ref">{m.time}</p>
+            <h3 className="h3">{m.title}</h3>
+            <p className="body small">{m.body}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /* ---------- Pinned walkthrough: the light follows the baton ----------
    Four owners hang above the screen like theatre lamps. As the page
    scrolls, a bead of light travels the rail, the lamp it reaches comes

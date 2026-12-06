@@ -1,15 +1,15 @@
 import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
-import { Carousel, ScrollWords, Walkthrough, type Feature, type Step } from '../components/Motion';
+import { Carousel, DarkRail, ScrollWords, type Moment, Walkthrough, type Feature, type Step } from '../components/Motion';
 import { list, offerStates } from '../content/states';
 import { AppFrame, MoveScreen } from '../screens/Screens';
 import { Button, Checks, delay, Dot, Faq, Head, Mark, Pill, type FaqItem } from '../components/ui';
 
 
-const moments = [
-  { time: 'Friday, 14:10', title: 'The opening slips away', body: 'A case falls off Monday’s list. The release arrives by phone, nobody confirms the room and team are still staffed, and the time goes unused.' },
-  { time: 'Friday, 16:45', title: 'The move half-happens', body: 'The booking changes in one system but the reply never comes back. Is Wednesday released? Is Monday booked? Two people assume the other checked.' },
-  { time: 'Saturday, 09:20', title: 'The patient hears two dates', body: 'Someone calls with the new date before the hospital confirms it. Nobody owns the callback when the plan changes again.' },
+const moments: Moment[] = [
+  { time: 'Friday, 14:10', at: 850, title: 'The opening slips away', body: 'A case falls off Monday’s list. The release arrives by phone, nobody confirms the room and team are still staffed, and the time goes unused.' },
+  { time: 'Friday, 16:45', at: 1005, title: 'The move half-happens', body: 'The booking changes in one system but the reply never comes back. Is Wednesday released? Is Monday booked? Two people assume the other checked.' },
+  { time: 'Saturday, 09:20', at: 2000, title: 'The patient hears two dates', body: 'Someone calls with the new date before the hospital confirms it. Nobody owns the callback when the plan changes again.' },
 ];
 
 const steps: Step[] = [
@@ -179,17 +179,9 @@ export default function Home() {
       <section className="statement section" aria-label="The problem">
         <div className="wrap">
           <ScrollWords as="h2" className="display statement-text" text="A slot opens on Friday. By Monday, nobody’s sure who called the patient." />
-          <div className="moments">
-            {moments.map((m, i) => (
-              <article className="moment" key={m.title} data-reveal style={delay(i * 90)}>
-                <p className="moment-time num">{m.time}</p>
-                <h3 className="h3">{m.title}</h3>
-                <p className="body small">{m.body}</p>
-              </article>
-            ))}
-          </div>
+          <DarkRail moments={moments} />
           <p className="statement-close body" data-reveal>
-            <Mark size={14} /> CaseBaton turns each of these moments into a task with one owner, a due time and the evidence needed to close it.
+            <Mark size={14} /> The same Friday, with CaseBaton: each moment becomes a task with one owner, a due time and the evidence to close it.
           </p>
         </div>
       </section>
