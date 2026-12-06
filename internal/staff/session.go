@@ -150,6 +150,22 @@ func (s *server) session(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	cookie, _ := r.Cookie(s.sessionCookie().Name)
 	result := map[string]any{"subject": a.Subject, "timeZone": zone, "facilityId": a.FacilityCode, "csrfToken": csrfToken(cookie.Value),
 		"sessionId": s.site.SessionRef, "canImport": canImport, "canVerify": canVerify}
+	var grants json.RawMessage
+	if err := tx.QueryRowContext(r.Context(), `
+		SELECT coalesce(jsonb_agg(DISTINCT jsonb_build_object('role',role_code,'capability',capability)), '[]')
+		FROM staff_grant WHERE (facility_id,staff_id)=($1,$2) AND revoked_at IS NULL
+		AND valid_from<=statement_timestamp() AND (valid_until IS NULL OR valid_until>statement_timestamp())
+	`, a.FacilityID, a.StaffID).Scan(&grants); err != nil {
+		return Reply{}, err
+	}
+	result["staffId"], result["grants"] = a.StaffID, grants
+	// The profile name is for display. Sign-in still matches issuer and subject.
+	var name sql.NullString
+	if err := tx.QueryRowContext(r.Context(), "SELECT display_name FROM staff_profile WHERE (facility_id,staff_id)=($1,$2)",
+		a.FacilityID, a.StaffID).Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Reply{}, err
+	}
+	result["name"] = name.String
 	if s.site.Login != nil {
 		result["signInUrl"] = facilitySignInPath
 		session, err := defaultWorklistSession(r.Context(), tx, a, "")

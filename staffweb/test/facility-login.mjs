@@ -9,8 +9,8 @@ const browser = await chromium.launch({
 try {
   for (const width of [1280, 390]) {
     const page = await browser.newPage({viewport: {width, height: 850}})
-    await page.goto(process.env.STAFF_URL + '/staff')
-    await page.getByRole('heading', {name: 'Theatre worklist'}).waitFor()
+    await page.goto(process.env.STAFF_URL + '/')
+    await page.waitForURL('**/clerk')
     const values = await page.evaluate(async () => {
       const session = await (await fetch('/v1/session')).json()
       const sources = await (await fetch('/v1/facilities/PILOT/sources')).json()
@@ -20,13 +20,16 @@ try {
     assert.deepEqual(values, ['clerk', 'PILOT', 'theatre', 'no_session'])
     const firstSession = (await page.context().cookies()).find(cookie => cookie.name === '__Host-casebaton_staff')
     assert.ok(firstSession)
-    await page.getByRole('button', {name: 'Sign out'}).click()
+    if (width < 700) await page.getByRole('button', {name: 'Open menu'}).click()
+    await page.locator('.user-btn').click()
+    await page.getByRole('menuitem', {name: 'Sign out'}).click()
     for (const cause of ['sign-out', 'revoked session']) {
       if (cause === 'revoked session') {
         await page.context().addCookies([firstSession])
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       }
-      await page.getByRole('heading', {name: 'Staff sign-in'}).waitFor()
+      // Sign-out and a session revoked elsewhere each explain what happened.
+      await page.getByRole('heading', {name: cause === 'sign-out' ? 'You’re signed out' : 'Your session has ended'}).waitFor()
       const [status, code, signInUrl] = await page.evaluate(async () => {
         const response = await fetch('/v1/session')
         const {code, signInUrl} = await response.json()
@@ -34,7 +37,7 @@ try {
       })
       assert.deepEqual([status, code, signInUrl], [401, 'sign_in_required', '/auth/login'], cause)
       await page.goto(new URL(signInUrl, page.url()).href)
-      await page.getByRole('heading', {name: 'Theatre worklist'}).waitFor()
+      await page.waitForURL('**/clerk')
     }
     await page.close()
     console.log('PASS facility OIDC sign-in, scoped source and reauthentication at width ' + width)

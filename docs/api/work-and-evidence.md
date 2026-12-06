@@ -81,3 +81,7 @@ Read `GET /cases/{caseId}?openingId={openingId}` to get the proposed date, surge
 The assigned liaison needs `verify_funding`. Other staff with case access see the result while the approval reference stays restricted. The first save creates one funding task for this case and opening. An approval for a different date can be recorded and leaves the task open. Cover must apply to the opening and its current facts to resolve the task.
 
 A `200` returns the receipt, funding status, case version and the current target URL. Use `record_case_evidence` to recover it. A changed opening version returns `412 opening_version_changed`. An inactive, stale or disputed opening returns `422 requirements_unmet` with a reason and the source owner when available.
+
+## Read the workspace directory and closed work
+
+The workspace uses the active roles and capabilities in the session to show staff navigation. `GET /workspace` lists case references and current booked rows visible under `view_case`. The optional `after` parameter takes the last case UUID from `nextCursor`. `GET /tasks?state=closed` lists resolved and withdrawn assigned tasks. Use `state=all` for both open and closed work. `GET /moves?state=closed` lists completed moves within a booker’s case scope.

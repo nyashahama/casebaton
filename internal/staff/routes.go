@@ -26,6 +26,7 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/{entity}/replacements", s.withStaff("identity_link_revision", replaceSourceIdentity))
 
 	// Assigned work, case evidence and the funding worklist
+	s.mux.HandleFunc("GET "+prefix+"/workspace", s.withStaff("workspace_directory", workspaceDirectory))
 	s.mux.HandleFunc("GET "+prefix+"/tasks", s.withStaff("work_task", listAssignedTasks))
 	s.mux.HandleFunc("GET "+prefix+"/tasks/{task}", s.withStaff("work_task", taskDetail))
 	s.mux.HandleFunc("POST "+prefix+"/tasks/{task}/actions", s.withStaff("work_task", recordTaskAction))
@@ -79,6 +80,22 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/exports", s.withStaff("case", prepareCaseExport))
 	s.mux.HandleFunc("GET "+prefix+"/exports/{export}", s.withStaff("case_export", caseExportDetail))
 	s.mux.HandleFunc("POST "+prefix+"/exports/{export}/revocations", s.withStaff("case_export", revokeCaseExport))
+
+	// Site membership, duty and handover, departures from priority order and the finance queue
+	s.mux.HandleFunc("GET "+prefix+"/members", s.withStaff("staff_membership", listMembers))
+	s.mux.HandleFunc("POST "+prefix+"/members/{staff}/actions", s.withStaff("staff_membership", recordMemberAction))
+	s.mux.HandleFunc("POST "+prefix+"/invitations", s.withStaff("staff_invitation", s.inviteMember))
+	s.mux.HandleFunc("POST "+prefix+"/invitations/{invitation}/withdrawals", s.withStaff("staff_invitation", withdrawInvitation))
+	s.mux.HandleFunc("GET "+prefix+"/audit", s.withStaff("audit_event", readAuditLog))
+	s.mux.HandleFunc("GET "+prefix+"/duty", s.withStaff("duty_assignment", dutyRoster))
+	s.mux.HandleFunc("POST "+prefix+"/duty", s.withStaff("duty_assignment", assignDuty))
+	s.mux.HandleFunc("POST "+prefix+"/handover", s.withStaff("handover_note", saveHandover))
+	s.mux.HandleFunc("GET "+prefix+"/priority-departures", s.withStaff("priority_departure", listPriorityDepartures))
+	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/priority-departures", s.withStaff("priority_departure", requestPriorityDeparture))
+	s.mux.HandleFunc("POST "+prefix+"/priority-departures/{departure}/decisions", s.withStaff("priority_departure", decidePriorityDeparture))
+	s.mux.HandleFunc("GET "+prefix+"/finance/queue", s.withStaff("finance_queue", financeQueue))
+	s.mux.HandleFunc("POST "+prefix+"/finance/queries", s.withStaff("finance_query", raiseFinanceQuery))
+	s.mux.HandleFunc("POST "+prefix+"/finance/queries/{query}/answers", s.withStaff("finance_query", answerFinanceQuery))
 
 	// Lost replies
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", commandReceipt))

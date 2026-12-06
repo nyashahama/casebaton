@@ -33,6 +33,7 @@ CHAPTERS = [
     ("api-moves", "docs/api/moves-and-contact.md", "API: moves and contact"),
     ("api-outcomes", "docs/api/outcomes-and-reports.md", "API: outcomes and reports"),
     ("api-recovery", "docs/api/recovery-and-export.md", "API: recovery and export"),
+    ("api-site", "docs/api/site-administration.md", "API: site administration and email"),
     ("reporting-method", "docs/design/reporting-method.md", "Reporting method"),
     ("facility-setup", "docs/facility-setup.md", "Run a single facility"),
     ("access-safety", "docs/design/access-safety.md", "Access and clinical safety"),

@@ -107,4 +107,11 @@ func TestOpeningOperationalQueueFindsUnsettledPatientContact(t *testing.T) {
 	if rows := list(); len(rows) != 0 {
 		t.Fatalf("settled contact remained in the queue: %v", rows)
 	}
+	booker := openingTestCall(t, runtime, "booker")
+	history := booker("GET", "/moves?state=closed", "", "", "", 200)["items"].([]any)
+	if len(history) != 1 || history[0].(map[string]any)["moveId"] != move["moveId"] {
+		t.Fatalf("confirmed move missing from booking history after contact settled: %v", history)
+	}
+	patientContactTestResult(t, clerk("GET", "/moves?state=closed", "", "", "", ""), 403)
+
 }

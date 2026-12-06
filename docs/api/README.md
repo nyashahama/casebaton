@@ -22,6 +22,7 @@ curl -b jar http://127.0.0.1:8090/v1/facilities/F1/tasks
 | `liaison` | Funding evidence |
 | `booker` | Released bookings, openings and booking moves |
 | `supervisor` | Clinical review, readiness evidence, reports and recovery |
+| `manager`, `surgeon`, `anaesthetist`, `pharmacy`, `finance`, `admin` | The other workspaces, each with its role's standard bundle |
 
 The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`. Run `make test-api` to call every route through a signed-in synthetic workflow over loopback HTTP and print the statuses it saw.
 
@@ -118,6 +119,7 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 | Route | Purpose | Receipt operation |
 | --- | --- | --- |
 | `GET /worklist` | [Funding worklist for a theatre session](lists-and-sources.md#find-source-and-session-ids) | |
+| `GET /workspace` | [Case directory for the workspace](work-and-evidence.md#read-the-workspace-directory-and-closed-work) | |
 | `GET /tasks` | [List assigned tasks](work-and-evidence.md#read-and-route-assigned-work) | |
 | `GET /tasks/{task}` | Read one task, including its [clinical review](clinical-review.md) | |
 | `POST /tasks/{task}/actions` | Acknowledge, hand over, escalate or resolve a task | `record_task_action` |
@@ -141,6 +143,9 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 | `GET /offers` | [Queue of open offers](work-and-evidence.md#pick-up-work-from-another-staff-member) | |
 | `GET /offers/{offer}` | Read an offer and its version | |
 | `POST /offers/{offer}/responses` | [Record an acceptance or decline](openings-and-offers.md#record-an-offer-response) | `record_offer_response` |
+| `POST /openings/{opening}/priority-departures` | [Ask to offer out of priority order](openings-and-offers.md#ask-to-depart-from-priority-order) | `request_priority_departure` |
+| `GET /priority-departures` | List departure requests | |
+| `POST /priority-departures/{departure}/decisions` | Approve or decline a request as a second person | `decide_priority_departure` |
 
 ### [Booking moves and patient contact](moves-and-contact.md)
 
@@ -168,6 +173,22 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 | `POST /reports/cohorts` | Freeze a cohort of sessions and cases | `manage_report_cohort` |
 | `POST /reports/sessions` | [Prepare a staffed-session report](outcomes-and-reports.md#prepare-and-read-comparable-staffed-session-reports) | `prepare_session_report` |
 | `GET /reports/sessions` | Read the latest or a saved report revision | |
+| `GET /finance/queue` | [Finance work without record IDs](outcomes-and-reports.md#work-the-finance-queue) | |
+| `POST /finance/queries` | Raise a finance query on a case | `raise_finance_query` |
+| `POST /finance/queries/{query}/answers` | Answer a finance query once | `answer_finance_query` |
+
+### [Site administration, duty and staff email](site-administration.md)
+
+| Route | Purpose | Receipt operation |
+| --- | --- | --- |
+| `GET /members` | [Members, roles, invitations and practices](site-administration.md#manage-site-membership) | |
+| `POST /members/{staff}/actions` | Assign or remove a role, suspend, restore or correct a profile | `manage_member` |
+| `POST /invitations` | Invite someone by email | `invite_member` |
+| `POST /invitations/{invitation}/withdrawals` | Withdraw an invitation | `withdraw_invitation` |
+| `GET /audit` | Read the audit log, newest first | |
+| `GET /duty` | [Duty roster and handover note](site-administration.md#keep-the-duty-roster-and-handover) | |
+| `POST /duty` | Assign a duty until a time | `assign_duty` |
+| `POST /handover` | Save a new handover revision | `save_handover` |
 
 ### [Recovery and restricted export](recovery-and-export.md)
 

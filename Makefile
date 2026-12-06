@@ -9,7 +9,7 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: help setup build run sql app-sql stop test test-go test-docs test-api test-staff-browser staff staff-accounts staff-samples handbook
+.PHONY: help setup build run sql app-sql stop test test-go test-docs test-api test-staff-browser staff staff-accounts staff-samples handbook workspace
 
 # List the targets with their one-line descriptions.
 help:
@@ -23,9 +23,10 @@ setup: ## Check native tools and install pinned Python, Go and npm dependencies
 	go mod download
 	go mod verify
 	npm --prefix staffweb ci --ignore-scripts --no-audit --no-fund
+	npm --prefix workspace ci --ignore-scripts --no-audit --no-fund
 
 # Stamp the Git commit in worktrees too. Add -dirty when the checkout has local changes.
-build: staffweb/dist/index.html ## Build bin/casebaton-migrate and bin/casebaton-staff
+build: staffweb/dist/index.html staffweb/dist/workspace/index.html ## Build bin/casebaton-migrate and bin/casebaton-staff
 	@revision=$$(git rev-parse --verify HEAD) && dirty=$$(git status --porcelain) && \
 	if [ -n "$$dirty" ]; then revision="$$revision-dirty"; fi && \
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false \
@@ -35,6 +36,9 @@ build: staffweb/dist/index.html ## Build bin/casebaton-migrate and bin/casebaton
 # Produce the staff files before Go embeds them. Vite gives each asset a content hash.
 staffweb/dist/index.html: $(wildcard staffweb/src/*) staffweb/index.html staffweb/package-lock.json staffweb/vite.config.js staffweb/tsconfig.json
 	npm --prefix staffweb run build
+
+staffweb/dist/workspace/index.html: staffweb/dist/index.html $(shell find workspace/src site/src site/public -type f) workspace/index.html workspace/package-lock.json workspace/vite.config.ts workspace/tsconfig.json
+	CASEBATON_LIVE=1 npm --prefix workspace run build -- --base /workspace/ --outDir ../staffweb/dist/workspace --emptyOutDir
 
 # Keep the web process in the foreground. Ctrl+C stops the rehearsal.
 staff: run ## Serve the staff rehearsal at http://127.0.0.1:8090/staff
@@ -62,6 +66,7 @@ stop: ## Stop this checkout's database and keep its data
 test: build ## Run every check: vet, Go, browser unit, schema, claims, protocol and docs
 	go vet -tags staffui -mod=readonly ./...
 	npm --prefix staffweb test
+	node --test workspace/test/*.test.mjs
 	$(PYTHON) tools/dev_db.py test-go
 	$(PYTHON) tools/check_schema.py
 	$(PYTHON) tools/check_staff.py
@@ -86,3 +91,7 @@ test-staff-browser: build ## Recover a lost save reply in Chrome
 
 test-api: build ## Prove every API route over loopback HTTP and print observed statuses
 	$(PYTHON) tools/check_staff.py --contracts
+
+# Every role's workspace on fictional records, with no backend.
+workspace: ## Run the standalone workspace demo with no backend
+	cd workspace && npm ci && npm run dev

@@ -63,3 +63,9 @@ The report includes the frozen cohort key, definition, date window, analysis cut
 New runs identify these calculations as `session-report/v3`. Saved v1 and v2 revisions retain their methods and measures. A new run can continue the same frozen cohort from its last saved v1 or v2 revision. See [Reporting method and pilot evidence](../design/reporting-method.md) for denominators, slot evidence and interpretation.
 
 The active site policy must define `reportingMinimumCellSize`, `reportingCurrency` and `reportingSettlementLagDays`. New synthetic rehearsals include policy values and supervisor grants. Report preparation needs a defined cohort.
+
+## Work the finance queue
+
+`GET /finance/queue` lists what needs finance work without asking for record IDs: register outcomes with their collections and settlements (`record_finance_posting`), confirmed moves with each end's slot disposition (`record_slot_disposition`), and finance queries (`manage_finance_query`). Each list is empty unless the caller holds its grant. The reply carries only IDs, references and amounts.
+
+With `manage_finance_query`, `POST /finance/queries` raises `{"caseId": "...", "question": "..."}` and `POST /finance/queries/{queryId}/answers` answers it once with `{"answer": "..."}`. A second answer returns `409 query_closed`. Recover receipts with `raise_finance_query` or `answer_finance_query`.

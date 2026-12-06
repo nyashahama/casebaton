@@ -25,7 +25,8 @@ BEGIN
         SELECT site,p->>'issuer',subject FROM jsonb_array_elements_text(p->'staff') subject;
     SELECT id INTO STRICT approver FROM staff WHERE facility_id=site AND issuer=p->>'issuer' AND subject=p->>'approvedBy';
     INSERT INTO staff(facility_id,issuer,subject,principal_kind)
-        VALUES(site,'urn:casebaton:service','offer-expiry','service');
+        VALUES(site,'urn:casebaton:service','offer-expiry','service'),
+              (site,'urn:casebaton:service','notifier','service');
     INSERT INTO site_policy(facility_id,revision,effective_from,approved_by,rules)
         VALUES(site,1,now(),approver,p->'rules') RETURNING id INTO policy;
     INSERT INTO site_control(facility_id,policy_id,imports_enabled,changed_by) VALUES(site,policy,true,approver);
@@ -55,6 +56,10 @@ BEGIN
             approver,now()
         FROM jsonb_to_recordset(p->'grants') r(subject text,role text,scope text,target text,capabilities jsonb)
         CROSS JOIN LATERAL jsonb_array_elements_text(r.capabilities) cap;
+    INSERT INTO staff_profile(facility_id,staff_id,display_name,email,updated_by)
+        SELECT site,(SELECT id FROM staff WHERE facility_id=site AND issuer=p->>'issuer' AND subject=r.subject),
+            r.name,nullif(lower(btrim(r.email)),''),approver
+        FROM jsonb_to_recordset(coalesce(p->'profiles','[]')) r(subject text,name text,email text);
     INSERT INTO audit_event(facility_id,principal_id,purpose,action,object_kind,object_ref,outcome,correlation_id)
         VALUES(site,approver,p->>'approvalRef','provision_facility','site_profile',fingerprint,'recorded',gen_random_uuid());
 END

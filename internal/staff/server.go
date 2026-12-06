@@ -52,7 +52,7 @@ func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 			return
 		}
 		filename := strings.TrimPrefix(r.URL.Path, "/")
-		if strings.HasPrefix(filename, "assets/") || path.Ext(filename) != "" {
+		if strings.HasPrefix(filename, "assets/") || strings.HasPrefix(filename, "workspace/assets/") || path.Ext(filename) != "" {
 			http.FileServerFS(assets).ServeHTTP(w, r)
 			return
 		}
@@ -60,7 +60,13 @@ func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 			return
 		}
 		// A bookmarked case still starts with the same staff page.
-		index, err := fs.ReadFile(assets, "index.html")
+		entry := "index.html"
+		if filename != "staff" && !strings.HasPrefix(filename, "staff/") {
+			if _, err := fs.Stat(assets, "workspace/index.html"); err == nil {
+				entry = "workspace/index.html"
+			}
+		}
+		index, err := fs.ReadFile(assets, entry)
 		if err != nil {
 			http.Error(w, "Staff build is missing.", 503)
 			return
@@ -78,7 +84,7 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	if s.site.Login != nil {
 		if !strings.EqualFold(r.Host, s.site.Login.host) {
 			sendError(w, problem(403, "facility_host_required"), "")

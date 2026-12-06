@@ -1,0 +1,422 @@
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import type { WorkspaceAPI } from '../data/api';
+import {
+  caseOutcomePath, formatPostingAmount, isRecordId, recordCollection, recordFormerSlot, recordSettlement, slotDispositionPath,
+  type CaseOutcomes, type Posting, type SlotDispositions,
+} from '../data/finance';
+import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Segmented, Stats } from '../ui/ui';
+import { dateTime } from './operation-ui';
+
+function message(error: unknown) {
+  return error instanceof Error ? error.message : 'The staff service could not complete the request.';
+}
+
+function formValue(form: FormData, field: string) {
+  return String(form.get(field) ?? '').trim();
+}
+
+function RecordLookup<T>({
+  label, get, children, selected,
+}: {
+  label: string;
+  get: (id: string) => Promise<T>;
+  children: (record: T, replace: (record: T) => void, refresh: () => Promise<T>) => ReactNode;
+  /** An ID chosen from the queue. Choosing one looks it up at once. */
+  selected?: string;
+}) {
+  const [id, setId] = useState(selected ?? '');
+  const [record, setRecord] = useState<T | null>(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function load(value: string) {
+    setRecord(null);
+    setLoading(true);
+    setError('');
+    try {
+      setRecord(await get(value));
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setLoading(false);
+    }
+  }
+  useEffect(() => {
+    if (!selected) return;
+    setId(selected);
+    void load(selected);
+  }, [selected]);
+
+  async function lookup(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await load(id);
+  }
+
+  return (
+    <>
+      <Card>
+        <form className="form-row" onSubmit={(event) => void lookup(event)}>
+          <Field label={label}><input className="num" value={id} onChange={(event) => {
+            setId(event.target.value);
+            setRecord(null);
+            setError('');
+          }} disabled={loading} /></Field>
+          <div className="field"><Btn type="submit" variant="primary" disabled={loading || !isRecordId(id)}>{loading ? 'Loading…' : 'Look up'}</Btn></div>
+        </form>
+      </Card>
+      {error && <Notice tone="risk">{error}</Notice>}
+      {record && children(record, setRecord, () => get(id))}
+    </>
+  );
+}
+
+// Record what was checked in the ledger or register, then use that observation for the command.
+export async function recordWitness(api: WorkspaceAPI, sourceId: string, kind: 'register' | 'finance' | 'slot', form: FormData) {
+  const observedAt = formValue(form, 'observedAt');
+  const result = await api.post<{ sourceObservationId: string }>(`/sources/${sourceId}/outcome-observations`, {
+    kind, reference: formValue(form, 'reference'), observedAt: new Date(observedAt).toISOString(),
+  });
+  return result.sourceObservationId;
+}
+
+type SourceOption = { sourceId: string; sourceRef: string };
+
+/** The sources this account may record outcome evidence against. */
+export function useWitnessSources(api: WorkspaceAPI) {
+  const [sources, setSources] = useState<SourceOption[]>();
+  useEffect(() => {
+    api.get<{ items: SourceOption[] }>('/sources').then((value) => setSources(value.items), () => setSources([]));
+  }, [api]);
+  return sources;
+}
+
+const nowLocal = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+};
+
+/** Source, reference and check time for the evidence behind a command. */
+export function WitnessFields({ sources, what }: { sources: SourceOption[]; what: string }) {
+  return <>
+    {sources.length > 1 && <Field label="Source"><select name="sourceId">{sources.map((s) => <option key={s.sourceId} value={s.sourceId}>{s.sourceRef}</option>)}</select></Field>}
+    <Field label={`${what} reference`} hint="The record you checked. Letters, digits and . _ : / + @ = - only.">
+      <input name="reference" required maxLength={200} pattern="[A-Za-z0-9][A-Za-z0-9._:/+@=\-]*" />
+    </Field>
+    <Field label="Checked at"><input name="observedAt" type="datetime-local" required defaultValue={nowLocal()} /></Field>
+  </>;
+}
+
+function EvidenceDialog({ title, label, kind, children, submit, refresh, onClose, onStale, api }: {
+  title: string;
+  label: string;
+  kind: 'finance' | 'slot';
+  children: ReactNode;
+  submit: (data: FormData, sourceObservationId: string) => Promise<unknown>;
+  refresh: () => Promise<void>;
+  onClose: () => void;
+  onStale: () => void;
+  api: WorkspaceAPI;
+}) {
+  const sources = useWitnessSources(api);
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const close = () => {
+    if (saving || saved) onStale();
+    else onClose();
+  };
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || saved || !sources?.length) return;
+    setSaving(true);
+    setError('');
+    const form = new FormData(event.currentTarget);
+    try {
+      const observation = await recordWitness(api, formValue(form, 'sourceId') || sources[0].sourceId, kind, form);
+      await submit(form, observation);
+      setSaved(true);
+    } catch (error) {
+      setError(message(error));
+      setSaving(false);
+      return;
+    }
+    try {
+      await refresh();
+    } catch {
+      setError('Saved, but the current record could not be loaded. Look it up again before recording another update.');
+      setSaving(false);
+      return;
+    }
+    onClose();
+  }
+
+  return (
+    <Modal open onClose={close} title={title}>
+      <form className="form-row" onSubmit={(event) => void save(event)}>
+        {children}
+        {sources === undefined ? <p role="status">Loading sources…</p> : sources.length === 0
+          ? <Notice tone="warn">Your account cannot record evidence against any source.</Notice>
+          : <WitnessFields sources={sources} what={kind === 'finance' ? 'Ledger record' : 'Hospital record'} />}
+        {error && <Notice tone="risk">{error}</Notice>}
+        <div className="field"><Btn type="submit" variant="primary" disabled={saving || saved || !sources?.length}>{saving ? 'Saving…' : label}</Btn></div>
+      </form>
+    </Modal>
+  );
+}
+
+type RegisterItem = {
+  caseId: string; operationRef: string; linkedAt: string; collections: number; settled: number;
+  currency: string | null; collectedMinor: number; lastPostedOn: string | null; openQueries: number;
+};
+type SlotItem = { moveId: string; caseId: string; verifiedAt: string; origin: string | null; destination: string | null };
+type FinanceQuery = {
+  id: string; caseId: string; question: string; raisedBy: string; raisedAt: string;
+  answer: string | null; answeredBy: string | null; answeredAt: string | null;
+};
+type FinanceQueue = { register: RegisterItem[]; slots: SlotItem[]; queries: FinanceQuery[]; canPost: boolean; canRecordSlots: boolean; canQuery: boolean };
+
+function useFinanceQueue(api: WorkspaceAPI) {
+  const [queue, setQueue] = useState<FinanceQueue>();
+  const [error, setError] = useState('');
+  const reload = useCallback(() => {
+    api.get<FinanceQueue>('/finance/queue').then((value) => { setQueue(value); setError(''); }, (failure: unknown) => setError(message(failure)));
+  }, [api]);
+  useEffect(reload, [reload]);
+  return { queue, error, reload };
+}
+
+const shortId = (id: string) => id.slice(0, 8);
+const amount = (minor: number, currency: string | null) => currency
+  ? new Intl.NumberFormat('en-ZA', { style: 'currency', currency }).format(minor / 100) : '—';
+
+export function LiveReconciliation({ api }: { api: WorkspaceAPI }) {
+  const { queue, error, reload } = useFinanceQueue(api);
+  const [selected, select] = useState<string>();
+  const [filter, setFilter] = useState<'open' | 'all'>('open');
+  const zone = api.session.timeZone;
+  const rows = queue?.register.filter((item) => filter === 'all' || item.collections === 0 || item.settled < item.collections || item.openQueries > 0) ?? [];
+  return (
+    <>
+      <PageHead title="Reconciliation" sub="Register outcomes and their ledger postings. Choose a case to record a collection or settlement." />
+      {error && <Notice tone="risk">{error}</Notice>}
+      {queue && <>
+        <Stats items={[
+          { label: 'Outcomes without a collection', value: queue.register.filter((r) => r.collections === 0).length, tone: 'warn' },
+          { label: 'Awaiting remittance', value: queue.register.filter((r) => r.collections > r.settled).length, tone: 'info' },
+          { label: 'Open queries', value: queue.queries.filter((q) => !q.answeredAt).length },
+        ]} />
+        <Section title="Register outcomes" aside={<Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Needs work' }, { value: 'all', label: 'All' }]} />}>
+          {rows.length === 0 ? <Empty title={queue.register.length ? 'Every outcome is reconciled' : 'No register outcomes yet'} /> : (
+            <div className="table-wrap"><table className="table">
+              <thead><tr><th>Operation</th><th>Case</th><th>Linked</th><th>Collections</th><th>Collected</th><th /></tr></thead>
+              <tbody>{rows.map((item) => (
+                <tr key={item.caseId} className={selected === item.caseId ? 'is-selected' : ''}>
+                  <td className="num"><strong>{item.operationRef}</strong></td>
+                  <td className="num muted">{shortId(item.caseId)}</td>
+                  <td className="muted small">{dateTime(item.linkedAt, zone)}</td>
+                  <td>{item.collections === 0 ? <Pill tone="warn">None</Pill> : <Pill tone={item.settled === item.collections ? 'ok' : 'info'}>{item.settled} of {item.collections} settled</Pill>}
+                    {item.openQueries > 0 && <Pill tone="warn">{item.openQueries} query</Pill>}</td>
+                  <td className="num">{amount(item.collectedMinor, item.currency)}</td>
+                  <td className="cell-actions"><Btn size="sm" onClick={() => select(item.caseId)}>Open</Btn></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          )}
+        </Section>
+      </>}
+      <Section title="Case ledger" note="Or enter a case ID from another system">
+        <RecordLookup selected={selected} label="CaseBaton case ID" get={(id) => api.get<CaseOutcomes>(caseOutcomePath(id))}>
+          {(record, replace, refresh) => <>
+            <CaseLedger api={api} record={record} refresh={async () => { replace(await refresh()); reload(); }} />
+            {queue?.canQuery && <RaiseQuery api={api} caseId={record.caseId} onSaved={reload} />}
+          </>}
+        </RecordLookup>
+      </Section>
+      {queue?.canQuery && <FinanceQueries api={api} queries={queue.queries} onSaved={reload} />}
+    </>
+  );
+}
+
+function RaiseQuery({ api, caseId, onSaved }: { api: WorkspaceAPI; caseId: string; onSaved: () => void }) {
+  const [question, setQuestion] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  return (
+    <Section title="Raise a finance query" note="Kept with the case until someone records the answer">
+      {error && <Notice tone="risk">{error}</Notice>}
+      <div className="form-row">
+        <Field label="Question"><input value={question} maxLength={1000} onChange={(e) => setQuestion(e.target.value)} placeholder="For example: remittance missing for this episode" /></Field>
+        <div className="field"><Btn disabled={saving || !question.trim()} onClick={() => {
+          setSaving(true);
+          api.post('/finance/queries', { caseId, question: question.trim() }).then(() => { setQuestion(''); setError(''); onSaved(); },
+            (failure: unknown) => setError(message(failure))).finally(() => setSaving(false));
+        }}>Raise query</Btn></div>
+      </div>
+    </Section>
+  );
+}
+
+function FinanceQueries({ api, queries, onSaved }: { api: WorkspaceAPI; queries: FinanceQuery[]; onSaved: () => void }) {
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const zone = api.session.timeZone;
+  return (
+    <Section title="Finance queries" note="Open first, then those answered in the last 14 days">
+      {error && <Notice tone="risk">{error}</Notice>}
+      {queries.length === 0 ? <Empty title="No finance queries" /> : <div className="rows">{queries.map((q) => (
+        <div key={q.id} className="row query-row">
+          <span className="row-main">
+            <strong>{q.question}</strong>
+            <small>Case {shortId(q.caseId)} · {q.raisedBy}, {dateTime(q.raisedAt, zone)}</small>
+            {q.answer && <small>Answered by {q.answeredBy}: {q.answer}</small>}
+          </span>
+          {!q.answeredAt ? <span className="duty-edit">
+            <input aria-label="Answer" value={answers[q.id] ?? ''} maxLength={1000} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder="Answer or resolution" />
+            <Btn size="sm" disabled={!answers[q.id]?.trim()} onClick={() => {
+              api.post(`/finance/queries/${q.id}/answers`, { answer: answers[q.id].trim() }).then(() => { setError(''); onSaved(); },
+                (failure: unknown) => setError(message(failure)));
+            }}>Close query</Btn>
+          </span> : <Pill tone="ok">Answered</Pill>}
+        </div>
+      ))}</div>}
+    </Section>
+  );
+}
+
+function CaseLedger({ api, record, refresh }: { api: WorkspaceAPI; record: CaseOutcomes; refresh: () => Promise<void> }) {
+  const [dialog, setDialog] = useState<null | 'collection' | Posting>(null);
+  const [filter, setFilter] = useState<'open' | 'all'>('all');
+  const [stale, setStale] = useState(false);
+  const finance = record.finance;
+  const isOutstanding = (posting: Posting) => posting.kind === 'collection' && !posting.settledOn;
+  const rows = finance?.filter((posting) => filter === 'all' || isOutstanding(posting));
+  if (stale) return <Notice tone="warn">Look up this case again to view the saved update.</Notice>;
+  return (
+    <>
+      {record.register && <Section title="Theatre register">
+        {record.register.length === 0 ? <Empty title="No register outcomes recorded" /> : (
+          <div className="rows">{record.register.map((entry) => (
+            <div className="row" key={entry.registerRevisionId}>
+              <span className="row-main"><strong className="num">{entry.operationRef}</strong><small>{new Date(entry.happenedAt).toLocaleDateString()}</small></span>
+              <Pill tone={entry.disposition === 'completed' ? 'ok' : 'plain'}>{labelOf(entry.disposition)}</Pill>
+            </div>
+          ))}</div>
+        )}
+      </Section>}
+      {finance && <Section title="Ledger postings" aside={<Btn variant="primary" onClick={() => setDialog('collection')}>Record collection</Btn>}>
+        <Stats items={[
+          { label: 'Awaiting remittance', value: finance.filter(isOutstanding).length, tone: 'info' },
+          { label: 'Settled collections', value: finance.filter((posting) => posting.kind === 'collection' && posting.settledOn).length, tone: 'ok' },
+        ]} />
+        <div className="filters"><Segmented label="Show postings" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Awaiting remittance' }]} /></div>
+        {rows?.length ? <div className="rows">
+          {rows.map((posting) => <div key={posting.postingId} className="row">
+            <span className="row-main">
+              <strong className="num">{posting.postingRef}</strong>
+              <small>{labelOf(posting.kind)} · {formatPostingAmount(posting)}</small>
+              <small>Posted on {posting.postedOn}</small>
+              {posting.settledOn && <small>Settled on {posting.settledOn}</small>}
+            </span>
+            {isOutstanding(posting) && <Btn size="sm" onClick={() => setDialog(posting)}>Record settlement</Btn>}
+          </div>)}
+        </div> : <Empty title="No matching ledger postings" />}
+      </Section>}
+      {dialog && <EvidenceDialog api={api} kind="finance"
+        title={dialog === 'collection' ? 'Record a ledger collection' : `Record settlement for ${dialog.postingRef}`}
+        label={dialog === 'collection' ? 'Record collection' : 'Record settlement'}
+        onClose={() => setDialog(null)} onStale={() => setStale(true)} refresh={refresh}
+        submit={(form, observation) => dialog === 'collection'
+          ? recordCollection(api, record, {
+            postingRef: formValue(form, 'reference'), amount: formValue(form, 'amount'), currency: 'ZAR',
+            postedOn: formValue(form, 'date'), sourceObservationId: observation,
+          })
+          : recordSettlement(api, record, {
+            postingId: dialog.postingId, settledOn: formValue(form, 'date'), sourceObservationId: observation,
+          })}
+      >
+        {dialog === 'collection' && <>
+          <Field label="Ledger reference"><input name="reference" required /></Field>
+          <Field label="Amount (ZAR)" hint="Use a decimal point for cents."><input name="amount" inputMode="decimal" required /></Field>
+        </>}
+        <Field label={dialog === 'collection' ? 'Posting date' : 'Settlement date'}><input name="date" type="date" required /></Field>
+      </EvidenceDialog>}
+    </>
+  );
+}
+
+const dispositions = {
+  unresolved: 'Unresolved',
+  staffed_opening: 'Staffed opening',
+  completed: 'Completed',
+  idle: 'Unused',
+  closed: 'Removed from staffed capacity',
+  censored: 'Censored',
+};
+
+export function labelOf(value: string) {
+  return value.replace(/_/g, ' ').replace(/^./, (initial) => initial.toUpperCase());
+}
+
+export function LiveFormerSlots({ api }: { api: WorkspaceAPI }) {
+  const { queue, error, reload } = useFinanceQueue(api);
+  const [selected, select] = useState<string>();
+  const zone = api.session.timeZone;
+  const slots = queue?.slots ?? [];
+  const open = (item: SlotItem) => !item.origin || item.origin === 'unresolved';
+  return (
+    <>
+      <PageHead title="Former slots" sub="When a patient moves earlier, their former slot needs an outcome backed by hospital evidence." />
+      {error && <Notice tone="risk">{error}</Notice>}
+      {queue && (queue.canRecordSlots ? <Section title="Completed moves" note={`${slots.filter(open).length} former slots without an outcome`}>
+        {slots.length === 0 ? <Empty title="No completed moves yet" /> : <div className="rows">{slots.map((item) => (
+          <div key={item.moveId} className={`row ${selected === item.moveId ? 'is-selected' : ''}`}>
+            <span className="row-icon"><Icon name="calendar" size={14} /></span>
+            <span className="row-main"><strong className="num">Move {shortId(item.moveId)}</strong><small>Confirmed {dateTime(item.verifiedAt, zone)} · case {shortId(item.caseId)}</small></span>
+            <Pill tone={open(item) ? 'warn' : 'ok'}>{item.origin ? dispositions[item.origin as keyof typeof dispositions] ?? labelOf(item.origin) : 'No outcome'}</Pill>
+            <Btn size="sm" onClick={() => select(item.moveId)}>Open</Btn>
+          </div>
+        ))}</div>}
+      </Section> : <Notice>Your account cannot record former-slot outcomes.</Notice>)}
+      <Section title="Former slot" note="Or enter a move ID">
+        <RecordLookup selected={selected} label="CaseBaton move ID" get={(id) => api.get<SlotDispositions>(slotDispositionPath(id))}>
+          {(record, replace, refresh) => <FormerSlotReview api={api} record={record} refresh={async () => { replace(await refresh()); reload(); }} />}
+        </RecordLookup>
+      </Section>
+    </>
+  );
+}
+
+function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record: SlotDispositions; refresh: () => Promise<void> }) {
+  const [edit, setEdit] = useState(false);
+  const [stale, setStale] = useState(false);
+  const former = record.items.find((item) => item.endpointKind === 'origin');
+  const [disposition, setDisposition] = useState('unresolved');
+  if (stale) return <Notice tone="warn">Look up this move again to view the saved update.</Notice>;
+  return (
+    <>
+      <Section title="Former slot">
+        <div className="rows"><div className="row">
+          <span className="row-icon"><Icon name="calendar" size={14} /></span>
+          <span className="row-main"><strong>{former ? dispositions[former.disposition as keyof typeof dispositions] ?? labelOf(former.disposition) : 'No outcome recorded'}</strong>{former && <small>Revision {former.revision}</small>}</span>
+          <Btn size="sm" onClick={() => { setDisposition(former?.disposition ?? 'unresolved'); setEdit(true); }}>{former ? 'Revise outcome' : 'Record outcome'}</Btn>
+        </div></div>
+      </Section>
+      {edit && <EvidenceDialog api={api} kind="slot" title="Record former slot outcome" label="Save outcome" onClose={() => setEdit(false)} onStale={() => setStale(true)} refresh={refresh}
+        submit={(form, observation) => recordFormerSlot(api, record, {
+          disposition, sourceObservationId: observation,
+          ...(disposition === 'staffed_opening' && { successorOpeningId: formValue(form, 'opening') }),
+          ...(disposition === 'completed' && { registerRevisionId: formValue(form, 'register') }),
+        })}
+      >
+        <Field label="Outcome">
+          <select value={disposition} onChange={(event) => setDisposition(event.target.value)}>
+            {Object.entries(dispositions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </Field>
+        {disposition === 'staffed_opening' && <Field label="Successor opening ID"><input name="opening" required className="num" /></Field>}
+        {disposition === 'completed' && <Field label="Register revision ID"><input name="register" required className="num" /></Field>}
+      </EvidenceDialog>}
+    </>
+  );
+}

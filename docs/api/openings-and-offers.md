@@ -125,3 +125,11 @@ Acceptance checks the same permission, observations and evidence again. It creat
 A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version` and `commandId`. Acceptance also returns `moveId`. Recover the saved result with `Command-Operation: record_offer_response`. Refresh on `412 version_changed` or `409 offer_state_changed`. A fresh command against an expired offer returns `409 offer_expired`. Acceptance returns `409 offer_no_longer_eligible` if the offer's permission, slots or evidence have changed.
 
 The local staff process checks for unanswered offers on startup and every second. It marks each due offer expired, releases its claims and writes one audit event under the offer-expiry service identity. A response after the database deadline is rejected even if the worker has yet to save the expiry.
+
+## Ask to depart from priority order
+
+The offer command refuses a candidate while a higher-priority patient is still eligible. A clerk with `create_offer` can ask to offer the opening out of order. Send `POST /openings/{openingId}/priority-departures` with the screened `openingVersion` as `If-Match` and a body of `caseId` and a `reason` of 10–500 characters. A `201` returns `departureId`. A second live request for the same opening and case returns `409 departure_pending`.
+
+Someone else with `review_priority_departure` decides it. Send `POST /priority-departures/{departureId}/decisions` with `If-Match: "1"` and `{"decision": "approved" | "declined", "note": "..."}`. A decline needs a note. The requester gets `403 separate_reviewer_required`. `GET /priority-departures?state=open` lists undecided requests and `state=all` adds decided ones, with `canReview` and `canRequest`.
+
+An approval lets one offer go ahead for that case at the opening version it named. The offer records `approved_priority_departure` as its eligibility reason and links the approval, so the approval cannot be used twice. A changed opening needs a new request. Recover receipts with `request_priority_departure` or `decide_priority_departure`.

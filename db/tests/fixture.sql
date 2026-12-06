@@ -37,6 +37,9 @@ INSERT INTO staff (facility_id, id, issuer, subject) VALUES
     (id(1), id(10), 'urn:fixture', 'clerk'), (id(1), id(11), 'urn:fixture', 'liaison'),
     (id(1), id(12), 'urn:fixture', 'booker'), (id(1), id(13), 'urn:fixture', 'supervisor'),
     (id(2), id(10), 'urn:fixture', 'clerk');
+-- The email worker's audit identity. Provisioning adds it for every real facility.
+INSERT INTO staff (facility_id, issuer, subject, principal_kind)
+VALUES (id(1), 'urn:casebaton:service', 'notifier', 'service');
 INSERT INTO site_policy (facility_id, id, revision, approved_by, effective_from, rules)
     VALUES (id(1), id(20), 1, id(13), now() - interval '30 days', '{"fundingFreshnessHours":24}');
 -- Start with list imports enabled. Keep booking and patient contact switched off.

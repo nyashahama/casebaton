@@ -178,8 +178,17 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 	if len(candidate.blockers) > 0 {
 		return siteCommandResult{}, problem(http.StatusUnprocessableEntity, "candidate_not_eligible")
 	}
+	// A higher-priority patient blocks the offer unless a reviewer approved this departure.
+	departureID, reasonCode := "", "current_evidence"
 	if candidate.higherPriority {
-		return siteCommandResult{}, problem(http.StatusConflict, "higher_priority_candidate")
+		departureID, err = claimApprovedDeparture(ctx, tx, a, openingID, version, input.CaseID)
+		if err != nil {
+			return siteCommandResult{}, err
+		}
+		if departureID == "" {
+			return siteCommandResult{}, problem(http.StatusConflict, "higher_priority_candidate")
+		}
+		reasonCode = "approved_priority_departure"
 	}
 
 	// Waiting candidates already have a verified endpoint. Derive booked endpoints from the held observation.
@@ -200,8 +209,8 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 	var decision string
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO eligibility_decision (facility_id,case_id,opening_id,policy_id,permission_id,gate,evaluated_by_staff_id,reason_code)
-		VALUES ($1,$2,$3,$4,$5,'offer',$6,'current_evidence') RETURNING id
-	`, a.FacilityID, input.CaseID, openingID, policyID, candidate.permissionID, a.StaffID).Scan(&decision)
+		VALUES ($1,$2,$3,$4,$5,'offer',$6,$7) RETURNING id
+	`, a.FacilityID, input.CaseID, openingID, policyID, candidate.permissionID, a.StaffID, reasonCode).Scan(&decision)
 	if err != nil {
 		return siteCommandResult{}, err
 	}
@@ -232,6 +241,12 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 			}
 		}
 		return siteCommandResult{}, err
+	}
+	if departureID != "" {
+		if _, err := tx.ExecContext(ctx, "UPDATE priority_departure SET offer_id=$3 WHERE (facility_id,id)=($1,$2)",
+			a.FacilityID, departureID, offerID); err != nil {
+			return siteCommandResult{}, err
+		}
 	}
 	return siteCommandResult{target: offerID, body: map[string]any{
 		"offerId": offerID, "caseId": input.CaseID, "openingId": openingID, "state": "open", "version": 1, "expiresAt": expiry,

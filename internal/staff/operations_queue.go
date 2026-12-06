@@ -46,10 +46,15 @@ func listOperationalMoves(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if !canBook && !canContact {
+	mode := r.URL.Query().Get("state")
+	if mode != "" && mode != "closed" {
+		return Reply{}, problem(http.StatusBadRequest, "invalid_move_state")
+	}
+	history := mode == "closed"
+	if (!canBook && !canContact) || (history && !canBook) {
 		return Reply{}, problem(http.StatusForbidden, "not_permitted")
 	}
-	return readOperationalPage(r, tx, a, "booking_move", operationalMovesSQL, a.StaffID, canBook, canContact)
+	return readOperationalPage(r, tx, a, "booking_move", operationalMovesSQL, a.StaffID, canBook, canContact, history)
 }
 
 func readOperationalPage(r *http.Request, tx *sql.Tx, a Actor, object, query string, scope ...any) (Reply, error) {
@@ -112,12 +117,13 @@ const operationalOffersSQL = `
 const operationalMovesSQL = `
 	SELECT m.id,m.created_at,jsonb_build_object(
 	    'moveId',m.id,'caseId',m.case_id,'openingId',o.opening_id,'state',m.state,'version',m.version,
-	    'work',CASE WHEN m.state='confirmed' THEN 'patient_contact' ELSE 'booking' END)
+	    'work',CASE WHEN $8 THEN 'history' WHEN m.state='confirmed' THEN 'patient_contact' ELSE 'booking' END)
 	FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
 	WHERE m.facility_id=$1 AND staff_allowed($5,'view_case','case',m.case_id)
 	  AND (
-	      ($6 AND m.state IN ('prepared','submitted','unknown','conflict'))
-	      OR ($7 AND m.state='confirmed' AND (
+	      ($8 AND m.state IN ('confirmed','not_applied','superseded','withdrawn'))
+	      OR (NOT $8 AND $6 AND m.state IN ('prepared','submitted','unknown','conflict'))
+	      OR (NOT $8 AND $7 AND m.state='confirmed' AND (
 	          NOT EXISTS (
 	              SELECT FROM contact_attempt a JOIN contact_outcome r ON (r.facility_id,r.attempt_id)=(a.facility_id,a.id)
 	              WHERE (a.facility_id,a.move_id)=(m.facility_id,m.id) AND a.purpose='official_confirmation'

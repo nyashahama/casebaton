@@ -72,7 +72,7 @@ func NewFacilityLogin(ctx context.Context, c OIDCConfig, client *http.Client) (*
 	return &FacilityLogin{host: origin.Host, issuer: c.Issuer, acr: c.RequiredACR, client: client,
 		verifier: provider.VerifierContext(ctx, &oidc.Config{ClientID: c.ClientID}),
 		oauth: oauth2.Config{ClientID: c.ClientID, ClientSecret: c.ClientSecret, Endpoint: ep,
-			Scopes: []string{oidc.ScopeOpenID}, RedirectURL: "https://" + origin.Host + "/auth/callback"}}, nil
+			Scopes: []string{oidc.ScopeOpenID, "email"}, RedirectURL: "https://" + origin.Host + "/auth/callback"}}, nil
 }
 
 const loginCookie = "__Host-casebaton_login"
@@ -144,9 +144,12 @@ func (l *FacilityLogin) identity(ctx context.Context, code, verifier, nonce stri
 		ACR             string `json:"acr"`
 		AuthorizedParty string `json:"azp"`
 	}
-	if err := token.Claims(&claims); err != nil || claims.ACR != l.acr ||
+	if err := token.Claims(&claims); err != nil ||
 		((len(token.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != l.oauth.ClientID) {
 		return nil, problem(401, "invalid_login")
+	}
+	if claims.ACR != l.acr {
+		return nil, problem(401, "mfa_required")
 	}
 	return token, nil
 }
@@ -156,26 +159,49 @@ func (s *server) finishFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	browser, err := r.Cookie(loginCookie)
 	if err != nil || len(browser.Value) != 43 || len(q["state"]) != 1 || len(q.Get("state")) > 100 || q.Get("state") == "" ||
 		len(q["code"]) != 1 || len(q.Get("code")) > 4096 || q.Get("code") == "" {
-		sendError(w, problem(401, "invalid_login"), r.Pattern)
+		s.refuseSignIn(w, r, problem(401, "invalid_login"), "expired")
 		return
 	}
 	http.SetCookie(w, challengeCookie("", -1))
 	nonce, err := s.consumeChallenge(r.Context(), q.Get("state"), browser.Value)
 	if err != nil {
-		sendError(w, err, r.Pattern)
+		s.refuseSignIn(w, r, err, "expired")
 		return
 	}
 	login := s.site.Login
 	token, err := login.identity(r.Context(), q.Get("code"), browser.Value, nonce)
 	if err != nil {
-		sendError(w, err, r.Pattern)
+		reason := "failed"
+		if refused, ok := err.(requestError); ok && refused.code == "mfa_required" {
+			reason = "mfa_required"
+		}
+		s.refuseSignIn(w, r, err, reason)
+		return
+	}
+	// A first sign-in can accept an open invitation for the provider's verified email address.
+	if err := s.acceptInvitation(r.Context(), login.issuer, token); err != nil {
+		s.refuseSignIn(w, r, err, "failed")
 		return
 	}
 	if err := s.startSession(w, r, login.issuer, token.Subject, token.Expiry); err != nil {
+		s.refuseSignIn(w, r, err, "not_registered")
+		return
+	}
+	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// signInReasons are the values the staff page explains after a refused sign-in.
+var signInReasons = map[string]bool{"expired": true, "failed": true, "mfa_required": true, "not_registered": true}
+
+// refuseSignIn sends the browser back to the staff page with a reason it can show.
+// Errors other than a refusal (for example a database outage) keep the logged error reply.
+func (s *server) refuseSignIn(w http.ResponseWriter, r *http.Request, err error, reason string) {
+	var refused requestError
+	if !errors.As(err, &refused) || refused.status != http.StatusUnauthorized {
 		sendError(w, err, r.Pattern)
 		return
 	}
-	http.Redirect(w, r, "/staff", http.StatusSeeOther)
+	http.Redirect(w, r, "/?signin="+reason, http.StatusSeeOther)
 }
 
 // The facility shell uses the same active-staff and recovery checks as the API.
@@ -199,6 +225,32 @@ func (s *server) facilityPageAllowed(w http.ResponseWriter, r *http.Request) boo
 			return false
 		}
 	}
+	// After a refused sign-in or a sign-out the page explains what happened and
+	// offers to try again, rather than bouncing straight back to the provider.
+	if q := r.URL.Query(); r.URL.Path == "/" && (signInReasons[q.Get("signin")] || q.Get("signin") == "signed_out") {
+		return true
+	}
 	http.Redirect(w, r, facilitySignInPath, http.StatusSeeOther)
 	return false
+}
+
+// acceptInvitation creates the staff identity for an invited person on their first sign-in.
+// It does nothing for a known identity or an address the provider has not verified.
+func (s *server) acceptInvitation(ctx context.Context, issuer string, token *oidc.IDToken) error {
+	var claims struct {
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
+	}
+	if err := token.Claims(&claims); err != nil || !claims.EmailVerified || !validEmail(strings.ToLower(claims.Email)) {
+		return nil
+	}
+	tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SELECT accept_invitation($1,$2,$3)", issuer, token.Subject, claims.Email); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

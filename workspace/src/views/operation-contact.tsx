@@ -1,0 +1,99 @@
+import { useEffect, useState } from 'react';
+import { canOperate, type ContactDetail } from '../data/operations';
+import { useStore } from '../data/store';
+import { useSearch } from '../router';
+import { Card, Empty, Field, Icon, KV, Notice, PageHead, Pill } from '../ui/ui';
+import { dateTime, field, OperationForm, Referenced, words } from './operation-ui';
+
+export function LiveCalls() {
+  const { api, state } = useStore();
+  const list = state.operations?.moves?.filter((move) => move.work === 'patient_contact');
+  const query = useSearch().get('c');
+  const [selected, select] = useState<string>();
+  const id = selected ?? query ?? list?.[0]?.moveId;
+  return <>
+    <PageHead title="Calls" sub="Check the authorised booking, recipient and contact channel before confirming the move." />
+    {list === undefined ? <Empty title="The contact queue is unavailable for this account" /> :
+      !list.length && !id ? <Empty title="No confirmed moves awaiting patient contact" /> :
+        <div className="md">
+          <div className="md-list">
+            {list.map((move) => <button type="button" key={move.moveId} className={`row row-btn ${move.moveId === id ? 'is-sel' : ''}`}
+              onClick={() => select(move.moveId)}>
+              <span className="row-icon"><Icon name="phone" size={14} /></span>
+              <span className="row-main"><strong>{state.cases[move.caseId]?.label ?? move.caseId}</strong><small>Confirmed move</small></span>
+            </button>)}
+          </div>
+          {id && api && <ContactPanel key={id} id={id} />}
+        </div>}
+  </>;
+}
+
+function ContactPanel({ id }: { id: string }) {
+  const { api, state } = useStore();
+  const path = `/moves/${encodeURIComponent(id)}/patient-contact`;
+  const [contact, setContact] = useState<ContactDetail>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let current = true;
+    void api!.get<ContactDetail>(path).then((value) => {
+      if (current) setContact(value);
+    }, (failure: unknown) => {
+      if (current) setError(failure instanceof Error ? failure.message : 'The contact record could not be loaded.');
+    });
+    return () => { current = false; };
+  }, [api, path]);
+  useEffect(() => {
+    if (!contact?.instruction) return;
+    const timer = window.setTimeout(() => {
+      setContact({ ...contact, instruction: undefined, contactStatus: 'verify_contact_record' });
+    }, Math.max(0, Date.parse(contact.instruction.usableUntil) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [contact]);
+  if (error) return <Notice tone="risk">{error}</Notice>;
+  if (!contact) return <p role="status">Loading contact record…</p>;
+  const canAuthorise = contact.contactStatus === 'ready_for_verification' && canOperate(api!, 'authorise_patient_contact');
+  const final = contact.outcome === 'delivered' || contact.outcome === 'cancelled';
+  const canRecord = contact.attemptId && !final && canOperate(api!, 'record_patient_contact');
+  const zone = api!.session.timeZone;
+  return <Card className="call">
+    <div className="call-head">
+      <h2 className="call-title">{state.cases[contact.caseId]?.label ?? contact.caseId}</h2>
+      <Pill tone={contact.contactStatus === 'authorised' || final ? 'ok' : 'info'}>{words(contact.contactStatus)}</Pill>
+    </div>
+    {contact.reason && <Notice tone="warn">{words(contact.reason)}</Notice>}
+    {contact.contactStatus === 'verify_contact_record' && <Notice tone="warn">Check the hospital contact record before making another attempt.</Notice>}
+    {canAuthorise && <OperationForm label="Authorise contact" onSubmit={async (values) => {
+      const result = await api!.post<ContactDetail>(path, {
+        bookingId: contact.bookingId, bookingObservationId: contact.bookingObservationId, permissionId: contact.permissionId,
+        recipientRef: field(values, 'recipientRef'), recipientAuthorityRef: field(values, 'recipientAuthorityRef'),
+        verifiedChannelRef: field(values, 'verifiedChannelRef'),
+      }, contact.version);
+      setContact(result);
+    }}>
+      <Referenced label="Verified recipient reference" name="recipientRef" />
+      <Referenced label="Recipient authority reference" name="recipientAuthorityRef" />
+      <Referenced label="Verified contact channel reference" name="verifiedChannelRef" />
+    </OperationForm>}
+    {contact.instruction && <KV items={[
+      ['Confirmed booking', dateTime(contact.instruction.startsAt, zone)],
+      ['Authorised channel', words(contact.instruction.channel)],
+      ['Hospital channel reference', contact.instruction.verifiedChannelRef],
+      ['Use by', dateTime(contact.instruction.usableUntil, zone)],
+    ]} />}
+    {contact.outcome && <Notice tone={final ? 'ok' : 'info'}>Recorded outcome · {words(contact.outcome)}</Notice>}
+    {canRecord && <OperationForm label="Record contact outcome" onSubmit={async (values) => {
+      const result = await api!.post<ContactDetail>(`${path}/${contact.attemptId}/outcomes`, {
+        outcome: field(values, 'outcome'), resultRef: field(values, 'resultRef'),
+      }, contact.version);
+      setContact({ ...result, contactStatus: 'outcome_recorded' });
+    }}>
+      <Field label="Contact outcome"><select name="outcome" required defaultValue="">
+        <option value="" disabled>Choose an outcome</option>
+        <option value="delivered">Delivered</option><option value="cancelled">Cancelled</option>
+        {!contact.outcome && <><option value="not_reached">Not reached</option>
+          <option value="wrong_recipient">Wrong recipient</option><option value="ambiguous">Ambiguous</option></>}
+      </select></Field>
+      <Referenced label="Hospital contact result reference" name="resultRef" />
+    </OperationForm>}
+  </Card>;
+}

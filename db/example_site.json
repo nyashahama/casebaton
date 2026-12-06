@@ -5,7 +5,14 @@
   "issuer": "https://identity.example",
   "approvedBy": "supervisor",
   "approvalRef": "signed-pilot-policy",
-  "staff": ["clerk", "booker", "supervisor", "liaison"],
+  "staff": ["clerk", "booker", "supervisor", "liaison", "admin"],
+  "profiles": [
+    {
+      "subject": "admin",
+      "name": "Site Administrator",
+      "email": "admin@facility.example"
+    }
+  ],
   "practices": ["eye-practice"],
   "resources": [
     {
@@ -115,6 +122,12 @@
       "scope": "practice",
       "target": "eye-practice",
       "capabilities": ["view_case", "view_worklist", "verify_funding", "manage_task", "record_finance_posting"]
+    },
+    {
+      "subject": "admin",
+      "role": "site_administrator",
+      "scope": "facility",
+      "capabilities": ["manage_membership", "view_audit"]
     }
   ]
 }

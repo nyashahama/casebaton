@@ -1,0 +1,65 @@
+// Minutes from 00:00 on Friday 13 March 2026.
+import type { Tone } from './types';
+
+export const DAY = 1440;
+export const at = (day: number, hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number);
+  return day * DAY + h * 60 + m;
+};
+
+const weekdays = ['Fri', 'Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'];
+const longWeekdays = ['Friday', 'Saturday', 'Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'];
+
+function parts(minutes: number) {
+  const day = Math.floor(minutes / DAY);
+  const rest = minutes - day * DAY;
+  const date = new Date(Date.UTC(2026, 2, 13 + day));
+  return {
+    day,
+    hh: String(Math.floor(rest / 60)).padStart(2, '0'),
+    mm: String(rest % 60).padStart(2, '0'),
+    weekday: weekdays[((day % 7) + 7) % 7],
+    longWeekday: longWeekdays[((day % 7) + 7) % 7],
+    date: date.getUTCDate(),
+    month: date.toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }),
+    longMonth: date.toLocaleString('en-ZA', { month: 'long', timeZone: 'UTC' }),
+  };
+}
+
+export const time = (m: number) => { const p = parts(m); return `${p.hh}:${p.mm}`; };
+export const dayLabel = (m: number) => { const p = parts(m); return `${p.weekday} ${p.date} ${p.month}`; };
+export const longDay = (m: number) => { const p = parts(m); return `${p.longWeekday} ${p.date} ${p.longMonth}`; };
+export const dayTime = (m: number) => `${dayLabel(m)} · ${time(m)}`;
+export const shortDayTime = (m: number) => { const p = parts(m); return `${p.weekday} ${p.hh}:${p.mm}`; };
+
+/** "14:30" today, "Mon 08:00" on another day, relative to now. */
+export function when(m: number, now: number) {
+  return Math.floor(m / DAY) === Math.floor(now / DAY) ? time(m) : shortDayTime(m);
+}
+
+export function dueTone(due: number, now: number): Tone {
+  if (due < now) return 'risk';
+  if (due - now <= 60) return 'warn';
+  if (Math.floor(due / DAY) === Math.floor(now / DAY)) return 'info';
+  return 'plain';
+}
+
+export function dueLabel(due: number, now: number) {
+  if (due < now) return 'Overdue';
+  return when(due, now);
+}
+
+export function ago(m: number, now: number) {
+  const d = now - m;
+  if (d < 1) return 'just now';
+  if (d < 60) return `${d} min ago`;
+  if (d < DAY && Math.floor(m / DAY) === Math.floor(now / DAY)) return `today ${time(m)}`;
+  return dayTime(m);
+}
+
+export function greeting(now: number) {
+  const h = Math.floor((now % DAY) / 60);
+  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+}
+
+export const rand = (amount: number) => `R ${amount.toLocaleString('en-ZA').replace(/,/g, ' ')}`;

@@ -18,6 +18,9 @@ from zoneinfo import ZoneInfo
 from dev_db import APP_USER, MIGRATION_OWNER, ROOT, STATE, local_cluster, postgres_bin, private_directory
 
 DATABASE = "casebaton_rehearsal"
+# One sign-in per workspace role. db/rehearsal_roles.sql creates the staff rows.
+ACCOUNTS = ("clerk", "liaison", "booker", "supervisor", "manager", "surgeon", "anaesthetist",
+            "pharmacy", "finance", "admin")
 FACILITY = "00000000-0000-4000-8000-000000000001"
 
 
@@ -37,14 +40,15 @@ def prepare(cluster):
 SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
 \\if :needs_seed
 """ + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\n"
-    seed += (ROOT / "db/rehearsal_api_grants.sql").read_text() + "\nCOMMIT;"
+    seed += (ROOT / "db/rehearsal_api_grants.sql").read_text() + "\n"
+    seed += (ROOT / "db/rehearsal_roles.sql").read_text() + "\nCOMMIT;"
     cluster.psql(DATABASE, "-q", input=seed, text=True, stdout=subprocess.DEVNULL)
 
 
 def write_accounts(path):
     # Keep the logins engineers already use. Write new passwords into a private file.
     data = json.loads(path.read_text()) if path.exists() else {}
-    missing = {"clerk", "liaison", "booker", "supervisor"} - data.keys()
+    missing = set(ACCOUNTS) - data.keys()
     if not missing:
         return
     for name in sorted(missing):
@@ -113,7 +117,11 @@ def main():
         # Replace this process so Ctrl+C reaches the web server and its worker.
         exe = str(ROOT / "bin/casebaton-staff")
         port = os.environ.get("STAFF_PORT", "8090")
-        command = [exe, "-accounts", str(accounts), "-listen", f"127.0.0.1:{port}"]
+        # Staff email lands here as .eml files instead of leaving the machine.
+        mail = STATE / "mail"
+        private_directory(mail)
+        print(f"Staff email is written to {mail}", flush=True)
+        command = [exe, "-accounts", str(accounts), "-listen", f"127.0.0.1:{port}", "-mail-dir", str(mail)]
         if value := os.environ.get("CASEBATON_BOOKING_JOURNAL"):
             journal = Path(value).resolve(strict=True)
             if journal.is_relative_to(STATE.resolve()):

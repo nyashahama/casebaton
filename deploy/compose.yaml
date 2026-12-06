@@ -1,0 +1,103 @@
+# One facility on one host: PostgreSQL, the staff service and Caddy for HTTPS.
+# Guide: docs/facility-setup.md#deploy-on-one-host
+#
+#   deploy/make-secrets.sh                      # once: passwords, folders, .env
+#   docker compose -f deploy/compose.yaml run --rm setup   # migrate, grant, provision
+#   docker compose -f deploy/compose.yaml up -d
+
+name: casebaton
+
+x-host-user: &host-user
+  # Everything runs as the host account that owns deploy/data and deploy/secrets,
+  # so owner-only secret files stay owner-only.
+  user: "${CASEBATON_UID:?run deploy/make-secrets.sh}:${CASEBATON_GID:?run deploy/make-secrets.sh}"
+
+services:
+  postgres:
+    <<: *host-user
+    image: postgres:18-bookworm
+    restart: unless-stopped
+    network_mode: none          # reachable only through the shared socket
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_INITDB_ARGS: --auth-local=scram-sha-256 --auth-host=reject
+      PGDATA: /var/lib/postgresql/18/data
+    volumes:
+      - ./data/postgres:/var/lib/postgresql
+      - socket:/var/run/postgresql
+      - ./postgres-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    secrets: [postgres_password, owner_password, app_password]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "/var/run/postgresql", "-U", "postgres"]
+      interval: 5s
+      retries: 20
+
+  setup:
+    <<: *host-user
+    profiles: [setup]
+    build: { context: .., dockerfile: deploy/Dockerfile, target: setup }
+    image: casebaton-setup
+    network_mode: none
+    depends_on: { postgres: { condition: service_healthy } }
+    environment:
+      PGHOST: /run/postgresql
+      PGPORT: "5432"
+      PGDATABASE: casebaton
+      PGUSER: casebaton_owner
+      PGPASSFILE: /run/secrets/owner_pgpass
+    volumes: [socket:/run/postgresql]
+    secrets: [owner_pgpass, site_profile]
+
+  staff:
+    <<: *host-user
+    build: { context: .., dockerfile: deploy/Dockerfile, target: staff }
+    image: casebaton-staff
+    restart: unless-stopped
+    network_mode: service:caddy # shares Caddy's network, so loopback is private to the two
+    depends_on: { postgres: { condition: service_healthy } }
+    command: ["-facility", "${CASEBATON_FACILITY_ID:?set in deploy/.env}", "-listen", "127.0.0.1:8090",
+              "-booking-journal", "/srv/journal"]
+    environment:
+      PGHOST: /run/postgresql
+      PGPORT: "5432"
+      PGDATABASE: casebaton
+      PGUSER: casebaton_app
+      PGPASSFILE: /run/secrets/app_pgpass
+      CASEBATON_PUBLIC_ORIGIN: https://${CASEBATON_DOMAIN:?set in deploy/.env}
+      CASEBATON_OIDC_ISSUER: ${CASEBATON_OIDC_ISSUER:?set in deploy/.env}
+      CASEBATON_OIDC_CLIENT_ID: ${CASEBATON_OIDC_CLIENT_ID:?set in deploy/.env}
+      CASEBATON_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      CASEBATON_OIDC_REQUIRED_ACR: ${CASEBATON_OIDC_REQUIRED_ACR:?set in deploy/.env}
+      CASEBATON_SMTP_ADDR: ${CASEBATON_SMTP_ADDR:-}
+      CASEBATON_SMTP_USERNAME: ${CASEBATON_SMTP_USERNAME:-}
+      CASEBATON_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      CASEBATON_MAIL_FROM: ${CASEBATON_MAIL_FROM:-}
+    volumes:
+      - socket:/run/postgresql
+      - ./data/journal:/srv/journal
+    secrets: [app_pgpass, oidc_client_secret, smtp_password]
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      CASEBATON_DOMAIN: ${CASEBATON_DOMAIN:?set in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  socket:
+  caddy:
+
+secrets:
+  postgres_password: { file: ./secrets/postgres_password }
+  owner_password: { file: ./secrets/owner_password }
+  app_password: { file: ./secrets/app_password }
+  owner_pgpass: { file: ./secrets/owner.pgpass }
+  app_pgpass: { file: ./secrets/app.pgpass }
+  oidc_client_secret: { file: ./secrets/oidc_client_secret }
+  smtp_password: { file: ./secrets/smtp_password }
+  site_profile: { file: ./secrets/site.json }

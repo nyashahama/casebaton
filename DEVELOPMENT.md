@@ -38,7 +38,11 @@ Go tests that need a database skip themselves when run with plain `go test ./...
 
 ## Run the staff rehearsal
 
-Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/staff`. In a second terminal run `make staff-accounts` for the passwords. Sign in as `clerk`. This local sign-in works only on a loopback address against the separate `casebaton_rehearsal` database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run `make staff STAFF_PORT=8091`.
+Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/`. In a second terminal run `make staff-accounts` for the passwords. Sign in as `clerk`. This local sign-in works only on a loopback address against the separate `casebaton_rehearsal` database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run `make staff STAFF_PORT=8091`.
+
+The rehearsal has one account for each workspace: `clerk`, `liaison`, `booker`, `supervisor`, `manager`, `surgeon`, `anaesthetist`, `pharmacy`, `finance` and `admin`. Staff email, such as an invitation sent from **Members**, is written to `.casebaton/mail/` as `.eml` files instead of being sent.
+
+Open `/staff` to rehearse the earlier upload and funding screens below.
 
 1. As **clerk**, open **Upload list**. Choose both files from `.casebaton/staff-lists/revision-7/` and submit. Open the worklist to see revision 7 and its open funding task.
 2. In a private window or a second browser profile, sign in as **liaison**. Open **W1**. Check that the provider is **DR4**. Enter issuer `SCHEME1`, source reference `APP-91` and the current time with its UTC offset. Use the booking date on screen for both coverage dates. Leave this form open.
@@ -48,7 +52,7 @@ Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/staff`. In a seco
 
 The files contain fictional records. Each checkout generates its own credentials and list files. Rerunning `make staff` keeps them and resumes received uploads. Use `make staff-samples` for the next three numbered files. Stop the web process with Ctrl+C, then run `make stop` to stop PostgreSQL.
 
-Run `make test-staff-browser` to try a lost save reply. It opens both accounts in Chrome, drops the reply after PostgreSQL commits and uses **Recover funding receipt** to find the saved approval. It checks for one approval, one closure and one receipt. It then revokes the liaison’s funding grant and checks that the reference disappears and the receipt request is denied. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
+Run `make test-staff-browser` to test the workspace on desktop and mobile and try a lost save reply on the earlier funding screen. It opens both accounts in Chrome, drops the reply after PostgreSQL commits and uses **Recover funding receipt** to find the saved approval. It checks for one approval, one closure and one receipt. It then revokes the liaison’s funding grant and checks that the reference disappears and the receipt request is denied. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
 
 ## Tools for this revision
 

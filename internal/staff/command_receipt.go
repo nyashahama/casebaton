@@ -60,6 +60,16 @@ func commandReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return readCaseReceipt(r, tx, a, authorisePatientContactOperation)
 	case recordPatientContactOperation:
 		return readPatientContactOutcomeReceipt(r, tx, a)
+	case memberActionOperation, inviteMemberOperation, withdrawInviteOperation:
+		return readSiteCommandReceiptWithGrant(r, tx, a, op, manageMembership)
+	case assignDutyOperation, saveHandoverOperation:
+		return readSiteCommandReceiptWithGrant(r, tx, a, op, manageDuty)
+	case requestDepartureOperation:
+		return readSiteCommandReceiptWithGrant(r, tx, a, op, createOfferOperation)
+	case decideDepartureOperation:
+		return readSiteCommandReceiptWithGrant(r, tx, a, op, reviewPriorityDeparture)
+	case raiseQueryOperation, answerQueryOperation:
+		return readSiteCommandReceiptWithGrant(r, tx, a, op, manageFinanceQuery)
 	default:
 		return Reply{}, problem(400, "unknown_operation")
 	}

@@ -32,8 +32,8 @@ def database_tests(cluster, route_log=None):
                  user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-q","-f",ROOT/"db/tests/fixture.sql",stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-qc","GRANT USAGE ON SCHEMA fixture TO casebaton_test_runtime")
-    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission)","./internal/staff"],cwd=ROOT,text=True).splitlines()
-    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission"))):
+    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission|Site)","./internal/staff"],cwd=ROOT,text=True).splitlines()
+    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission","TestSite"))):
         database = f"funding_check_{i}"
         cluster.psql("postgres","-qc",f"CREATE DATABASE {database} TEMPLATE funding_template")
         env = {**cluster.environment(database), "CASEBATON_FUNDING_TEST":"1"}
@@ -141,7 +141,7 @@ def staff_process(cluster, accounts):
             line = proc.stdout.readline()
             if not line.startswith("Staff rehearsal at http://127.0.0.1:"):
                 raise RuntimeError("Rehearsal web process failed to start")
-            yield line.strip().split()[-1].removesuffix("/staff")
+            yield line.strip().split()[-1].rstrip("/")
         finally:
             proc.terminate()
             proc.wait(timeout=10)
@@ -180,6 +180,13 @@ def main():
             if not chrome:
                 raise SystemExit("Set CHROME_BIN to the local Chrome or Chromium executable.")
             facility_test(cluster,chrome)
+            # The new and earlier staff UIs use separate fixture databases so each can publish its own list revisions.
+            cluster.psql("postgres", "-qc", f"CREATE DATABASE workspace_check TEMPLATE {DATABASE}")
+            with staff_process(cluster, accounts) as origin:
+                env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":tmp,"CHROME_BIN":chrome}
+                subprocess.run(["node","workspace/test/live.mjs"],cwd=ROOT,env=env,check=True)
+            cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
+            cluster.psql("postgres", "-qc", f"ALTER DATABASE workspace_check RENAME TO {DATABASE}")
             with staff_process(cluster,accounts) as origin:
                 # An unauthenticated browser must never receive staff data.
                 try:
