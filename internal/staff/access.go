@@ -10,7 +10,10 @@ import (
 )
 
 // Actor comes from the staff session. Request fields cannot select an identity.
-type Actor struct{ FacilityID, FacilityCode, StaffID, Subject string }
+type Actor struct {
+	FacilityID, FacilityCode, StaffID, Subject string
+	RecoveryGeneration                         int64
+}
 
 // Reply is sent after commit so a browser never sees success for a rolled-back write.
 type Reply struct {

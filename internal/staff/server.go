@@ -20,6 +20,7 @@ import (
 type LocalSite struct {
 	FacilityID, FacilityCode, SessionRef string
 	Accounts                             map[string]string
+	BookingJournal                       BookingEffectJournal
 }
 
 type server struct {
