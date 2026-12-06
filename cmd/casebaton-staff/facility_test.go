@@ -192,14 +192,28 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 		t.Fatalf("provisioned clerk/source: %d %s", r.StatusCode, body)
 	}
 	verifyFacilityIntake(t, client, proxy.URL)
-	if r, _ := request("GET", callback, ""); r.StatusCode != 401 {
-		t.Fatalf("repeated callback: %d", r.StatusCode)
+	if r, _ := request("GET", callback, ""); r.StatusCode != 303 || r.Header.Get("Location") != "/?signin=expired" {
+		t.Fatalf("repeated callback: %d %s", r.StatusCode, r.Header.Get("Location"))
 	}
-	for _, tc := range []struct{ subject, acr string }{{"clerk", "password-only"}, {"unprovisioned", "facility-mfa"}} {
+	for _, tc := range []struct{ subject, acr, reason string }{
+		{"clerk", "password-only", "mfa_required"}, {"unprovisioned", "facility-mfa", "not_registered"}} {
 		provider.claimIdentity(tc.subject, tc.acr)
-		if r, _ := signin(); r.StatusCode != 401 {
-			t.Fatalf("unapproved identity/assurance: %d", r.StatusCode)
+		r, _ := signin()
+		if r.StatusCode != 303 || r.Header.Get("Location") != "/?signin="+tc.reason {
+			t.Fatalf("unapproved identity/assurance: %d %s", r.StatusCode, r.Header.Get("Location"))
 		}
+		for _, c := range r.Cookies() {
+			if c.Name == "__Host-casebaton_staff" && c.MaxAge >= 0 {
+				t.Fatal("a refused sign-in set a session cookie")
+			}
+		}
+		// The page explaining the refusal is served, not another trip to the provider.
+		if page, _ := request("GET", proxy.URL+"/?signin="+tc.reason, ""); page.StatusCode != 200 {
+			t.Fatalf("refusal page: %d", page.StatusCode)
+		}
+	}
+	if page, _ := request("GET", proxy.URL+"/?signin=anything", ""); page.StatusCode != 303 {
+		t.Fatalf("an unknown reason must start sign-in: %d", page.StatusCode)
 	}
 }
 

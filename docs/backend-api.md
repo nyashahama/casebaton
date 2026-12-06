@@ -223,6 +223,14 @@ The command requires `create_offer`, case access, and a site with offers enabled
 
 A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version`, `expiresAt` and `commandId`. Recover it with `Command-Operation: create_offer`. Refresh on `412 version_changed`, `409 higher_priority_candidate` or `409 resource_claimed`. A same-key retry replays the receipt. The offer is a local reservation and the hospital booking stays in place.
 
+## Ask to depart from priority order
+
+The offer command refuses a candidate while a higher-priority patient is still eligible. A clerk with `create_offer` can ask to offer the opening out of order. Send `POST /openings/{openingId}/priority-departures` with the screened `openingVersion` as `If-Match` and a body of `caseId` and a `reason` of 10–500 characters. A `201` returns `departureId`. A second live request for the same opening and case returns `409 departure_pending`.
+
+Someone else with `review_priority_departure` decides it. Send `POST /priority-departures/{departureId}/decisions` with `If-Match: "1"` and `{"decision": "approved" | "declined", "note": "..."}`. A decline needs a note. The requester gets `403 separate_reviewer_required`. `GET /priority-departures?state=open` lists undecided requests and `state=all` adds decided ones, with `canReview` and `canRequest`.
+
+An approval lets one offer go ahead for that case at the opening version it named. The offer records `approved_priority_departure` as its eligibility reason and links the approval, so the approval cannot be used twice. A changed opening needs a new request. Recover receipts with `request_priority_departure` or `decide_priority_departure`.
+
 ## Record an offer response
 
 Use `GET /offers/{offerId}` for its saved state, expiry and version. Send the returned `ETag` as `If-Match` with `POST /offers/{offerId}/responses` and an `Idempotency-Key`. Reading requires either `create_offer` or `record_offer_response` at facility scope. Recording requires `record_offer_response`. Both also require current case access.
@@ -431,3 +439,30 @@ The active site policy must define `reportingMinimumCellSize`, `reportingCurrenc
 Supply 1–100 unique sessions and 1–100 unique cases. Each member needs a reviewed `reasonRef` and `eligibility` of `included`, `excluded` or `missing_evidence`. The API reads session slots and patient entry times from the facility records. The signed-in user needs current access to each selected case. Each session starts inside the site-local date window and ends by the future analysis cutoff. The cohort and its membership commit together. Use a new cohort key for a different definition or membership.
 
 A `201` returns `cohortId`, `cohortKey`, `definitionRef`, the date window, `analysisCutoff` and `commandId`. Recover the receipt using `Command-Operation: manage_report_cohort`. The index lists cohort metadata and the latest available run for each cohort. It returns `nextAfter` if more than 50 cohorts are available. Pass that value as `?after={cohortId}` to read the next page.
+
+## Manage site membership
+
+A site administrator holds `manage_membership`. `GET /members` returns each member's `roles`, `capabilities`, `status` and `lastActive`, the open `invitations`, the `practices`, the assignable `roles` and the caller's `selfId`.
+
+Send `POST /members/{staffId}/actions` with an `Idempotency-Key` and one action: `{"action": "assign_role", "role": "theatre_clerk"}` (add `practiceId` for `funding_liaison`), `remove_role`, `suspend`, `restore`, or `{"action": "save_profile", "name": "...", "email": "..."}`. A role assigns its standard capability bundle. Suspending revokes the member's sessions. Nobody can change their own membership: that returns `403 own_membership`.
+
+Send `POST /invitations` with `email`, `name` and `role` to invite someone. The service emails them a sign-in link. An address that already belongs to a member returns `409`. The invitation is accepted when that person first signs in through the hospital identity provider and the provider reports the same email as verified. It expires after 14 days. `POST /invitations/{invitationId}/withdrawals` withdraws it. Recover receipts with `manage_member`, `invite_member` or `withdraw_invitation`.
+
+`GET /audit` requires `view_audit` and lists the newest audit rows first. Pass `limit` (up to 200) and the reply's `nextCursor` as `before` to read further back.
+
+## Keep the duty roster and handover
+
+`GET /duty` returns the current `roster`, the latest `handover` note, the active `staff`, the `dutyCodes` and `canManage`. Anyone with `view_worklist` or a duty grant can read it. With `manage_duty`, `POST /duty` assigns `dutyCode` (`duty_coordinator`, `clinical_lead`, `theatre_lead` or `booker_on_call`) to `staffId` `until` a time in the next 14 days.
+
+`POST /handover` saves a new note revision from `body` (up to 4000 characters) and `baseRevision`, the revision the writer started from. If someone saved first, the reply is `412 version_changed`. Read the note again before saving. Recover receipts with `assign_duty` or `save_handover`.
+
+## Work the finance queue
+
+`GET /finance/queue` lists what needs finance work without asking for record IDs: register outcomes with their collections and settlements (`record_finance_posting`), confirmed moves with each end's slot disposition (`record_slot_disposition`), and finance queries (`manage_finance_query`). Each list is empty unless the caller holds its grant. The reply carries only IDs, references and amounts.
+
+With `manage_finance_query`, `POST /finance/queries` raises `{"caseId": "...", "question": "..."}` and `POST /finance/queries/{queryId}/answers` answers it once with `{"answer": "..."}`. A second answer returns `409 query_closed`. Recover receipts with `raise_finance_query` or `answer_finance_query`.
+
+## Staff email
+
+Commands that need to tell someone save the message in the outbox in the same transaction. A worker in the staff process sends it afterwards and retries with backoff. Invitations go out once. Work notices go to people with an email in their profile who have new assigned work since their last notice, at most one per sweep. No message includes patient details. Configure delivery in [facility setup](facility-backend.md#send-staff-email).
+

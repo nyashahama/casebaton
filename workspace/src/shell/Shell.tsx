@@ -11,7 +11,9 @@ import type { Role } from '../data/types';
 export function Shell({ role, children }: { role: Role; children: ReactNode }) {
   const { state, me, api } = useStore();
   const { rest } = useRoute();
-  const meta = roles[role];
+  const capabilities = api?.session.capabilities;
+  // The live workspace hides pages the account's grants cannot open.
+  const meta = { ...roles[role], nav: roles[role].nav.filter((n) => !capabilities || !n.needs || n.needs.some((c) => capabilities.includes(c))) };
   const here = '/' + (rest[0] ?? '');
   const [navOpen, setNavOpen] = useState(false);
 

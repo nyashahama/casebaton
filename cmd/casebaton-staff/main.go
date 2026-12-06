@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,7 @@ func run() error {
 	addr := flag.String("listen", "127.0.0.1:8090", "loopback listen address")
 	credentials := flag.String("accounts", "", "private rehearsal account file")
 	journalPath := flag.String("booking-journal", "", "private effect journal on independent storage")
+	mailDir := flag.String("mail-dir", "", "write staff email to this mode-0700 directory instead of sending it")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
@@ -76,6 +78,10 @@ func run() error {
 		defer journal.Close()
 		site.BookingJournal = journal
 	}
+	mailer, err := configureMailer(*mailDir)
+	if err != nil {
+		return err
+	}
 	listener, err := net.Listen("tcp", *addr)
 	if err != nil {
 		return err
@@ -88,6 +94,18 @@ func run() error {
 	// Offer deadlines keep running when an import takes a long time.
 	expiryDone := make(chan struct{})
 	go func() { defer close(expiryDone); expireOffers(ctx, db, site.FacilityID) }()
+	// Staff email leaves through the outbox. Links point at the public origin, or the local listener.
+	mailDone := make(chan struct{})
+	if mailer == nil {
+		close(mailDone)
+		log.Print("staff email is not configured; invitations and notices wait in the outbox")
+	} else {
+		origin := "http://" + listener.Addr().String()
+		if site.Login != nil {
+			origin = strings.TrimSuffix(os.Getenv("CASEBATON_PUBLIC_ORIGIN"), "/")
+		}
+		go func() { defer close(mailDone); sendEmail(ctx, db, site.FacilityID, origin, mailer) }()
+	}
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -103,6 +121,7 @@ func run() error {
 	stop()
 	<-done
 	<-expiryDone
+	<-mailDone
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

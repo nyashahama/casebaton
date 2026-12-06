@@ -159,6 +159,13 @@ func (s *server) session(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	result["staffId"], result["grants"] = a.StaffID, grants
+	// The profile name is for display. Sign-in still matches issuer and subject.
+	var name sql.NullString
+	if err := tx.QueryRowContext(r.Context(), "SELECT display_name FROM staff_profile WHERE (facility_id,staff_id)=($1,$2)",
+		a.FacilityID, a.StaffID).Scan(&name); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return Reply{}, err
+	}
+	result["name"] = name.String
 	if s.site.Login != nil {
 		result["signInUrl"] = facilitySignInPath
 		session, err := defaultWorklistSession(r.Context(), tx, a, "")

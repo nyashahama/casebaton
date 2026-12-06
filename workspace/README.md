@@ -37,13 +37,19 @@ workflow endpoints. The Go service enforces scope and validates the evidence
 submitted with each command. The browser keeps live records in memory.
 `make workspace` still starts the original standalone demo.
 
-The staff service currently provides operational queues and completed moves.
-Site membership and audit administration, duty and handover,
-priority override review, and a finance query queue need backend workflows.
-The live pages show these limits. Reports need a reviewed cohort. Finance
-records a collection or disposition with the applicable case or move ID
-and a matching source reference. Confirmed contact and one-time booking
-instructions need the independent effect journal configured for the site.
+Every role works against the service: site membership, invitations and the
+audit log; the duty roster and handover; departures from priority order with
+a second reviewer; the finance queue and finance queries; verified intake of
+sessions, cases, waiting-list checks and booking identities; the theatre
+register; and reporting cohorts. Finance and register commands record the
+ledger or register evidence they cite in the same form. Confirmed contact and
+one-time booking instructions need the independent effect journal configured
+for the site.
+
+The sign-in page (`src/shell/SignIn.tsx`) has a state for each situation:
+checking the session, the rehearsal form (including a wrong password, Caps
+Lock and busy), hospital sign-in, each refused sign-in reason, signed out,
+session ended, service unreachable and no workspace assigned.
 
 Run `make test-staff-browser` to exercise sign-in, reserve permission, list
 upload, and funding evidence against a disposable PostgreSQL database.

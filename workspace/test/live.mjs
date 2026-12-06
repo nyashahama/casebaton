@@ -10,9 +10,9 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN }
 async function signIn(username, width) {
   const page = await browser.newPage({ viewport: { width, height: 850 } });
   await page.goto(origin + '/');
-  await page.getByRole('heading', { name: 'Staff sign-in' }).waitFor();
+  await page.getByRole('heading', { name: 'Sign in to CaseBaton' }).waitFor();
   await page.getByLabel('Username').fill(username);
-  await page.getByLabel('Password').fill(accounts[username]);
+  await page.getByLabel('Password', { exact: true }).fill(accounts[username]);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL(origin + (({ liaison: '/practice', supervisor: '/manager' }[username] ?? '/clerk')));
   return page;

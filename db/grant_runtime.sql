@@ -70,6 +70,19 @@ GRANT SELECT, INSERT (facility_id,id,source_id,session_ref,room_id,surgeon_id,sl
 GRANT SELECT, INSERT, UPDATE (state,available_at,lease_owner,lease_until) ON outbox_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (ended_at,outcome,result_ref) ON delivery_attempt TO :"runtime_role";
 
+-- Site administration changes membership only through these checked functions.
+GRANT EXECUTE ON FUNCTION role_capabilities(text), assign_member_role(uuid,uuid,text,uuid),
+    remove_member_role(uuid,uuid,text), set_member_active(uuid,uuid,boolean),
+    save_member_profile(uuid,uuid,text,text), invite_member(uuid,text,text,text,uuid),
+    withdraw_invitation(uuid,uuid), accept_invitation(text,text,text),
+    read_audit(uuid,timestamptz,uuid,integer) TO :"runtime_role";
+GRANT SELECT ON staff_profile, staff_invitation TO :"runtime_role";
+-- The notice worker moves its cursor forward. Names and addresses stay with the administrator.
+GRANT UPDATE (work_noticed_until) ON staff_profile TO :"runtime_role";
+GRANT SELECT, INSERT ON duty_assignment, handover_note, finance_query TO :"runtime_role";
+GRANT UPDATE (answer,answered_by,answered_at) ON finance_query TO :"runtime_role";
+GRANT SELECT, INSERT, UPDATE (version,decision,decision_note,decided_by,decided_at,offer_id) ON priority_departure TO :"runtime_role";
+
 -- PostgreSQL needs an UPDATE grant to lock this row. A trigger still blocks edits to the decision.
 GRANT UPDATE (id) ON eligibility_decision TO :"runtime_role";
 COMMIT;

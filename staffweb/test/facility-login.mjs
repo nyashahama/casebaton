@@ -28,7 +28,8 @@ try {
         await page.context().addCookies([firstSession])
         await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       }
-      await page.getByRole('heading', {name: 'Staff sign-in'}).waitFor()
+      // Sign-out and a session revoked elsewhere each explain what happened.
+      await page.getByRole('heading', {name: cause === 'sign-out' ? 'You’re signed out' : 'Your session has ended'}).waitFor()
       const [status, code, signInUrl] = await page.evaluate(async () => {
         const response = await fetch('/v1/session')
         const {code, signInUrl} = await response.json()

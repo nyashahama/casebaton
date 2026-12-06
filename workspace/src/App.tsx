@@ -6,8 +6,11 @@ import { navigate } from './router';
 import { roles, useRoute } from './roles';
 import type { Role } from './data/types';
 import { LiveReserve } from './views/reserve-live';
+import { LiveReviews } from './views/manager-live';
+import { LiveIntake } from './views/intake-live';
+import { LiveRegister } from './views/register-live';
 import { Shell } from './shell/Shell';
-import { SignIn } from './shell/SignIn';
+import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Toasts, Empty } from './ui/ui';
 import { CaseRecord, MoveDetail, MovesList, Restricted, TheatreLists, Worklist } from './views/common';
 import { Calls, ClerkToday, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
@@ -24,11 +27,13 @@ function view(role: Role, rest: string[]): ReactNode {
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
       '': () => <ClerkToday />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
-      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : <TheatreLists role="clerk" />),
+      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <LiveIntake /> : <TheatreLists role="clerk" />),
       exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
+      reviews: () => <ClerkReviews />,
     },
     manager: {
       '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
+      register: () => __LIVE_WORKSPACE__ ? <LiveRegister /> : null,
       worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <TheatreLists role="manager" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
     },
     booker: { '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />, history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />, lists: () => <TheatreLists role="booker" /> },
@@ -41,6 +46,11 @@ function view(role: Role, rest: string[]): ReactNode {
   };
   const render = table[role][page];
   return render ? render() : <Empty icon="search" title="Page unavailable">This workspace has no page at this address.</Empty>;
+}
+
+function ClerkReviews() {
+  const { api } = useStore();
+  return api ? <LiveReviews api={api} role="clerk" /> : null;
 }
 
 function DemoApp() {
@@ -66,13 +76,21 @@ function LiveApp() {
   const { state, live } = useStore();
   const session = live?.session;
   const roleAllowed = role && session?.roles.includes(role);
+  // Return a person to the workspace they used last. The key holds a role name only.
+  const lastKey = session ? `casebaton.workspace.${session.staffId}` : '';
   useEffect(() => {
-    if (session?.roles.length && !roleAllowed) navigate(`/${session.roles[0]}`);
-    document.title = roleAllowed ? `${roles[role].label} · CaseBaton` : 'Staff sign-in · CaseBaton';
+    if (roleAllowed && lastKey) localStorage.setItem(lastKey, role);
+  }, [role, roleAllowed, lastKey]);
+  useEffect(() => {
+    if (session?.roles.length && !roleAllowed) {
+      const last = localStorage.getItem(lastKey) as Role | null;
+      navigate(`/${last && session.roles.includes(last) ? last : session.home}`);
+    }
+    document.title = roleAllowed ? `${roles[role].label} · CaseBaton` : 'Sign in · CaseBaton';
   }, [session, role, roleAllowed]);
-  if (!live || live.pending) return <Empty title="Checking staff session" />;
+  if (!live || live.pending) return <CheckingSession />;
   if (!session) return <><SignIn /><Toasts /></>;
-  if (!session.roles.length) return <Empty title="No workspace assigned"><button onClick={() => void live.signOut()}>Sign out</button></Empty>;
+  if (!session.roles.length) return <NoWorkspace name={session.name || session.subject} onSignOut={() => void live.signOut()} />;
   if (!roleAllowed) return null;
   return <>
     <Shell role={role}>

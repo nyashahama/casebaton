@@ -165,14 +165,21 @@ export function TheatreLists({ role }: { role: Role }) {
   const [id, setId] = useState(sessions[0]?.id);
   const s = sessions.find((x) => x.id === id) ?? sessions[0];
   if (!s) return <>
-    <PageHead title="Theatre lists" aside={api?.session.canImport && <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>} />
+    <PageHead title="Theatre lists" aside={api?.session.canImport && <span className="actions">
+      {api.session.capabilities.some((c) => c.startsWith('register_intake')) && <Btn icon="plus" onClick={() => navigate('/clerk/lists/intake')}>Register from hospital record</Btn>}
+      <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>
+    </span>} />
     <Empty title="No visible bookings" />
   </>;
   const stale = state.clock - s.checkedAt > 12 * 60;
   return (
     <>
       <PageHead title="Theatre lists" sub="The hospital’s published list, with each booking’s readiness and the time the source was last checked."
-        aside={role === 'clerk' && (!api || api.session.canImport) && <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>} />
+        aside={role === 'clerk' && (!api || api.session.canImport) && <span className="actions">
+          {api && api.session.capabilities.some((c) => c.startsWith('register_intake') || c === 'register_booking_identity' || c === 'record_waiting_observation') &&
+            <Btn icon="plus" onClick={() => navigate('/clerk/lists/intake')}>Register from hospital record</Btn>}
+          <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>
+        </span>} />
       <div className="tabs" role="tablist" aria-label="Session">
         {sessions.map((x) => (
           <button key={x.id} role="tab" aria-selected={x.id === s.id} className={x.id === s.id ? 'is-on' : ''} onClick={() => setId(x.id)}>

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { canOperate, createScreenedOffer, type OpeningCandidate, type OfferSummary } from '../data/operations';
+import { canOperate, createScreenedOffer, type OpeningCandidate, type OfferSummary, type PriorityDeparture } from '../data/operations';
 import { useStore } from '../data/store';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
@@ -33,10 +33,14 @@ export function LiveOpenings() {
 
 export function LiveOpeningDetail({ id }: { id: string }) {
   const { state, api } = useStore();
-  const { openings, offers, candidates } = state.operations ?? {};
+  const { openings, offers, candidates, departures } = state.operations ?? {};
   const opening = openings?.find((item) => item.openingId === id);
   const offer = offers?.find((item) => item.openingId === id);
   const [selected, select] = useState<OpeningCandidate>();
+  const [asking, ask] = useState<OpeningCandidate>();
+  // The latest review for a candidate at this opening version, if any.
+  const departureFor = (candidate: OpeningCandidate): PriorityDeparture | undefined =>
+    departures?.find((d) => d.caseId === candidate.caseId && d.openingVersion === candidates?.openingVersion && !d.offerId);
   const [responding, respond] = useState(false);
   const showDate = (value: string) => dateTime(value, api!.session.timeZone);
   const first = candidates?.items.find((candidate) => candidate.eligible);
@@ -68,9 +72,18 @@ export function LiveOpeningDetail({ id }: { id: string }) {
                 <strong>{candidate.caseLabel}</strong>
                 <small>{candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : words(candidate.priority)}</small>
               </span>
-              {canOffer && first?.caseId === candidate.caseId && candidate.originObservationId
-                ? <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>
-                : <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>}
+              {(() => {
+                const departure = departureFor(candidate);
+                if (canOffer && candidate.originObservationId && (first?.caseId === candidate.caseId || departure?.decision === 'approved')) {
+                  return <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>;
+                }
+                if (departure && !departure.decision) return <Pill tone="warn">Priority review pending</Pill>;
+                if (departure?.decision === 'declined') return <Pill tone="plain" >Review declined</Pill>;
+                if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
+                  return <Btn size="sm" onClick={() => ask(candidate)}>Ask to offer out of order</Btn>;
+                }
+                return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
+              })()}
             </div>)}</div>}
         </Section>
       </div>
@@ -87,6 +100,20 @@ export function LiveOpeningDetail({ id }: { id: string }) {
           api!.refresh();
         }}>
         <p className="body-sm">This records a provisional offer for the staffed opening. Use the authorised source to contact the patient and verify the recipient.</p>
+      </OperationForm>}
+    </Modal>
+    <Modal open={!!asking} title={asking && `Ask to offer ${asking.caseLabel} out of order`} onClose={() => ask(undefined)}
+      sub="A higher-priority patient is eligible for this time. A theatre manager reviews the reason before you can make this offer.">
+      {asking && candidates && <OperationForm label="Request priority review" onCancel={() => ask(undefined)}
+        onSubmit={async (values) => {
+          await api!.post(`/openings/${candidates.openingId}/priority-departures`,
+            { caseId: asking.caseId, reason: field(values, 'reason') }, candidates.openingVersion);
+          ask(undefined);
+          api!.refresh();
+        }}>
+        <Field label="Reason" hint="For example: the higher-priority patient cannot attend at this time, confirmed by their practice.">
+          <textarea name="reason" rows={3} required minLength={10} maxLength={500} />
+        </Field>
       </OperationForm>}
     </Modal>
     {offer && responding && <OfferResponse offer={offer} onClose={() => respond(false)} />}

@@ -17,6 +17,13 @@ export type CandidateScreen = Page<OpeningCandidate> & {
   openingId: string; openingVersion: number; policyId: string; destinationObservationId: string;
   serviceDate: string; usableUntil: string; holdReason: string | null; offersEnabled: boolean;
 };
+/** A request to offer an opening out of priority order, and its review. */
+export type PriorityDeparture = {
+  id: string; version: number; openingId: string; openingVersion: number; openingStart: string | null;
+  caseId: string; caseLabel: string; priority: string; reason: string; requestedBy: string; requestedById: string;
+  requestedAt: string; decision: 'approved' | 'declined' | null; decisionNote: string | null;
+  decidedBy: string | null; decidedAt: string | null; offerId: string | null;
+};
 export type MoveSummary = {
   moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact';
 };
@@ -52,6 +59,7 @@ export type OperationsData = {
   moves?: MoveSummary[];
   sourceIssues?: { source: SourceSummary; issues: SourceIssue[] }[];
   candidates?: CandidateScreen;
+  departures?: PriorityDeparture[];
   move?: MoveDetail;
   contact?: ContactDetail;
 };
@@ -100,6 +108,10 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
         const first = await api.get<CandidateScreen>(path);
         return { ...first, items: await collect(api, path, first), nextCursor: null };
       });
+      if (canOperate(api, 'create_offer')) {
+        load('departures', async () => (await api.get<{ items: PriorityDeparture[] }>('/priority-departures?state=all'))
+          .items.filter((item) => item.openingId === id));
+      }
     }
   }
 

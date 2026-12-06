@@ -7,6 +7,7 @@ import { Link } from '../router';
 import { Btn, Card, Check, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats, Dot } from '../ui/ui';
 import { Bars } from '../ui/Bars';
 import { LiveReports } from './financeReports';
+import { HandoverCard, LiveDuty, LiveReviews } from './manager-live';
 import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen } from './common';
 
 /* ---------- Today ---------- */
@@ -24,7 +25,7 @@ export function ManagerToday() {
     const moves = state.operations?.moves;
     const releaseTasks = open.filter((task) => task.kind === 'followup' && task.live?.bookingId);
     return <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name}.`} sub={longDay(state.clock)} />
+      <PageHead title={`${greeting(state.clock)}, ${me.name.replace(/\.$/, '')}.`} sub={longDay(state.clock)} />
       <Stats items={[
         { label: 'Staffed openings', value: openings?.length ?? '—', to: '/manager/releases' },
         { label: 'Overdue assigned tasks', value: overdue.length, to: '/manager/worklist', tone: overdue.length ? 'risk' : undefined },
@@ -38,6 +39,7 @@ export function ManagerToday() {
         {overdue.length ? <div className="rows">{overdue.map((task) =>
           <TaskRow key={task.id} t={task} onOpen={() => setSel(task)} />)}</div> : <Empty title="No overdue tasks" />}
       </Section>
+      <HandoverCard api={api} />
       <TaskSheet task={sel} onClose={() => setSel(null)} canManage />
     </>;
   }
@@ -192,7 +194,7 @@ export function Duty() {
   const [note, setNote] = useState(state.handover);
   const eligible = (duty: string) => staff.filter((s) => duty.includes('booker') ? s.role === 'booker' : duty.includes('Clinical') ? s.role === 'surgeon' : s.role === 'clerk' || s.role === 'manager');
   const unowned = state.tasks.filter((t) => isOpen(t) && !t.ownerId);
-  if (api) return <><PageHead title="Duty and handover" /><Empty title="Duty roster unavailable">The staff service has no shared duty roster or handover note. Use the worklist to hand over a specific task.</Empty></>;
+  if (api) return <LiveDuty api={api} />;
   return (
     <>
       <PageHead title="Duty and handover" sub="Every overdue task escalates to the person on duty. Uncertain moves stay visible across the shift change." />
@@ -239,7 +241,7 @@ export function Duty() {
 export function Reviews() {
   const { state, act, api } = useStore();
   const [notes, setNotes] = useState<Record<string, string>>({});
-  if (api) return <><PageHead title="Priority reviews" /><Empty title="Priority review queue unavailable">Offer decisions follow the current candidate checks and the facility’s priority policy.</Empty></>;
+  if (api) return <LiveReviews api={api} role="manager" />;
   return (
     <>
       <PageHead title="Priority reviews" sub="Offering someone ahead of a higher-priority, eligible patient needs a reason. Each one is reviewed here." />

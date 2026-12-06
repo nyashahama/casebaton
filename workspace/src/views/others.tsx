@@ -1,4 +1,5 @@
 import { navigate } from '../router';
+import { LiveAudit, LiveMembers } from './admin-live';
 import { useState } from 'react';
 import { useStore } from '../data/store';
 import { dayLabel, dayTime, greeting, longDay, rand, time, when } from '../data/time';
@@ -290,7 +291,7 @@ const capLabel: Record<Capability, string> = {
 
 export function Members() {
   const { api } = useStore();
-  return api ? <><PageHead title="Members" /><Empty title="Member administration is unavailable in the staff service." /></> : <DemoMembers />;
+  return api ? <LiveMembers api={api} /> : <DemoMembers />;
 }
 
 function DemoMembers() {
@@ -372,7 +373,7 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 
 export function Audit() {
   const { api } = useStore();
-  return api ? <><PageHead title="Audit log" /><Empty title="The audit log is unavailable in the staff workspace." /></> : <DemoAudit />;
+  return api ? <LiveAudit api={api} /> : <DemoAudit />;
 }
 
 function DemoAudit() {

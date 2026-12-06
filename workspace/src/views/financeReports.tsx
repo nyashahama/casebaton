@@ -3,6 +3,7 @@ import type { WorkspaceAPI } from '../data/api';
 import { formatReportMeasure, readCohorts, type ReportCohort, type ReportMeasure, type SessionReport } from '../data/finance';
 import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { labelOf } from './finance';
+import { CohortForm } from './register-live';
 
 type ReportRun = { runId: string; revision: number; sourceAsOf: string };
 type ReportDirectory = { cohorts: ReportCohort[]; error?: string };
@@ -14,6 +15,7 @@ function showError(error: unknown) {
 export function LiveReports({ api }: { api: WorkspaceAPI }) {
   const [directory, setDirectory] = useState<ReportDirectory>();
   const [selected, setSelected] = useState('');
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
     let active = true;
     void readCohorts(api).then((cohorts) => {
@@ -22,7 +24,7 @@ export function LiveReports({ api }: { api: WorkspaceAPI }) {
       if (active) setDirectory({ cohorts: [], error: showError(error) });
     });
     return () => { active = false; };
-  }, [api]);
+  }, [api, revision]);
 
   const cohorts = directory?.cohorts ?? [];
   const cohort = cohorts.find((item) => item.cohortId === selected) ?? cohorts[0];
@@ -30,6 +32,7 @@ export function LiveReports({ api }: { api: WorkspaceAPI }) {
   return (
     <>
       <PageHead title="Reports" sub="Facility aggregates for approved cohorts. Each revision uses a fixed source cutoff." />
+      {api.session.capabilities.includes('manage_report_cohort') && <CohortForm api={api} onSaved={() => setRevision((n) => n + 1)} />}
       {!directory ? <p role="status">Loading report cohorts…</p> : directory.error
         ? <Notice tone="risk">{directory.error}</Notice>
         : cohort ? <>

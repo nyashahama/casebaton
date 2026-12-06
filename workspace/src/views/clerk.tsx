@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { HandoverCard } from './manager-live';
 import { useStore, sessionOf, callOutcomeLabel } from '../data/store';
 import { person } from '../data/seed';
 import { ago, dayLabel, dayTime, greeting, longDay, time, when } from '../data/time';
@@ -23,7 +24,7 @@ export const Exceptions = () => useStore().api ? <LiveExceptions /> : <DemoExcep
 export const ImportList = () => useStore().api ? <LiveImportList /> : <DemoImportList />;
 
 function LiveClerkToday() {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const [selected, select] = useState<Task | null>(null);
   const open = state.tasks.filter(isOpen).sort(byDue);
   const { openings, offers, moves } = state.operations ?? {};
@@ -48,7 +49,7 @@ function LiveClerkToday() {
           <div className="rows">{booking.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div>
         </Section>}
       </div>
-      <aside className="split-side"><Section title="Next calls">
+      <aside className="split-side">{api && <HandoverCard api={api} />}<Section title="Next calls">
         {calls === undefined ? <Empty title="The contact queue is unavailable for this account" /> :
           calls.length ? <div className="rows">{calls.slice(0, 3).map((move) =>
             <Link className="row row-btn" key={move.moveId} to={`/clerk/calls?c=${move.moveId}`}>

@@ -28,7 +28,9 @@ type facilityProfile struct {
 		Namespace, Epoch, Owner, Deputy string
 		MaxAgeMinutes                   int
 	}
-	Grants             []grantProfile
+	Grants []grantProfile
+	// Profiles name staff and give the address used for staff email. Optional.
+	Profiles           []struct{ Subject, Name, Email string }
 	FundingAuthorities []struct {
 		Source, Issuer string
 		MaxAgeMinutes  int

@@ -67,6 +67,21 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/patient-contact/{attempt}/outcomes", s.withStaff("contact_outcome", recordPatientContact))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", reservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
+	// Site administration, duty, priority departures and the finance queue.
+	s.mux.HandleFunc("GET "+prefix+"/members", s.withStaff("staff_membership", listMembers))
+	s.mux.HandleFunc("POST "+prefix+"/members/{staff}/actions", s.withStaff("staff_membership", recordMemberAction))
+	s.mux.HandleFunc("POST "+prefix+"/invitations", s.withStaff("staff_invitation", s.inviteMember))
+	s.mux.HandleFunc("POST "+prefix+"/invitations/{invitation}/withdrawals", s.withStaff("staff_invitation", withdrawInvitation))
+	s.mux.HandleFunc("GET "+prefix+"/audit", s.withStaff("audit_event", readAuditLog))
+	s.mux.HandleFunc("GET "+prefix+"/duty", s.withStaff("duty_assignment", dutyRoster))
+	s.mux.HandleFunc("POST "+prefix+"/duty", s.withStaff("duty_assignment", assignDuty))
+	s.mux.HandleFunc("POST "+prefix+"/handover", s.withStaff("handover_note", saveHandover))
+	s.mux.HandleFunc("GET "+prefix+"/priority-departures", s.withStaff("priority_departure", listPriorityDepartures))
+	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/priority-departures", s.withStaff("priority_departure", requestPriorityDeparture))
+	s.mux.HandleFunc("POST "+prefix+"/priority-departures/{departure}/decisions", s.withStaff("priority_departure", decidePriorityDeparture))
+	s.mux.HandleFunc("GET "+prefix+"/finance/queue", s.withStaff("finance_queue", financeQueue))
+	s.mux.HandleFunc("POST "+prefix+"/finance/queries", s.withStaff("finance_query", raiseFinanceQuery))
+	s.mux.HandleFunc("POST "+prefix+"/finance/queries/{query}/answers", s.withStaff("finance_query", answerFinanceQuery))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		switch r.Header.Get("Command-Operation") {
 		case registerIntakeSessionOperation, registerIntakeCaseOperation, recordWaitingObservationOperation, registerBookingIdentityOperation:
@@ -119,6 +134,16 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 			return readOfferReceipt(r, tx, a, authorisePatientContactOperation)
 		case recordPatientContactOperation:
 			return readPatientContactOutcomeReceipt(r, tx, a)
+		case memberActionOperation, inviteMemberOperation, withdrawInviteOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, r.Header.Get("Command-Operation"), manageMembership)
+		case assignDutyOperation, saveHandoverOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, r.Header.Get("Command-Operation"), manageDuty)
+		case requestDepartureOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, requestDepartureOperation, createOfferOperation)
+		case decideDepartureOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, decideDepartureOperation, reviewPriorityDeparture)
+		case raiseQueryOperation, answerQueryOperation:
+			return readSiteCommandReceiptWithGrant(r, tx, a, r.Header.Get("Command-Operation"), manageFinanceQuery)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}

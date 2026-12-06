@@ -423,6 +423,8 @@ type Store = ReturnType<typeof useDemoStore> & {
     session?: LiveSession;
     signInUrl?: string;
     pending: boolean;
+    /** The session expired while the workspace was open. */
+    ended: boolean;
     error?: string;
     loadError?: string;
     retry(): void;
@@ -436,6 +438,7 @@ function useLiveStore(): Store {
   const [session, setSession] = useState<LiveSession>();
   const [signInUrl, setSignInUrl] = useState<string>();
   const [pending, setPending] = useState(true);
+  const [ended, setEnded] = useState(false);
   const [error, setError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
   const [loaded, setLoaded] = useState<{ path: string; state: State }>();
@@ -454,16 +457,22 @@ function useLiveStore(): Store {
     setLoaded(undefined);
     setToasts([]);
   }, []);
+  // Whether this tab had a session, so a later 401 reads as an ended session, not a first visit.
+  const hadSession = useRef(false);
   const recoverSession = useCallback(async () => {
     try {
       const next = await readSession();
       setSignInUrl(next.signInUrl);
       setSession((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+      hadSession.current = true;
+      setEnded(false);
       setError(undefined);
       return next;
     } catch (failure) {
       clear();
       if (failure instanceof ApiError && failure.status === 401) {
+        if (hadSession.current) setEnded(true);
+        hadSession.current = false;
         setError(undefined);
         setSignInUrl(failure.problem.signInUrl);
       } else {
@@ -473,7 +482,7 @@ function useLiveStore(): Store {
       setPending(false);
     }
   }, [clear]);
-  const expired = useCallback(() => { clear(); void recoverSession(); }, [clear, recoverSession]);
+  const expired = useCallback(() => { clear(); setEnded(true); void recoverSession(); }, [clear, recoverSession]);
   const api = useMemo(() => session ? workspaceAPI(session, refresh, expired) : undefined, [session, refresh, expired]);
 
   useEffect(() => {
@@ -512,13 +521,13 @@ function useLiveStore(): Store {
     queryEntry: unavailable, setDisposition: unavailable, setGrants: unavailable, setMemberStatus: unavailable,
     invite: unavailable,
   };
-  const name = session?.subject ?? '';
+  const name = session?.name || session?.subject || '';
   const me = {
     id: session?.staffId ?? '', name, initials: name.split(/[ .@-]/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join(''),
     role: role ?? session?.roles[0] ?? 'clerk', title: role ? roles[role].label : '',
   };
   return { state, act, me, toasts, api, live: {
-    session, signInUrl, pending, error, loadError, retry: () => session ? refresh() : void recoverSession(),
+    session, signInUrl, pending, ended, error, loadError, retry: () => session ? refresh() : void recoverSession(),
     async signIn(username, password) {
       await request('/v1/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }) });
@@ -535,7 +544,8 @@ function useLiveStore(): Store {
         }
       }
       clear();
-      navigate('/');
+      hadSession.current = false;
+      navigate('/?signin=signed_out');
     },
   } };
 }

@@ -8,7 +8,7 @@ type Variant = 'hero' | 'page' | 'standby' | 'off' | 'card';
 export function TheatreLight({ variant = 'hero' }: { variant?: Variant }) {
   return (
     <div className={`theatre-light is-${variant}`} aria-hidden="true">
-      <img className="theatre-lamp" src="/lamp.svg" alt="" width="220" height="96" />
+      <img className="theatre-lamp" src={`${import.meta.env.BASE_URL}lamp.svg`} alt="" width="220" height="96" />
       <div className="theatre-cone" />
     </div>
   );
