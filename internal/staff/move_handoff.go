@@ -47,7 +47,7 @@ func (s *server) issueMoveInstruction(r *http.Request, tx *sql.Tx, a Actor) (Rep
 
 func (s *server) tryMoveHandoff(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord) (*oneTimeMoveInstruction, error) {
 	ctx := r.Context()
-	if m.State != "submitted" || m.executorID == nil || *m.executorID != a.StaffID || s.site.BookingJournal == nil {
+	if a.EffectsFenced || m.State != "submitted" || m.executorID == nil || *m.executorID != a.StaffID || s.site.BookingJournal == nil {
 		return nil, nil
 	}
 	var attempt string

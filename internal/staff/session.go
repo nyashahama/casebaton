@@ -39,6 +39,11 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
+	generation, err := s.staffGeneration(ctx)
+	if err != nil {
+		sendError(w, err, r.Pattern)
+		return
+	}
 	tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
 	if err != nil {
 		sendError(w, err, r.Pattern)
@@ -49,9 +54,9 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	// Create the session only for a live staff identity at the configured site.
 	var staffID string
 	err = tx.QueryRowContext(ctx, `INSERT INTO staff_session(facility_id,staff_id,token_digest,csrf_digest,recovery_generation,expires_at)
-        SELECT facility_id,id,$4,$5,1,now()+interval '8 hours' FROM staff
+        SELECT facility_id,id,$4,$5,$6,now()+interval '8 hours' FROM staff
         WHERE facility_id=$1 AND issuer=$2 AND subject=$3 AND principal_kind='staff' AND inactive_at IS NULL
-        RETURNING staff_id`, s.site.FacilityID, localIssuer, input.Username, digest(token), digest(csrfToken(token))).Scan(&staffID)
+        RETURNING staff_id`, s.site.FacilityID, localIssuer, input.Username, digest(token), digest(csrfToken(token)), generation).Scan(&staffID)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(401, "invalid_login")
 	}
@@ -68,11 +73,15 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) actor(ctx context.Context, tx *sql.Tx, token string, r *http.Request) (Actor, error) {
 	a := Actor{FacilityID: s.site.FacilityID, FacilityCode: s.site.FacilityCode}
+	generation, err := s.staffGeneration(ctx)
+	if err != nil {
+		return a, err
+	}
 	var csrf []byte
 	// A concurrent sign-out must finish before this request or wait for its commit.
-	err := tx.QueryRowContext(ctx, `SELECT u.id,u.subject,k.csrf_digest,k.recovery_generation FROM staff_session k JOIN staff u ON (u.facility_id,u.id)=(k.facility_id,k.staff_id)
+	err = tx.QueryRowContext(ctx, `SELECT u.id,u.subject,k.csrf_digest,k.recovery_generation FROM staff_session k JOIN staff u ON (u.facility_id,u.id)=(k.facility_id,k.staff_id)
         WHERE k.facility_id=$1 AND k.token_digest=$2 AND k.revoked_at IS NULL AND k.expires_at>clock_timestamp()
-          AND k.recovery_generation=1 AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token)).Scan(&a.StaffID, &a.Subject, &csrf, &a.RecoveryGeneration)
+          AND k.recovery_generation=$3 AND u.inactive_at IS NULL FOR SHARE OF k`, a.FacilityID, digest(token), generation).Scan(&a.StaffID, &a.Subject, &csrf, &a.RecoveryGeneration)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, problem(401, "sign_in_required")
 	}
@@ -81,6 +90,16 @@ func (s *server) actor(ctx context.Context, tx *sql.Tx, token string, r *http.Re
 	}
 	if r.Method != "GET" && r.Method != "HEAD" && subtle.ConstantTimeCompare(digest(r.Header.Get("X-CSRF-Token")), csrf) != 1 {
 		return a, problem(403, "csrf_required")
+	}
+	// A new journal generation is closed to effects until the current database has passed readback.
+	err = tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT FROM recovery_gate WHERE facility_id=$1 AND generation>$2)
+		    OR ($2>1 AND NOT EXISTS (
+			SELECT FROM recovery_gate WHERE (facility_id,generation)=($1,$2) AND released_at IS NOT NULL
+		))
+	`, a.FacilityID, generation).Scan(&a.EffectsFenced)
+	if err != nil {
+		return a, err
 	}
 	return a, nil
 }

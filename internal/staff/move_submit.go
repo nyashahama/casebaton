@@ -90,6 +90,9 @@ func moveEligibility(ctx context.Context, tx *sql.Tx, a Actor, o offerRecord) (s
 
 func recordMoveSubmission(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, input moveSubmission) (siteCommandResult, error) {
 	var result siteCommandResult
+	if err := requireEffectsOpen(a); err != nil {
+		return result, err
+	}
 	if m.State != "prepared" {
 		return result, problem(http.StatusConflict, "move_not_prepared")
 	}

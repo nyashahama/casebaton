@@ -11,6 +11,7 @@ import (
 
 // Actor comes from the staff session. Request fields cannot select an identity.
 type Actor struct {
+	EffectsFenced                              bool
 	FacilityID, FacilityCode, StaffID, Subject string
 	RecoveryGeneration                         int64
 }
