@@ -229,7 +229,7 @@ func TestOpeningRecordsReadinessEvidence(t *testing.T) {
 		VALUES (id(1),id(41),id(821),1,'opted_in','patient','checked','phone','verified-phone',id(10));
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 		SELECT id(1),id(10),capability,'coordinator','facility',id(13),now()
-		FROM unnest(ARRAY['review_opening_candidates','create_offer','verify_clinical','verify_anaesthesia','verify_resources']) capability;
+		FROM unnest(ARRAY['review_opening_candidates','create_offer','manage_task','verify_clinical','verify_anaesthesia','verify_resources']) capability;
 	`)
 	clerk := openingTestCall(t, runtime, "clerk")
 	liaison := openingTestCall(t, runtime, "liaison")
@@ -280,4 +280,38 @@ func TestOpeningRecordsReadinessEvidence(t *testing.T) {
 	if offer["state"] != "open" {
 		t.Fatalf("API-recorded evidence did not support an offer: %v", offer)
 	}
+	bookingID := fundingTestID(61)
+	booking := clerk("GET", path+"?bookingId="+bookingID, "", "", "", 200)
+	bookingDay := booking["bookingDate"].(string)
+	bookingProof := strings.Replace(proof("clinical", "verified", "left"), day, bookingDay, -1)
+	bookingProof = strings.Replace(bookingProof, fmt.Sprintf(`"openingId":%q,"openingVersion":1`, opening),
+		fmt.Sprintf(`"bookingId":%q`, bookingID), 1)
+	version = fmt.Sprintf(`"%.0f"`, booking["caseVersion"])
+	bookingSave := clerk("POST", path+"/evidence", bookingProof, version, "verified-booking", 200)
+	taskPath := "/tasks/" + bookingSave["taskId"].(string)
+	baseline := clerk("GET", taskPath, "", "", "", 200)
+	if baseline["state"] != "resolved" || baseline["evidenceId"] != bookingSave["evidenceId"] {
+		t.Fatalf("booking proof did not resolve its own task: %v", baseline)
+	}
+	fundingTestExec(t, admin, `
+		INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,source_observation_id,room_id,surgeon_id,
+		    slot,listed_procedure,listed_side,disposition)
+		SELECT facility_id,id(899),booking_id,case_id,session_id,source_observation_id,room_id,id(113),slot,listed_procedure,listed_side,disposition
+		FROM booking_observation WHERE booking_observation.id=id(71);
+		UPDATE booking SET current_observation_id=id(899) WHERE booking.id=id(61);
+	`)
+	changed := clerk("GET", taskPath, "", "", "", 200)
+	if changed["state"] != "open" || changed["evidenceId"] != nil || changed["version"] != baseline["version"].(float64)+1 {
+		t.Fatalf("new provider did not reopen the booking check: %v", changed)
+	}
+	version = fmt.Sprintf(`"%.0f"`, bookingSave["caseVersion"])
+	clerk("POST", path+"/evidence", bookingProof, version, "old-provider-and-version", 412)
+	booking = clerk("GET", path+"?bookingId="+bookingID, "", "", "", 200)
+	version = fmt.Sprintf(`"%.0f"`, booking["caseVersion"])
+	clerk("POST", path+"/evidence", bookingProof, version, "old-provider", 422)
+	unchanged := clerk("GET", taskPath, "", "", "", 200)
+	if unchanged["version"] != changed["version"] {
+		t.Fatalf("rejected old provider save changed the task revision: %v", unchanged)
+	}
+
 }
