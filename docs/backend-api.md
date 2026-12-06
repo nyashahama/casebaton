@@ -8,6 +8,12 @@ Use the quoted `ETag` as `If-Match` on versioned writes. Errors return a JSON `c
 
 Run `make test-api` to see the observed HTTP statuses for every route. It checks each route with a signed-in synthetic workflow over loopback HTTP, then verifies the signed-out response against the running staff binary. `make test` also checks the database schema, restore, concurrent claims and receipt recovery.
 
+## Publish a theatre list
+
+Send `POST /imports` with the source's `import_list` grant and a multipart form containing `manifest` (JSON) and `roster` (CSV). In a browser, append the roster as its original `File`, or as a `Blob` built from the exact bytes used for the manifest's SHA-256 digest. A string form field can change the line endings and produce `digest_mismatch`. The roster accepts `booked`, `cancelled` and `deferred`. [Manifest and roster fields](../design/list-and-funding.md#what-the-clerk-uploads)
+
+A `202` means the service saved the upload. Poll the returned `statusUrl` until `state` is `published` or `rejected`. A rejected revision leaves the last published list in place. Recover the submission with `Command-Operation: import_list`.
+
 ## Find source and session IDs
 
 `GET /sources` returns source IDs, source references, active epoch IDs and keys, and the scheduled sessions in the caller's source scope. Session entries include the UUID and source reference, dates, room and provider references. Use the source UUID in source-review paths and the session UUID in report cohorts. The default session window runs from 14 days ago through 60 days ahead in facility time. Send both `from` and `through` as dates to pick another window of up to 366 days.
