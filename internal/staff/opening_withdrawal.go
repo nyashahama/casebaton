@@ -1,6 +1,7 @@
 package staff
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -72,15 +73,46 @@ func withdrawOpening(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if err != nil {
 			return siteCommandResult{}, err
 		}
-		// Keep an accepted move and its claims until staff establish the hospital outcome.
-		var moves int
-		err = tx.QueryRowContext(ctx, `
-			SELECT count(*) FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
-			WHERE (o.facility_id,o.opening_id)=($1,$2) AND m.state IN ('prepared','submitted','unknown','conflict')
-		`, a.FacilityID, id).Scan(&moves)
+		moves, err := reviewMovesForWithdrawnOpening(ctx, tx, a, id, input.Reason)
 		return siteCommandResult{target: id, body: map[string]any{
 			"openingId": id, "state": "withdrawn", "version": current + 1,
 			"offersClosed": offers, "movesToReview": moves,
 		}}, err
 	})
+}
+
+// The caller holds the opening lock. Move commands take that same lock before changing a move.
+func reviewMovesForWithdrawnOpening(ctx context.Context, tx *sql.Tx, a Actor, openingID, reason string) (int, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT m.id,m.case_id,m.state,m.reconciliation_owner_staff_id
+		FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
+		WHERE (o.facility_id,o.opening_id)=($1,$2) AND m.state IN ('prepared','submitted','unknown','conflict')
+		ORDER BY m.case_id,m.id
+	`, a.FacilityID, openingID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	var moves []moveRecord
+	for rows.Next() {
+		var m moveRecord
+		if err := rows.Scan(&m.ID, &m.CaseID, &m.State, &m.ownerID); err != nil {
+			return 0, err
+		}
+		moves = append(moves, m)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	pending := 0
+	for i := range moves {
+		if _, _, err := deferMoveForReview(ctx, tx, a, &moves[i], openingID, reason); err != nil {
+			return 0, err
+		}
+		if moves[i].State != "withdrawn" {
+			pending++
+		}
+	}
+	return pending, nil
 }

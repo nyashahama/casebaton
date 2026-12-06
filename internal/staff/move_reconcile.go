@@ -108,6 +108,14 @@ func recordMoveReconciliation(ctx context.Context, tx *sql.Tx, a Actor, m moveRe
 	var supervisor, patientTask, displacementTask *string
 	var nextReview *time.Time
 	var moveTask *string
+	var openingWithdrawn bool
+	if input.Outcome == "confirmed" {
+		err := tx.QueryRowContext(ctx, "SELECT state='withdrawn' FROM opening WHERE (facility_id,id)=($1,$2)",
+			a.FacilityID, o.OpeningID).Scan(&openingWithdrawn)
+		if err != nil {
+			return result, err
+		}
+	}
 	unresolved := input.Outcome == "unknown" || input.Outcome == "conflict"
 	if unresolved {
 		task, due, err := openMoveTask(ctx, tx, a, m, o.OpeningID, "move_reconciliation", nil)
@@ -142,15 +150,23 @@ func recordMoveReconciliation(ctx context.Context, tx *sql.Tx, a Actor, m moveRe
 				return result, err
 			}
 		}
+		if openingWithdrawn {
+			reason := "opening_withdrawn"
+			task, due, err := openMoveTask(ctx, tx, a, m, o.OpeningID, patientContactTaskKind, &reason)
+			if err != nil {
+				return result, err
+			}
+			patientTask, moveTask, nextReview = &task, &task, &due
+		}
 	}
 
 	var reconciliationID string
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO move_reconciliation (facility_id,move_id,outcome,origin_endpoint_id,destination_endpoint_id,verified_by_staff_id,
 		    finality_ref,final_arrangement_endpoint_id,supervisor_staff_id,patient_follow_up_task_id,displacement_follow_up_task_id,confirmation_suppressed)
-		VALUES ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,$9,$10,$11,$3='superseded') RETURNING id
+		VALUES ($1,$2,$3,$4,$5,$6,nullif($7,''),$8,$9,$10,$11,$12) RETURNING id
 	`, a.FacilityID, m.ID, input.Outcome, origin, destination, a.StaffID, input.FinalityRef, alternative,
-		supervisor, patientTask, displacementTask).Scan(&reconciliationID)
+		supervisor, patientTask, displacementTask, openingWithdrawn || input.Outcome == "superseded").Scan(&reconciliationID)
 	if err != nil {
 		return result, err
 	}
@@ -204,14 +220,7 @@ func withdrawPreparedMove(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 			return siteCommandResult{}, problem(http.StatusConflict, "move_not_prepared")
 		}
 		ctx := r.Context()
-		task, due, err := openMoveTask(ctx, tx, a, m, o.OpeningID, "move_withdrawal_follow_up", &input.Reason)
-		if err != nil {
-			return siteCommandResult{}, err
-		}
-		err = tx.QueryRowContext(ctx, `
-			UPDATE booking_move SET state='withdrawn',version=version+1,follow_up_task_id=$3
-			WHERE (facility_id,id)=($1,$2) RETURNING state,version
-		`, a.FacilityID, m.ID, task).Scan(&m.State, &m.Version)
+		task, due, err := deferMoveForReview(ctx, tx, a, &m, o.OpeningID, input.Reason)
 		if err != nil {
 			return siteCommandResult{}, err
 		}
@@ -219,4 +228,21 @@ func withdrawPreparedMove(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		body["followUpTaskId"], body["nextReviewAt"] = task, due
 		return siteCommandResult{target: m.ID, body: body}, nil
 	})
+}
+
+// A prepared move can be withdrawn. Once submitted, keep its state and claims until readback.
+func deferMoveForReview(ctx context.Context, tx *sql.Tx, a Actor, m *moveRecord, openingID, reason string) (string, time.Time, error) {
+	state, kind := m.State, "move_reconciliation"
+	if state == "prepared" {
+		state, kind = "withdrawn", "move_withdrawal_follow_up"
+	}
+	task, due, err := openMoveTask(ctx, tx, a, *m, openingID, kind, &reason)
+	if err != nil {
+		return "", time.Time{}, err
+	}
+	err = tx.QueryRowContext(ctx, `
+		UPDATE booking_move SET state=$3,version=version+1,follow_up_task_id=$4
+		WHERE (facility_id,id)=($1,$2) RETURNING state,version
+	`, a.FacilityID, m.ID, state, task).Scan(&m.State, &m.Version)
+	return task, due, err
 }

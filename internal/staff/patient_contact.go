@@ -66,6 +66,7 @@ func loadContactFacts(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o 
 		       least(clock_timestamp()+interval '2 minutes',lower(observed.slot),
 		             e.observed_at+src.list_max_age,source.observed_at+src.list_max_age),
 		       CASE
+		           WHEN n.state='withdrawn' THEN 'opening_withdrawn'
 		           WHEN has_contact_hold(b.facility_id,b.case_id) OR r.confirmation_suppressed THEN 'contact_held'
 		           WHEN EXISTS (
 		               SELECT FROM readiness_evidence adverse
@@ -77,6 +78,7 @@ func loadContactFacts(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o 
 		                     WHERE (newer.facility_id,newer.supersedes_id)=(adverse.facility_id,adverse.id))
 		           ) THEN 'contact_held'
 		           WHEN b.current_observation_id IS DISTINCT FROM observed.id THEN 'booking_changed'
+		           WHEN has_other_current_booking(b.facility_id,b.case_id,b.id) THEN 'booking_conflict'
 		           WHEN observed.disposition <> 'booked' OR observed.listed_procedure IS DISTINCT FROM c.procedure_code
 		             OR observed.listed_side IS DISTINCT FROM c.side OR NOT epoch.active OR src.list_max_age IS NULL
 		             OR EXISTS (SELECT FROM source_issue issue
@@ -96,6 +98,7 @@ func loadContactFacts(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o 
 		JOIN booking b ON (b.facility_id,b.id)=(observed.facility_id,observed.booking_id)
 		JOIN operative_case c ON (c.facility_id,c.id)=(b.facility_id,b.case_id)
 		JOIN facility ON facility.id=b.facility_id
+		JOIN opening n ON (n.facility_id,n.id)=(r.facility_id,$4)
 		JOIN source_observation source ON (source.facility_id,source.id)=(e.facility_id,e.source_observation_id)
 		JOIN source_epoch epoch ON (epoch.facility_id,epoch.id)=(source.facility_id,source.epoch_id)
 		JOIN source_system src ON (src.facility_id,src.id)=(epoch.facility_id,epoch.source_id)
