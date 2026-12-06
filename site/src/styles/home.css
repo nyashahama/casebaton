@@ -77,38 +77,98 @@
 .statement-close svg { flex: none; color: var(--ink-2); }
 @media (min-width: 760px) { .moments { grid-template-columns: repeat(3, 1fr); } }
 
-/* ---------- Walkthrough ---------- */
+/* ---------- Walkthrough: the light follows the baton ---------- */
 
-.walk { display: grid; gap: 24px; }
+.walk { display: grid; gap: 24px; --p: 0; }
 .walk-step { display: grid; gap: 16px; }
 .walk-card {
   background: var(--surface); border-radius: var(--r); padding: 20px 20px 22px;
   display: grid; gap: 12px; align-content: start;
-  transition: background-color 0.5s var(--ease), opacity 0.5s var(--ease);
+  transition: background-color 0.5s var(--ease), opacity 0.5s var(--ease), box-shadow 0.5s var(--ease);
 }
 .walk-card h3 { font-size: 1.125rem; line-height: 1.25; }
+.walk-owner { display: flex; align-items: center; gap: 8px; font-size: var(--t-micro); color: var(--ink-3); }
+.walk-owner strong { color: var(--ink); font-weight: 600; }
+.walk-owner .ref { margin-left: auto; color: var(--ink-3); }
+.walk-owner-lamp { width: 7px; height: 7px; border-radius: 50%; background: var(--surface-3); transition: background-color 0.4s, box-shadow 0.4s; }
+.walk-step.is-active .walk-owner-lamp { background: var(--signal-ink); box-shadow: 0 0 0 3px var(--signal-wash), 0 0 14px rgb(111 220 205 / 0.7); }
 .walk-points { display: grid; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
 .walk-points li { position: relative; padding-left: 16px; font-size: var(--t-small); color: var(--ink-2); line-height: 1.4; }
 .walk-points li::before { content: ''; position: absolute; left: 0; top: 0.55em; width: 6px; height: 6px; border-radius: 2px; background: var(--ink-deco); }
 .walk-stage { display: none; }
 
 @media (min-width: 1000px) {
-  .walk { grid-template-columns: 300px 1fr; gap: 20px; }
-  .walk-steps { display: grid; gap: 0; padding-bottom: 20vh; }
-  .walk-step { min-height: 72vh; align-content: center; }
-  .walk-step:first-child { min-height: 56vh; align-content: start; }
-  .walk-card { opacity: 0.4; }
-  .walk-step.is-active .walk-card { opacity: 1; background: var(--surface-2); }
+  .walk { grid-template-columns: 300px 1fr; gap: 28px; }
+  .walk-steps { display: grid; gap: 0; padding-bottom: 24vh; }
+  .walk-step { min-height: 78vh; align-content: center; }
+  .walk-step:first-child { min-height: 62vh; align-content: center; }
+  .walk-card { opacity: 0.38; }
+  .walk-step.is-active .walk-card { opacity: 1; background: var(--surface-2); box-shadow: inset 0 1px 0 rgb(205 236 230 / 0.08); }
   .walk-inline { display: none; }
   .walk-stage { display: block; }
-  .walk-sticky { position: sticky; top: calc(var(--nav-h) + 32px); }
-  .walk-frames { display: grid; }
-  .walk-frame { grid-area: 1 / 1; opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(6px); transition: opacity 0.6s var(--ease-out), transform 0.7s var(--ease-out), filter 0.6s var(--ease-out); pointer-events: none; }
-  .walk-frame.is-active { opacity: 1; transform: none; filter: none; }
-  .walk-glow { position: absolute; inset: -12% -6% auto; height: 70%; z-index: -1; background: radial-gradient(50% 50% at 50% 50%, rgb(47 197 179 / 0.12), transparent 70%); filter: blur(30px); }
-  .walk-progress { display: flex; gap: 6px; justify-content: center; margin-top: 18px; }
-  .walk-progress li { width: 18px; height: 3px; border-radius: 3px; background: var(--surface-3); transition: background-color 0.4s, width 0.4s var(--ease-out); }
-  .walk-progress li.is-active { width: 32px; background: var(--ink-2); }
+  .walk-sticky { position: sticky; top: calc(var(--nav-h) + 20px); display: grid; gap: 0; }
+
+  /* The gantry: clock, then the rail of four owner lamps. */
+  .walk-gantry { padding: 0 6% 0; }
+  .walk-clock { display: flex; align-items: baseline; gap: 12px; font-size: var(--t-micro); color: var(--ink-3); }
+  .walk-clock-time { font-size: 0.9375rem; font-weight: 600; color: var(--ink); min-width: 3.2em; }
+  .walk-holder { margin-left: auto; }
+  .walk-holder strong { color: var(--signal-ink); font-weight: 600; }
+
+  .walk-rail { position: relative; height: 64px; margin-top: 18px; }
+  .walk-rail::before, .walk-rail-lit {
+    content: ''; position: absolute; left: 0; right: 0; top: 6px; height: 2px; border-radius: 2px;
+    background: var(--surface-3);
+  }
+  .walk-rail-lit { right: auto; width: calc(var(--p) * 100%); background: linear-gradient(90deg, rgb(47 197 179 / 0.25), var(--signal)); }
+  .walk-bead {
+    position: absolute; top: 2px; left: calc(var(--p) * 100%); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%;
+    background: #e9fbf8; box-shadow: 0 0 0 4px rgb(47 197 179 / 0.25), 0 0 22px 4px rgb(111 220 205 / 0.75);
+  }
+  .walk-lamp {
+    position: absolute; top: 0; left: calc(var(--i) / (var(--n) - 1) * 100%);
+    display: grid; justify-items: center; gap: 10px; transform: translateX(-50%);
+  }
+  .walk-lamp:first-of-type { justify-items: start; transform: translateX(-7px); }
+  .walk-lamp:last-of-type { justify-items: end; transform: translateX(calc(-100% + 7px)); }
+  .walk-lamp-head {
+    width: 14px; height: 14px; border-radius: 50%;
+    background: #1a1f1e; box-shadow: inset 0 0 0 1.5px #3a4140;
+    transition: background-color 0.4s var(--ease), box-shadow 0.4s var(--ease);
+  }
+  .walk-lamp.is-done .walk-lamp-head { background: #1f3a36; box-shadow: inset 0 0 0 1.5px rgb(47 197 179 / 0.5); }
+  .walk-lamp.is-on .walk-lamp-head { background: #effcfa; box-shadow: 0 0 0 4px rgb(47 197 179 / 0.22), 0 0 26px 6px rgb(160 235 225 / 0.55); }
+  .walk-lamp-label { display: grid; justify-items: inherit; font-size: var(--t-micro); color: var(--ink-3); white-space: nowrap; transition: color 0.4s; }
+  .walk-lamp-label .ref { font-size: 0.6875rem; color: var(--ink-4); }
+  .walk-lamp.is-on .walk-lamp-label { color: var(--ink); }
+
+  /* The beam: from the bead down onto the screen, sliding with it. */
+  .walk-scene { position: relative; isolation: isolate; padding-top: 14px; }
+  /* Where the light meets the screen: a glint on its top edge. */
+  .walk-frames::before {
+    content: ''; position: absolute; z-index: 3; top: 0; left: 0; right: 0; height: 1px; pointer-events: none;
+    background: radial-gradient(18% 100% at calc(6% + var(--p) * 88%) 50%, rgb(230 250 246 / 0.9), transparent 100%);
+  }
+  .walk-beam {
+    position: absolute; z-index: -1; top: -56px; height: 120%;
+    left: calc(6% + var(--p) * 88%); width: 70%; transform: translateX(-50%);
+    background: conic-gradient(from 180deg at 50% 0%, transparent 156deg, rgb(205 236 230 / 0.09) 168deg, rgb(225 246 242 / 0.17) 180deg, rgb(205 236 230 / 0.09) 192deg, transparent 204deg);
+    mask-image: linear-gradient(to bottom, #000 30%, transparent 90%);
+    -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 90%);
+    pointer-events: none;
+  }
+  .walk-frames { position: relative; display: grid; border-radius: var(--r-lg); box-shadow: 0 40px 80px -40px rgb(0 0 0 / 0.9); }
+  .walk-frame { grid-area: 1 / 1; opacity: 0; filter: brightness(0.35); transition: opacity 0.45s var(--ease-out), filter 0.7s var(--ease-out); pointer-events: none; }
+  .walk-frame.is-active { opacity: 1; filter: none; }
+  /* Light falling on the screen itself, centred under the bead. */
+  .walk-pool {
+    grid-area: 1 / 1; position: relative; z-index: 2; pointer-events: none; border-radius: inherit;
+    background: radial-gradient(34% 60% at calc(6% + var(--p) * 88%) 0%, rgb(220 245 240 / 0.15), transparent 72%);
+    mix-blend-mode: screen;
+  }
+}
+@media (min-width: 1000px) and (prefers-reduced-motion: reduce) {
+  .walk-frame, .walk-lamp-head, .walk-card { transition: none; }
 }
 
 /* ---------- Feature carousel ---------- */

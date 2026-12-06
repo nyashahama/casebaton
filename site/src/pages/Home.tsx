@@ -14,25 +14,25 @@ const moments = [
 
 const steps: Step[] = [
   {
-    id: 'worklist', n: '01', tag: 'Release',
+    id: 'worklist', n: '01', tag: 'Release', owner: 'Theatre manager', time: '13:40',
     title: 'Every task has one owner and a due time.',
     body: 'Overdue work first, then upcoming deadlines, then list order. Each row shows who owns it and when the hospital list was last checked.',
     points: ['Releases confirmed as staffed before anyone is offered', 'Source freshness on every row'],
   },
   {
-    id: 'reserve', n: '02', tag: 'Offer',
+    id: 'reserve', n: '02', tag: 'Offer', owner: 'Theatre clerk', time: '14:02',
     title: 'Offer the opening to a patient who is ready.',
     body: 'Opted-in patients in clinical priority order, screened for funding, lens, team, anaesthesia and the new date. Every exclusion is explained.',
     points: ['One offer at a time', 'A decline or expiry keeps the existing place'],
   },
   {
-    id: 'move', n: '03', tag: 'Move',
+    id: 'move', n: '03', tag: 'Move', owner: 'Hospital booker', time: '14:06',
     title: 'The hospital changes the booking. CaseBaton checks both ends.',
     body: 'A named booker changes the official list with their own identity. If the reply goes missing, both places stay held and a duty owner takes over.',
     points: ['Unknown is a state, not a guess', 'Claims persist until reconciled'],
   },
   {
-    id: 'call', n: '04', tag: 'Call',
+    id: 'call', n: '04', tag: 'Call', owner: 'Coordinator', time: '14:25',
     title: 'Say only what the hospital has confirmed.',
     body: 'The coordinator checks the recipient and contact holds, then reads scripted wording for exactly what the hospital record shows.',
     points: ['No call before verification', 'Every outcome logged with its owner'],
