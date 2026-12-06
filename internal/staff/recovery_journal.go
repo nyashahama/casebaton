@@ -45,7 +45,7 @@ func (j *DirectoryBookingJournal) markers(ctx context.Context, facilityID string
 			continue
 		}
 		key, kind, matches := strings.Cut(suffix, ".")
-		if !matches || !fundingUUID.MatchString(key) || (kind != "booking" && kind != "contact") {
+		if !matches || !uuidPattern.MatchString(key) || (kind != "booking" && kind != "contact") {
 			continue
 		}
 		info, err := file.Info()

@@ -95,7 +95,7 @@ func TestFundingWorklistEmptyFacility(t *testing.T) {
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 		VALUES (id(2),id(10),'view_worklist','clerk','facility',id(10),now());
 	`)
-	site := LocalSite{FacilityID: fundingTestID(2), FacilityCode: "F2", Accounts: testStaffAccounts("clerk")}
+	site := Site{FacilityID: fundingTestID(2), FacilityCode: "F2", Accounts: testStaffAccounts("clerk")}
 	send := staffHTTPTestClient(t, Handler(runtime, site, fstest.MapFS{}))
 	cookie := signInTestStaff(t, send, "clerk", site.Accounts["clerk"])
 	request := httptest.NewRequest("GET", "http://localhost/v1/facilities/F2/worklist", nil)

@@ -33,7 +33,7 @@ func TestOpeningRecoveryFencesOldSessionsAndLostEffects(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
 	old := staffTestRequestForSite(t, runtime, "booker", site)
 	request := func(send staffTestSender, method, path, body, version, key, operation string, status int) map[string]any {
 		t.Helper()

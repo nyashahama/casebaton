@@ -51,7 +51,7 @@ type financePostingInput struct {
 
 func outcomeID(value *string, required bool) bool {
 	*value = strings.ToLower(*value)
-	return (!required && *value == "") || fundingUUID.MatchString(*value)
+	return (!required && *value == "") || uuidPattern.MatchString(*value)
 }
 
 func outcomeReference(value *string, required bool) bool {
@@ -159,7 +159,7 @@ func postCaseOutcome(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 			current = version
 		}
 	}
-	expected, err := fundingExpectedVersion(r)
+	expected, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -220,7 +220,7 @@ func caseOutcomeReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) 
 		capability = financePostingOperation
 	}
 	for _, id := range caseIDs {
-		if err := holdFundingCaseAccess(r.Context(), tx, a, capability, id); err != nil {
+		if err := holdCaseAccess(r.Context(), tx, a, capability, id); err != nil {
 			return Reply{}, err
 		}
 	}

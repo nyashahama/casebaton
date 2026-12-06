@@ -1,9 +1,9 @@
-// Package staff serves the theatre clerk and funding liaison from one site.
 package staff
 
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -90,4 +90,19 @@ func requireCase(ctx context.Context, tx *sql.Tx, a Actor, capability, caseID st
 		return problem(403, "not_permitted")
 	}
 	return nil
+}
+
+// holdCaseAccess locks the case row before checking access, because a practice can change
+// while the grant and assignment are still active.
+func holdCaseAccess(ctx context.Context, tx *sql.Tx, a Actor, capability, caseID string) error {
+	var found string
+	err := tx.QueryRowContext(ctx, "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR SHARE",
+		a.FacilityID, caseID).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return problem(404, "not_found")
+	}
+	if err != nil {
+		return err
+	}
+	return requireCase(ctx, tx, a, capability, caseID)
 }

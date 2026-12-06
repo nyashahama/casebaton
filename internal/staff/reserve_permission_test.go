@@ -14,7 +14,7 @@ func TestReservePermissionWorkflow(t *testing.T) {
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 		VALUES (id(1),id(10),'record_reserve_permission','clerk','facility',id(13),now());
 	`)
-	handler := Handler(runtime, LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1",
+	handler := Handler(runtime, Site{FacilityID: fundingTestID(1), FacilityCode: "F1",
 		Accounts: map[string]string{"clerk": "local-only"}}, fstest.MapFS{})
 	sendRequest := staffHTTPTestClient(t, handler)
 	login := httptest.NewRequest("POST", "http://localhost/v1/login",

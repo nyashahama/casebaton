@@ -9,10 +9,14 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: setup build run sql app-sql stop test test-api test-staff-browser staff staff-accounts staff-samples
+.PHONY: help setup build run sql app-sql stop test test-go test-docs test-api test-staff-browser staff staff-accounts staff-samples handbook
+
+# List the targets with their one-line descriptions.
+help:
+	@awk 'BEGIN {FS = ":.*## "} /^[a-z][a-z -]*:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 # Check system tools before installing the pinned dependencies.
-setup:
+setup: ## Check native tools and install pinned Python, Go and npm dependencies
 	$(BOOTSTRAP_PYTHON) tools/check_toolchain.py
 	$(BOOTSTRAP_PYTHON) -m venv .venv
 	.venv/bin/python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r requirements-dev.txt
@@ -21,7 +25,7 @@ setup:
 	npm --prefix staffweb ci --ignore-scripts --no-audit --no-fund
 
 # Stamp the Git commit in worktrees too. Add -dirty when the checkout has local changes.
-build: staffweb/dist/index.html
+build: staffweb/dist/index.html ## Build bin/casebaton-migrate and bin/casebaton-staff
 	@revision=$$(git rev-parse --verify HEAD) && dirty=$$(git status --porcelain) && \
 	if [ -n "$$dirty" ]; then revision="$$revision-dirty"; fi && \
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false \
@@ -33,40 +37,52 @@ staffweb/dist/index.html: $(wildcard staffweb/src/*) staffweb/index.html staffwe
 	npm --prefix staffweb run build
 
 # Keep the web process in the foreground. Ctrl+C stops the rehearsal.
-staff: run
+staff: run ## Serve the staff rehearsal at http://127.0.0.1:8090/staff
 	$(PYTHON) tools/staff_rehearsal.py serve
 
-staff-accounts: run
+staff-accounts: run ## Print the rehearsal sign-ins
 	$(PYTHON) tools/staff_rehearsal.py accounts
 
-staff-samples: run
+staff-samples: run ## Write the next three numbered sample lists
 	$(PYTHON) tools/staff_rehearsal.py samples
 
 # Rebuild before applying the SQL embedded in the binary.
-run: build
+run: build ## Start this checkout's database and apply migrations
 	$(PYTHON) tools/dev_db.py run
 
 # Pass the target name so the script selects the schema owner or app user.
-sql app-sql:
+sql app-sql: ## Open psql as the schema owner (sql) or the runtime role (app-sql)
 	$(PYTHON) tools/dev_db.py $@
 
 # Stop only this checkout's local cluster and keep its data.
-stop:
+stop: ## Stop this checkout's database and keep its data
 	$(PYTHON) tools/dev_db.py stop
 
 # Build the migration binary for the schema checks and use fresh test clusters.
-test: build
+test: build ## Run every check: vet, Go, browser unit, schema, claims, protocol and docs
 	go vet -tags staffui -mod=readonly ./...
 	npm --prefix staffweb test
-	$(PYTHON) tools/dev_db.py test-migrator
+	$(PYTHON) tools/dev_db.py test-go
 	$(PYTHON) tools/check_schema.py
 	$(PYTHON) tools/check_staff.py
 	$(PYTHON) tools/check_claims.py
 	$(PYTHON) tools/check_protocol.py
+	$(MAKE) --no-print-directory test-docs
+
+# The staff tests need a prepared rehearsal database, so check_staff.py runs them.
+test-go: build ## Run the Go tests, including the staff API tests, on disposable clusters
+	$(PYTHON) tools/dev_db.py test-go
+	$(PYTHON) tools/check_staff.py
+
+test-docs: ## Check the API reference against the routes and the handbook against its sources
+	$(PYTHON) tools/check_docs.py
 	$(PYTHON) tools/render_handbook.py --check
 
-test-staff-browser: build
+handbook: ## Rebuild docs/handbook.html and the diagrams after editing a chapter
+	$(PYTHON) tools/render_handbook.py
+
+test-staff-browser: build ## Recover a lost save reply in Chrome
 	$(PYTHON) tools/check_staff.py --browser
 
-test-api: build
+test-api: build ## Prove every API route over loopback HTTP and print observed statuses
 	$(PYTHON) tools/check_staff.py --contracts

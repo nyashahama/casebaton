@@ -33,7 +33,7 @@ func runIntakeCaseCommand(r *http.Request, tx *sql.Tx, a Actor, operation, objec
 	if err := requireCase(ctx, tx, a, "view_case", caseID); err != nil {
 		return Reply{}, err
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}

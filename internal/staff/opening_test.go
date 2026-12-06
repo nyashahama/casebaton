@@ -19,7 +19,7 @@ func TestOpeningWorkflow(t *testing.T) {
 		SELECT id(1),id(12),capability,'theatre_lead','facility',id(13),now()
 		FROM unnest(ARRAY['record_release_follow_up','approve_opening','withdraw_opening','manage_task','view_case']) capability;
 	`)
-	handler := Handler(runtime, LocalSite{
+	handler := Handler(runtime, Site{
 		FacilityID: fundingTestID(1), FacilityCode: "F1",
 		Accounts: map[string]string{"booker": "local-test", "clerk": "local-test"},
 	}, fstest.MapFS{})

@@ -16,11 +16,11 @@ const site = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const abs = (path: string) => (site ? site + path : path);
 
-// The handbook is rendered from design/ by tools/render_handbook.py and
+// The handbook is rendered from docs/ by tools/render_handbook.py and
 // checked by `make test`, so the site always serves the current one.
-const handbook = join(root, '..', 'handbook.html');
+const handbook = join(root, '..', 'docs', 'handbook.html');
 if (existsSync(handbook)) copyFileSync(handbook, join(root, 'public', 'handbook.html'));
-else console.warn('pages: ../handbook.html not found; the handbook link will 404');
+else console.warn('pages: ../docs/handbook.html not found; the handbook link will 404');
 
 const organization = {
   '@context': 'https://schema.org',

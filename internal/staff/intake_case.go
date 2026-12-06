@@ -29,7 +29,7 @@ type intakeCaseInput struct {
 func (in *intakeCaseInput) valid() bool {
 	for _, id := range []*string{&in.PracticeID, &in.ClinicalOwnerID, &in.FundingLiaisonID, &in.ExistingPersonID, &in.ExistingCaseID} {
 		*id = strings.ToLower(*id)
-		if *id != "" && !fundingUUID.MatchString(*id) {
+		if *id != "" && !uuidPattern.MatchString(*id) {
 			return false
 		}
 	}

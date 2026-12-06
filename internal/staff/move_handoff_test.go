@@ -24,7 +24,7 @@ func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "generation"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}}
 	// Reopen the same journal for the new server. No process memory survives the retry.
 	openBooker := func() staffTestSender {
 		t.Helper()
@@ -201,6 +201,6 @@ func waitingHandoffBooker(t *testing.T, runtime *sql.DB) staffTestSender {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
 	return staffTestRequestForSite(t, runtime, "booker", site)
 }

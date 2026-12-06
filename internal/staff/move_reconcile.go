@@ -13,7 +13,7 @@ const superviseMoveOperation = "supervise_booking_move"
 const withdrawPreparedMoveOperation = "withdraw_prepared_move"
 
 func readMoveReconciliationReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
-	reply, err := readOfferReceipt(r, tx, a, reconcileMoveOperation)
+	reply, err := readCaseReceipt(r, tx, a, reconcileMoveOperation)
 	if err != nil {
 		return Reply{}, err
 	}

@@ -17,7 +17,7 @@ func openingDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	id := strings.ToLower(r.PathValue("opening"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	var state, releaseID, sessionID string
@@ -61,7 +61,7 @@ func approveOpening(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	input.ResourceCheckRef = strings.TrimSpace(input.ResourceCheckRef)
 	input.ObservedAt = input.ObservedAt.UTC()
 	input.UsableUntil = input.UsableUntil.UTC()
-	if !fundingUUID.MatchString(input.TaskID) || !fundingUUID.MatchString(input.ObservationID) ||
+	if !uuidPattern.MatchString(input.TaskID) || !uuidPattern.MatchString(input.ObservationID) ||
 		input.ResourceCheckRef == "" || len(input.ResourceCheckRef) > 512 || strings.ContainsRune(input.ResourceCheckRef, 0) ||
 		input.ObservedAt.Year() < 1 || input.ObservedAt.IsZero() || input.UsableUntil.Year() < 1 || input.UsableUntil.IsZero() {
 		return Reply{}, problem(http.StatusBadRequest, "invalid_opening_approval")

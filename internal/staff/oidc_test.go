@@ -8,7 +8,7 @@ import (
 
 // Identity routes must never fall through to the rehearsal frontend.
 func TestRehearsalHasNoFederatedSignIn(t *testing.T) {
-	h := Handler(nil, LocalSite{}, fstest.MapFS{"index.html": {Data: []byte("staff")}})
+	h := Handler(nil, Site{}, fstest.MapFS{"index.html": {Data: []byte("staff")}})
 	for _, path := range []string{"/auth/login", "/auth/callback"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", "http://127.0.0.1"+path, nil))
