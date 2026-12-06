@@ -22,7 +22,7 @@ func (input *moveReadback) valid() bool {
 	input.BookingObservationID = strings.ToLower(input.BookingObservationID)
 	switch input.Disposition {
 	case "booked", "released":
-		return fundingUUID.MatchString(input.BookingObservationID) && !input.NoDuplicateBooking
+		return uuidPattern.MatchString(input.BookingObservationID) && !input.NoDuplicateBooking
 	case "vacant", "unavailable", "waiting":
 		return input.BookingObservationID == "" && !input.NoDuplicateBooking
 	case "placed":

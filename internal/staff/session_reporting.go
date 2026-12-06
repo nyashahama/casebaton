@@ -185,7 +185,7 @@ func readSessionReportReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 
 func sessionReportAuditRef(r *http.Request) string {
 	id := strings.ToLower(r.URL.Query().Get("cohortId"))
-	if fundingUUID.MatchString(id) {
+	if uuidPattern.MatchString(id) {
 		return id
 	}
 	return "session_report"

@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"io"
-	"mime"
 	"net/http"
 )
 
@@ -17,24 +15,6 @@ func requireFacilityCommand(r *http.Request, tx *sql.Tx, a Actor, operation stri
 		return problem(http.StatusForbidden, "not_permitted")
 	}
 	return err
-}
-
-func readCommandBody(r *http.Request, into any) error {
-	kind, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || kind != "application/json" {
-		return problem(http.StatusUnsupportedMediaType, "json_required")
-	}
-	const limit = 16 << 10
-	data, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
-	if err != nil || len(data) > limit {
-		return problem(http.StatusBadRequest, "invalid_body")
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(into) != nil || decoder.Decode(new(any)) != io.EOF {
-		return problem(http.StatusBadRequest, "invalid_body")
-	}
-	return nil
 }
 
 type siteCommandResult struct {
@@ -186,4 +166,26 @@ func readAuthorizedReceipt(r *http.Request, tx *sql.Tx, a Actor, operation strin
 		return Reply{}, err
 	}
 	return Reply{Body: body}, nil
+}
+
+// readCaseReceipt returns a saved receipt only while the caller can still view its case.
+func readCaseReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (Reply, error) {
+	return readScopedCaseReceipt(r, tx, a, operation, operation)
+}
+
+func readScopedCaseReceipt(r *http.Request, tx *sql.Tx, a Actor, operation, grant string) (Reply, error) {
+	reply, err := readSiteCommandReceiptWithGrant(r, tx, a, operation, grant)
+	if err != nil {
+		return Reply{}, err
+	}
+	var result struct {
+		CaseID string `json:"caseId"`
+	}
+	if err := json.Unmarshal(reply.Body.(json.RawMessage), &result); err != nil {
+		return Reply{}, err
+	}
+	if err := holdCaseAccess(r.Context(), tx, a, "view_case", result.CaseID); err != nil {
+		return Reply{}, err
+	}
+	return reply, nil
 }

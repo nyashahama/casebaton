@@ -53,16 +53,16 @@ func assignedPage(r *http.Request) (int, any, any, error) {
 	if len(value) > 256 {
 		return 0, nil, nil, problem(400, "invalid_cursor")
 	}
-	var cursor fundingCursor
+	var cursor dueTaskCursor
 	data, err := base64.RawURLEncoding.DecodeString(value)
-	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.DueAt.IsZero() || !fundingUUID.MatchString(cursor.TaskID) {
+	if err != nil || json.Unmarshal(data, &cursor) != nil || cursor.DueAt.IsZero() || !uuidPattern.MatchString(cursor.TaskID) {
 		return 0, nil, nil, problem(400, "invalid_cursor")
 	}
 	return limit, cursor.DueAt, cursor.TaskID, nil
 }
 
 func assignedCursor(at time.Time, id string) *string {
-	data, _ := json.Marshal(fundingCursor{DueAt: at, TaskID: id})
+	data, _ := json.Marshal(dueTaskCursor{DueAt: at, TaskID: id})
 	value := base64.RawURLEncoding.EncodeToString(data)
 	return &value
 }
@@ -115,7 +115,7 @@ func listAssignedTasks(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 }
 
 func taskCase(r *http.Request, tx *sql.Tx, a Actor, taskID string) (string, error) {
-	if !fundingUUID.MatchString(taskID) {
+	if !uuidPattern.MatchString(taskID) {
 		return "", problem(404, "not_found")
 	}
 	var caseID string
@@ -147,7 +147,7 @@ func taskDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 }
 
 func readAssignedTask(r *http.Request, tx *sql.Tx, a Actor, taskID string, lock bool, item *assignedTask) error {
-	if !fundingUUID.MatchString(taskID) {
+	if !uuidPattern.MatchString(taskID) {
 		return problem(404, "not_found")
 	}
 	query := `SELECT ` + taskFields + ` FROM work_task t WHERE (t.facility_id,t.id)=($1,$3) AND ` + taskAssignedSQL + `
@@ -178,7 +178,7 @@ func recordTaskAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireCase(r.Context(), tx, a, manageTask, caseID); err != nil {
 		return Reply{}, err
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -187,8 +187,8 @@ func recordTaskAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	if !importKey(input.Reason) || (input.Action == "handover") != (input.OwnerStaffID != "") ||
-		(input.Action == "handover" && !fundingUUID.MatchString(input.OwnerStaffID)) ||
-		(input.BookingObservationID != "" && (input.Action != "resolve" || !fundingUUID.MatchString(input.BookingObservationID))) {
+		(input.Action == "handover" && !uuidPattern.MatchString(input.OwnerStaffID)) ||
+		(input.BookingObservationID != "" && (input.Action != "resolve" || !uuidPattern.MatchString(input.BookingObservationID))) {
 		return Reply{}, problem(422, "invalid_task_action")
 	}
 	input.BookingObservationID = strings.ToLower(input.BookingObservationID)
@@ -306,7 +306,7 @@ func taskReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 // Recorded clinical confirmations retain their clinical access requirement on replay.
 func authorizeTaskReceipt(r *http.Request, tx *sql.Tx, a Actor, caseID string) error {
 	ctx := r.Context()
-	if err := holdFundingCaseAccess(ctx, tx, a, manageTask, caseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, manageTask, caseID); err != nil {
 		return err
 	}
 	key, err := staffIdempotencyKey(r)

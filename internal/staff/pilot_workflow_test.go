@@ -210,7 +210,7 @@ func newPilotWorkflow(t *testing.T) *pilotWorkflow {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { journal.Close() })
-	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", BookingJournal: journal,
+	site := Site{FacilityID: fundingTestID(1), FacilityCode: "F1", BookingJournal: journal,
 		Accounts: testStaffAccounts("clerk", "booker", "liaison", "supervisor")}
 	p := &pilotWorkflow{t: t, admin: admin, db: runtime,
 		source: "/sources/" + fundingTestID(22), epoch: fundingTestID(23),

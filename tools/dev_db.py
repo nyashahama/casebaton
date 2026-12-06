@@ -183,8 +183,9 @@ def persistent(action, bin_dir):
     cluster.psql(DATABASE, user=APP_USER if action == "app-sql" else MIGRATION_OWNER)
 
 
-# Run Go integration tests on a separate server with its own data and socket.
-def test_migrator(bin_dir):
+# Run every Go package's tests on a separate server with its own data and socket.
+# Tests that need a prepared staff database are run by check_staff.py instead.
+def test_go(bin_dir):
     with TemporaryDirectory(dir="/tmp", prefix="casebaton-migrator-test-") as tmp:
         state = Path(tmp)
         cluster = Cluster(bin_dir, state, state)
@@ -201,11 +202,11 @@ def test_migrator(bin_dir):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("run", "sql", "app-sql", "stop", "test-migrator"))
+    parser.add_argument("action", choices=("run", "sql", "app-sql", "stop", "test-go"))
     action = parser.parse_args().action
     bin_dir = postgres_bin()
-    if action == "test-migrator":
-        test_migrator(bin_dir)
+    if action == "test-go":
+        test_go(bin_dir)
     else:
         persistent(action, bin_dir)
 

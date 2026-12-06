@@ -46,7 +46,7 @@ func TestImportWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	site := LocalSite{FacilityID: a.FacilityID, FacilityCode: a.FacilityCode, SessionRef: "S11",
+	site := Site{FacilityID: a.FacilityID, FacilityCode: a.FacilityCode, SessionRef: "S11",
 		Accounts: map[string]string{"clerk": "import-test"}}
 	send := staffHTTPTestClient(t, Handler(db, site, fstest.MapFS{}))
 	login := httptest.NewRequest("POST", "http://localhost/v1/login",

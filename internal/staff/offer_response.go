@@ -39,7 +39,7 @@ type offerRecord struct {
 
 func readOffer(ctx context.Context, tx *sql.Tx, a Actor, id string) (offerRecord, error) {
 	var offer offerRecord
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return offer, problem(http.StatusNotFound, "not_found")
 	}
 	err := tx.QueryRowContext(ctx, `
@@ -74,7 +74,7 @@ func offerDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", offer.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", offer.CaseID); err != nil {
 		return Reply{}, err
 	}
 	if err := auditAccess(r, tx, a, "offer", "allowed"); err != nil {
@@ -95,7 +95,7 @@ func respondOffer(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireCase(ctx, tx, a, "view_case", offer.CaseID); err != nil {
 		return Reply{}, err
 	}
-	expected, err := fundingExpectedVersion(r)
+	expected, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -124,7 +124,7 @@ func respondOffer(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	// Returning a receipt still requires today's case access.
-	if err := holdFundingCaseAccess(ctx, tx, a, "view_case", offer.CaseID); err != nil {
+	if err := holdCaseAccess(ctx, tx, a, "view_case", offer.CaseID); err != nil {
 		return Reply{}, err
 	}
 	return reply, nil

@@ -51,7 +51,7 @@ func recordPatientContact(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, problem(http.StatusUnprocessableEntity, "contact_outcome_required")
 	}
 	id := strings.ToLower(r.PathValue("attempt"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}
 	intent := struct {
@@ -101,7 +101,7 @@ func verifyContactWitnessReceipt(r *http.Request, tx *sql.Tx, a Actor, reply Rep
 }
 
 func readPatientContactOutcomeReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
-	reply, err := readOfferReceipt(r, tx, a, recordPatientContactOperation)
+	reply, err := readCaseReceipt(r, tx, a, recordPatientContactOperation)
 	if err != nil {
 		return Reply{}, err
 	}

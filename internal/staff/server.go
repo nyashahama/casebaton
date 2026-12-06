@@ -24,9 +24,6 @@ type Site struct {
 	Login                                *FacilityLogin
 }
 
-// LocalSite preserves the configuration used by existing rehearsal callers.
-type LocalSite = Site
-
 type server struct {
 	db        *sql.DB
 	site      Site

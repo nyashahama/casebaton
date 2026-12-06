@@ -25,12 +25,12 @@ type intakeProof struct {
 
 func (p *intakeProof) valid() bool {
 	p.EpochID = strings.ToLower(p.EpochID)
-	return fundingUUID.MatchString(p.EpochID) && outcomeSourceReference.MatchString(p.Reference) && !p.ObservedAt.IsZero()
+	return uuidPattern.MatchString(p.EpochID) && outcomeSourceReference.MatchString(p.Reference) && !p.ObservedAt.IsZero()
 }
 
 func intakeSourceAccess(r *http.Request, tx *sql.Tx, a Actor, operation string) (string, error) {
 	id := strings.ToLower(r.PathValue("source"))
-	if !fundingUUID.MatchString(id) {
+	if !uuidPattern.MatchString(id) {
 		return "", problem(http.StatusNotFound, "not_found")
 	}
 	return id, requireSource(r.Context(), tx, a, operation, id)
@@ -215,7 +215,7 @@ func readIntakeReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (
 		return Reply{}, err
 	}
 	if operation != registerIntakeSessionOperation {
-		if err := holdFundingCaseAccess(r.Context(), tx, a, "view_case", target); err != nil {
+		if err := holdCaseAccess(r.Context(), tx, a, "view_case", target); err != nil {
 			return Reply{}, err
 		}
 	}

@@ -13,7 +13,7 @@ const sourceIssueOperation = "record_source_issue_action"
 const identityReplacementOperation = "replace_source_identity"
 
 func sourceReviewAccess(r *http.Request, tx *sql.Tx, a Actor, sourceID string) error {
-	if !fundingUUID.MatchString(sourceID) {
+	if !uuidPattern.MatchString(sourceID) {
 		return problem(404, "not_found")
 	}
 	if err := requireSource(r.Context(), tx, a, sourceReview, sourceID); err != nil {
@@ -101,10 +101,10 @@ func recordSourceIssueAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 		return Reply{}, err
 	}
 	issueID := strings.ToLower(r.PathValue("issue"))
-	if !fundingUUID.MatchString(issueID) {
+	if !uuidPattern.MatchString(issueID) {
 		return Reply{}, problem(404, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -113,7 +113,7 @@ func recordSourceIssueAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 		return Reply{}, err
 	}
 	if !importKey(input.SourceRef) || (input.Action != "handover" && input.Action != "reconcile") ||
-		(input.Action == "handover" && !fundingUUID.MatchString(input.OwnerStaffID)) ||
+		(input.Action == "handover" && !uuidPattern.MatchString(input.OwnerStaffID)) ||
 		(input.Action == "reconcile" && input.OwnerStaffID != "") {
 		return Reply{}, problem(422, "invalid_source_issue_action")
 	}
@@ -249,7 +249,7 @@ func sourceIdentityLink(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	epoch, kind, issuer, key := input.EpochID, input.Kind, input.Issuer, input.ExternalKey
-	if !fundingUUID.MatchString(epoch) || !identityKind(kind) || !importKey(issuer) || !importKey(key) {
+	if !uuidPattern.MatchString(epoch) || !identityKind(kind) || !importKey(issuer) || !importKey(key) {
 		return Reply{}, problem(400, "invalid_identity_key")
 	}
 	var id, state string
@@ -281,10 +281,10 @@ func replaceSourceIdentity(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 		return Reply{}, err
 	}
 	entityID := strings.ToLower(r.PathValue("entity"))
-	if !fundingUUID.MatchString(entityID) {
+	if !uuidPattern.MatchString(entityID) {
 		return Reply{}, problem(404, "not_found")
 	}
-	version, err := fundingExpectedVersion(r)
+	version, err := expectedVersion(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -292,7 +292,7 @@ func replaceSourceIdentity(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 	if err := readCommandBody(r, &input); err != nil {
 		return Reply{}, err
 	}
-	if !fundingUUID.MatchString(input.EpochID) || !importKey(input.ExternalKey) || !importKey(input.SourceRef) || input.ObservedAt.IsZero() {
+	if !uuidPattern.MatchString(input.EpochID) || !importKey(input.ExternalKey) || !importKey(input.SourceRef) || input.ObservedAt.IsZero() {
 		return Reply{}, problem(422, "invalid_identity_proof")
 	}
 	intent := struct {
