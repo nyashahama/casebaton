@@ -2,6 +2,8 @@
 
 Use the existing staff session for these requests. Send the session cookie and `X-CSRF-Token` on POST. These routes are relative to `/v1/facilities/{facility}`. Use a new `Idempotency-Key` for a new intent. Resend the original key and payload when a reply is lost. Read a receipt with `GET /command-receipt`, the same key and the operation in `Command-Operation`.
 
+For integration against the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. Use `booker` for release and opening requests and `clerk` for reserve permission. POST the local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
+
 ## Record follow-up for a released booking
 
 `GET /bookings/{bookingId}/release-follow-up` returns the current `bookingObservationId`, `disposition`, `sessionId`, `observedAt`, `startsAt`, `endsAt` and `followUpTaskId` if one exists. Both GET and POST require the facility's `record_release_follow_up` grant. Send the reviewed observation ID on POST.

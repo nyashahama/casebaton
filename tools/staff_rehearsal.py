@@ -12,6 +12,7 @@ from pathlib import Path
 import secrets
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from zoneinfo import ZoneInfo
 
 from dev_db import APP_USER, MIGRATION_OWNER, ROOT, STATE, local_cluster, postgres_bin, private_directory
@@ -31,21 +32,29 @@ def prepare(cluster):
                    env=cluster.environment(DATABASE, MIGRATION_OWNER), check=True)
     cluster.psql(DATABASE, "-q", "-v", f"runtime_role={APP_USER}", "-f", ROOT / "db/grant_runtime.sql",
                  user=MIGRATION_OWNER, stdout=subprocess.DEVNULL)
-    # Both seed files commit together. A second run keeps staff work and sessions.
+    # Seed the cases once. Add new fixture grants to older rehearsal databases too.
     seed = """BEGIN;
 SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
 \\if :needs_seed
-""" + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\nCOMMIT;"
+""" + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\n"
+    seed += (ROOT / "db/rehearsal_api_grants.sql").read_text() + "\nCOMMIT;"
     cluster.psql(DATABASE, "-q", input=seed, text=True, stdout=subprocess.DEVNULL)
 
 
 def write_accounts(path):
-    # Only this OS user can read these random passwords. A restart keeps the same accounts.
-    if not path.exists():
-        data = {name: secrets.token_urlsafe(20) for name in ("clerk", "liaison")}
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    # Keep the logins engineers already use. Write new passwords into a private file.
+    data = json.loads(path.read_text()) if path.exists() else {}
+    missing = {"clerk", "liaison", "booker"} - data.keys()
+    if not missing:
+        return
+    for name in sorted(missing):
+        data[name] = secrets.token_urlsafe(20)
+    with TemporaryDirectory(dir=path.parent, prefix=".accounts-") as temp:
+        pending = Path(temp) / "accounts.json"
+        fd = os.open(pending, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump(data, f)
+        os.replace(pending, path)
 
 
 def write_samples(cluster, folder, first):
