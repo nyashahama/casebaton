@@ -1,3 +1,4 @@
+import { LiveTaskActions } from './task-actions';
 import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
@@ -56,7 +57,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
   const base = useBase();
   const [assignee, setAssignee] = useState('');
   const [reason, setReason] = useState('');
-  const t = task ? state.tasks.find((x) => x.id === task.id)! : null;
+  const t = task ? state.tasks.find((x) => x.id === task.id) ?? null : null;
   const c = t?.caseId ? state.cases[t.caseId] : undefined;
   const people = staff.filter((s) => t && (s.role === t.ownerRole || (t.ownerRole === 'clerk' && s.role === 'manager')));
   return (
@@ -80,7 +81,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
             ['Escalates to', t.escalation],
             ...(c ? [['Case', <span><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
           ]} />
-          {canManage && isOpen(t) && (
+          {t.live ? <LiveTaskActions task={t} evidence={false} /> : canManage && isOpen(t) && (
             <div className="sheet-actions">
               <Field label="Reassign to" hint="The new owner sees it at once. Their own authority at the source still applies.">
                 <div className="inline">
@@ -189,15 +190,15 @@ export function TheatreLists({ role }: { role: Role }) {
 }
 
 function SessionMeta({ s }: { s: Session }) {
-  const { state } = useStore();
+  const { state, api } = useStore();
   const booked = s.slots.filter((x) => x.caseId).length;
-  const ready = s.slots.filter((x) => x.caseId && state.cases[x.caseId].requirements.every((r) => r.state === 'verified')).length;
+  const ready = s.slots.filter((x) => x.caseId && state.cases[x.caseId]?.requirements.every((r) => r.state === 'verified')).length;
   return (
     <div className="meta-strip">
       <span><small>Theatre</small>{s.theatre}</span>
       <span><small>Surgeon</small>{person(s.surgeonId).name}</span>
       <span><small>Session</small><span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span></span>
-      <span><small>Ready</small><span className="num">{ready} of {booked} booked</span></span>
+      <span><small>{api ? "Visible bookings" : "Ready"}</small><span className="num">{api ? booked : `${ready} of ${booked} booked`}</span></span>
       <span><small>Source</small><span className="num">Version {s.version} · checked {when(s.checkedAt, state.clock)}</span></span>
     </div>
   );
@@ -218,7 +219,7 @@ export function SessionRows({ s, role, meId }: { s: Session; role: Role; meId: s
             {c ? (
               <>
                 <span className="slot-main">
-                  {can ? <Link to={`${base}/cases/${c.id}`} className="slot-case"><span className="ref num">{c.id}</span> · {c.initials} <em>{c.eye} eye</em></Link>
+                  {can ? <Link to={`${base}/cases/${c.id}`} className="slot-case"><span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`} <em>{c.eye} eye</em></Link>
                     : <span className="slot-case"><span className="ref num">{c.id}</span> <em>{c.eye} eye</em></span>}
                   <small>{slot.held === 'destination' ? 'Held for a pending move · not yet on the official list' : slot.held === 'origin' ? 'Original place held until the move is verified' : c.procedure}</small>
                 </span>
@@ -251,7 +252,7 @@ export function OpeningPill({ state }: { state: string }) {
 /* ---------- Case record ---------- */
 
 export function CaseRecord({ id, role }: { id: string; role: Role }) {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const base = useBase();
   const c = state.cases[id];
   const [routeOpen, setRouteOpen] = useState(false);
@@ -269,19 +270,19 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
     <>
       <PageHead
         back={{ to: base || '/', label: 'Back' }}
-        title={<><span className="ref">{c.id}</span> · {c.initials}</>}
+        title={<><span className="ref">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}
         sub={<>{c.eye} eye · {c.procedure} · {c.slot ? <span className="num">{dayTime(c.slot.start)} · {session?.theatre}</span> : 'Waiting for a first date'}</>}
         aside={
           <>
-            {openReqs === 0 ? <Pill tone="ok">Ready for this booking</Pill> : <Pill tone="warn">{openReqs} to verify</Pill>}
-            {myTask && <Btn variant="primary" onClick={() => navigate(`${base}/tasks/${myTask.id}`)}>{myTask.title}</Btn>}
-            {(role === 'clerk' || role === 'manager') && <Btn icon="handoff" onClick={() => setRouteOpen(true)}>Route a question</Btn>}
+            {api ? null : openReqs === 0 ? <Pill tone="ok">Ready for this booking</Pill> : <Pill tone="warn">{openReqs} to verify</Pill>}
+            {myTask && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role) && <Btn variant="primary" onClick={() => navigate(`${base}/tasks/${myTask.id}`)}>{myTask.title}</Btn>}
+            {!api && (role === 'clerk' || role === 'manager') && <Btn icon="handoff" onClick={() => setRouteOpen(true)}>Route a question</Btn>}
           </>
         }
       />
       <div className="split">
         <div className="split-main">
-          <Section title="Readiness for this booking" note={c.slot ? `checked against ${dayLabel(c.slot.start)} · case version ${c.version}` : `case version ${c.version}`}>
+          <Section title={api ? 'Funding for this booking' : 'Readiness for this booking'} note={c.slot ? `checked against ${dayLabel(c.slot.start)} · case version ${c.version}` : `case version ${c.version}`}>
             <div className="reqs">
               {c.requirements.map((r) => {
                 const hidden = r.kind === 'funding' && !showFinance;
@@ -316,13 +317,11 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
             <KV items={[
               ['Surgeon', person(c.surgeonId).name],
               ['Practice', c.practice],
-              ['Clinical priority', `Tier ${c.tier}${c.tier === 1 ? ' · highest' : ''}`],
+              ['Clinical priority', c.priority ?? `Tier ${c.tier}${c.tier === 1 ? ' · highest' : ''}`],
               ['Waiting since', c.waitingSince],
-              ['Earlier dates', c.optIn ? 'Opted in' : 'Not opted in'],
+              ...(!api ? [['Earlier dates', c.optIn ? 'Opted in' : 'Not opted in'] as [string, string]] : []),
               ...(showFinance ? [['Funding route', c.scheme] as [string, string]] : []),
-              ['Lens', c.lens],
-              ['Language', c.language],
-              ['Contact', role === 'clerk' ? <span className="num">{c.phone} · staffed phone</span> : 'Through the theatre clerk'],
+              ...(!api ? [['Lens', c.lens], ['Language', c.language], ['Contact', role === 'clerk' ? c.phone : 'Through the theatre clerk']] as [string, string][] : []),
             ]} />
           </Card>
           <Section title="History"><Timeline items={c.history} now={state.clock} /></Section>
@@ -381,7 +380,7 @@ export function MoveRow({ m }: { m: Move }) {
     <Link to={`${base}/moves/${m.id}`} className="row row-btn">
       <span className="row-icon"><Icon name="handoff" size={14} /></span>
       <span className="row-main">
-        <strong><span className="ref num">{c.id}</span> · {c.initials} <em>{c.eye} eye</em></strong>
+        <strong><span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`} <em>{c.eye} eye</em></strong>
         <small className="num">{dayTime(m.from.start)} → {dayTime(m.to.start)}</small>
       </span>
       <span className="row-owner">{person(m.bookerId).name} · {m.state === 'prepared' ? `accepted ${ago(m.acceptedAt, state.clock)}` : m.submittedAt ? `submitted ${ago(m.submittedAt, state.clock)}` : ''}</span>
@@ -434,7 +433,7 @@ export function MoveDetail({ id, role }: { id: string; role: Role }) {
   return (
     <>
       <PageHead back={{ to: base || '/', label: booker ? 'Booking queue' : 'Back' }}
-        title={<>Move <span className="ref">{c.id}</span> · {c.initials}</>}
+        title={<>Move <span className="ref">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}
         sub={<span className="num">{dayTime(m.from.start)} → {dayTime(m.to.start)} · booker: {person(m.bookerId).name}</span>}
         aside={<MovePill s={m.state} />} />
 

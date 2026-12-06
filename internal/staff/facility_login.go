@@ -175,7 +175,7 @@ func (s *server) finishFacilityLogin(w http.ResponseWriter, r *http.Request) {
 		sendError(w, err, r.Pattern)
 		return
 	}
-	http.Redirect(w, r, "/staff", http.StatusSeeOther)
+	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
 // The facility shell uses the same active-staff and recovery checks as the API.

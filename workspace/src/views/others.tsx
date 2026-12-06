@@ -1,3 +1,4 @@
+import { navigate } from '../router';
 import { useState } from 'react';
 import { useStore } from '../data/store';
 import { dayLabel, dayTime, greeting, longDay, rand, time, when } from '../data/time';
@@ -38,7 +39,7 @@ export function BookingQueue() {
 /* ================= Pharmacy and stock ================= */
 
 export function Requests() {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const mine = state.tasks.filter((t) => t.ownerId === me.id);
   const open = mine.filter(isOpen).sort((a, b) => a.due - b.due);
   const done = mine.filter((t) => !isOpen(t));
@@ -49,7 +50,7 @@ export function Requests() {
       <Stats items={[
         { label: 'Open requests', value: open.length },
         { label: 'On order', value: open.filter((t) => t.state === 'awaiting_evidence').length, tone: 'warn' },
-        { label: 'Due today', value: open.filter((t) => Math.floor(t.due / 1440) === 0).length },
+        { label: 'Due today', value: open.filter((t) => Math.floor(t.due / 1440) === Math.floor(state.clock / 1440)).length },
         { label: 'Reserved', value: done.length, tone: 'ok' },
       ]} />
       <Section title="Waiting for you">
@@ -57,6 +58,12 @@ export function Requests() {
           <div className="rows">
             {open.map((t) => {
               const c = state.cases[t.caseId!];
+              if (api) return (
+                <button key={t.id} className="row row-btn" onClick={() => navigate(`/pharmacy/tasks/${t.id}`)}>
+                  <Due due={t.due} /><span className="row-main"><strong>{t.title}</strong><small>{t.caseId}</small></span>
+                  <TaskStatePill state={t.state} /><Icon name="chevron" size={13} className="row-go" />
+                </button>
+              );
               return (
                 <button key={t.id} className="row row-btn" onClick={() => setSel(t)}>
                   <Due due={t.due} />
@@ -107,7 +114,19 @@ function LensModal({ t, onClose }: { t: Task | null; onClose: () => void }) {
 }
 
 export function LensSchedule() {
-  const { state } = useStore();
+  const { state, api } = useStore();
+  if (api) return <>
+    <PageHead title="Lens schedule" sub="Resource checks assigned to your account, in due order." />
+    <Section title="Scheduled checks">
+      {state.tasks.length === 0 ? <Empty title="No assigned checks" /> : <div className="rows">
+        {[...state.tasks].sort((a, b) => a.due - b.due).map((task) =>
+          <button key={task.id} className="row row-btn" onClick={() => navigate(`/pharmacy/tasks/${task.id}`)}>
+            <Due due={task.due} /><span className="row-main"><strong>{task.title}</strong><small>{task.caseId}</small></span>
+            <TaskStatePill state={task.state} />
+          </button>)}
+      </div>}
+    </Section>
+  </>;
   return (
     <>
       <PageHead title="Lens schedule" sub="Every booked case in Theatre 2 with its specified lens. Case references only." />

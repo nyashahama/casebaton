@@ -1,5 +1,6 @@
 import { Mark } from '@site/components/ui';
-import { Icon } from '../ui/ui';
+import { useState } from 'react';
+import { Btn, Field, Icon, Notice } from '../ui/ui';
 import { Link } from '../router';
 import { useStore } from '../data/store';
 import { FACILITY, person } from '../data/seed';
@@ -7,7 +8,8 @@ import { longDay, time } from '../data/time';
 import { roles, roleOrder } from '../roles';
 
 export function SignIn() {
-  const { state } = useStore();
+  const { state, live } = useStore();
+  if (live) return <StaffSignIn live={live} />;
   return (
     <div className="signin">
       <header className="signin-top">
@@ -44,4 +46,37 @@ export function SignIn() {
       </main>
     </div>
   );
+}
+
+function StaffSignIn({ live }: { live: NonNullable<ReturnType<typeof useStore>['live']> }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  return <div className="signin">
+    <header className="signin-top"><span className="brand"><Mark size={18} /><span>CaseBaton</span></span></header>
+    <main id="main" className="signin-main">
+      <div className="signin-head"><h1 className="signin-title">Staff sign-in</h1></div>
+      {live.error ? <Notice tone="risk">{live.error} <Btn onClick={live.retry}>Retry</Btn></Notice>
+        : live.signInUrl ? <a className="btn btn-primary" href={live.signInUrl}>Sign in with your hospital account</a>
+        : <form className="form" onSubmit={async (event) => {
+          event.preventDefault();
+          setBusy(true);
+          setMessage('');
+          try {
+            await live.signIn(username.trim(), password);
+          } catch {
+            setMessage('Sign-in failed. Check your username and password and try again.');
+          } finally {
+            setPassword('');
+            setBusy(false);
+          }
+        }}>
+          {message && <Notice tone="risk">{message}</Notice>}
+          <Field label="Username"><input autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required /></Field>
+          <Field label="Password"><input autoComplete="current-password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
+          <div><Btn type="submit" variant="primary" disabled={busy}>Sign in</Btn></div>
+        </form>}
+    </main>
+  </div>;
 }

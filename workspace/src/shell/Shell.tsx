@@ -9,7 +9,7 @@ import { roles, roleOrder, useRoute, canOpenCase, type NavItem } from '../roles'
 import type { Role } from '../data/types';
 
 export function Shell({ role, children }: { role: Role; children: ReactNode }) {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const { rest } = useRoute();
   const meta = roles[role];
   const here = '/' + (rest[0] ?? '');
@@ -35,13 +35,13 @@ export function Shell({ role, children }: { role: Role; children: ReactNode }) {
           <Mark size={16} /><span>CaseBaton</span>
         </div>
         <div className="side-site">
-          <span className="side-site-name">{FACILITY}</span>
-          <span className="side-site-sub">Theatre 2 · {meta.label}</span>
+          <span className="side-site-name">{api?.session.facilityId ?? FACILITY}</span>
+          <span className="side-site-sub">{api ? meta.label : `Theatre 2 · ${meta.label}`}</span>
         </div>
         <nav className="nav" aria-label="Main">{meta.nav.filter((n) => n.group !== 'more').map(item)}</nav>
         {meta.nav.some((n) => n.group === 'more') && (
           <>
-            <p className="side-label">Theatre 2</p>
+            <p className="side-label">{api ? "More" : "Theatre 2"}</p>
             <nav className="nav" aria-label="More">{meta.nav.filter((n) => n.group === 'more').map(item)}</nav>
           </>
         )}
@@ -57,7 +57,7 @@ export function Shell({ role, children }: { role: Role; children: ReactNode }) {
 }
 
 function UserMenu({ role }: { role: Role }) {
-  const { me, act } = useStore();
+  const { me, act, live } = useStore();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -74,9 +74,9 @@ function UserMenu({ role }: { role: Role }) {
     <div className="user" ref={ref}>
       {open && (
         <div className="user-pop" role="menu" aria-label="Switch workspace">
-          <p className="user-pop-label">Sign in as</p>
-          {roleOrder.map((r) => {
-            const p = person(roles[r].staffId);
+          <p className="user-pop-label">{live ? "Your workspaces" : "Sign in as"}</p>
+          {(live?.session?.roles ?? roleOrder).map((r) => {
+            const p = live ? me : person(roles[r].staffId);
             return (
               <button key={r} role="menuitem" className={`user-pop-item ${r === role ? 'is-on' : ''}`} onClick={() => { setOpen(false); navigate(`/${r}`); }}>
                 <span className={`avatar av-${r}`}>{p.initials}</span>
@@ -86,8 +86,8 @@ function UserMenu({ role }: { role: Role }) {
             );
           })}
           <div className="user-pop-sep" />
-          <button role="menuitem" className="user-pop-item is-quiet" onClick={() => { setOpen(false); act.reset(); }}><Icon name="refresh" size={14} />Restore Friday 14:08 records</button>
-          <button role="menuitem" className="user-pop-item is-quiet" onClick={() => { setOpen(false); navigate('/'); }}><Icon name="logout" size={14} />Sign out</button>
+          {!live && <button role="menuitem" className="user-pop-item is-quiet" onClick={() => { setOpen(false); act.reset(); }}><Icon name="refresh" size={14} />Restore Friday 14:08 records</button>}
+          <button role="menuitem" className="user-pop-item is-quiet" onClick={() => { setOpen(false); if (live) void live.signOut(); else navigate('/'); }}><Icon name="logout" size={14} />Sign out</button>
         </div>
       )}
       <button className="user-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
@@ -113,7 +113,7 @@ function TopBar({ role, onMenu }: { role: Role; onMenu: () => void }) {
             <Dot tone="warn" />{stale.map((s) => dayLabel(s.start)).join(', ')} list checked {when(stale[0].checkedAt, state.clock)}
           </span>
         )}
-        <span className="top-sync"><Dot tone="ok" />Hospital list checked {time(latest)}</span>
+        {Number.isFinite(latest) && <span className="top-sync"><Dot tone={stale.length ? "warn" : "ok"} />Hospital list checked {time(latest)}</span>}
         <span className="top-clock num" aria-label="Current time">{dayLabel(state.clock)} · {time(state.clock)}</span>
       </div>
     </div>
@@ -130,7 +130,7 @@ function Search({ role, meId }: { role: Role; meId: string }) {
     if (!t || !allowed) return [];
     return Object.values(state.cases)
       .filter((c) => canOpenCase(role, meId, c))
-      .filter((c) => `${c.id} ${c.initials} ${c.practice}`.toLowerCase().includes(t))
+      .filter((c) => `${c.label ?? c.id} ${c.initials} ${c.practice}`.toLowerCase().includes(t))
       .slice(0, 6);
   }, [q, state.cases, role, meId, allowed]);
 
@@ -153,7 +153,7 @@ function Search({ role, meId }: { role: Role; meId: string }) {
         <div className="search-pop">
           {results.length === 0 ? <p className="search-none">No case you can open matches “{q}”.</p> : results.map((c) => (
             <Link key={c.id} to={`/${role}/cases/${c.id}`} className="search-item" onClick={() => setQ('')}>
-              <span className="ref num">{c.id}</span><span>{c.initials} · {c.eye} eye</span>
+              <span className="ref num">{c.label ?? c.id}</span><span>{c.initials && `${c.initials} · `}{c.eye} eye</span>
               <small>{c.slot ? `${dayLabel(c.slot.start)} ${time(c.slot.start)}` : 'Waiting for a date'}</small>
             </Link>
           ))}

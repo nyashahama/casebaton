@@ -17,6 +17,7 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/outcome-observations", s.withStaff("source_observation", recordOutcomeObservation))
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
+	s.mux.HandleFunc("GET "+prefix+"/workspace", s.withStaff("workspace_directory", workspaceDirectory))
 	s.mux.HandleFunc("GET "+prefix+"/tasks", s.withStaff("work_task", listAssignedTasks))
 	s.mux.HandleFunc("GET "+prefix+"/tasks/{task}", s.withStaff("work_task", taskDetail))
 	s.mux.HandleFunc("POST "+prefix+"/tasks/{task}/actions", s.withStaff("work_task", recordTaskAction))

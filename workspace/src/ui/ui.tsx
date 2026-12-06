@@ -183,7 +183,7 @@ export function Due({ due }: { due: number }) {
 
 export function CaseRef({ c, link = true, masked }: { c: Case; link?: boolean; masked?: boolean }) {
   const base = useBase();
-  const text = <><span className="ref">{c.id}</span>{!masked && <> · {c.initials}</>}</>;
+  const text = <><span className="ref">{c.label ?? c.id}</span>{!masked && c.initials && <> · {c.initials}</>}</>;
   return link ? <Link to={`${base}/cases/${c.id}`} className="caseref">{text}</Link> : <span className="caseref">{text}</span>;
 }
 
@@ -196,6 +196,7 @@ export const reqStateWord = (s: ReqState) => reqWord[s];
 
 export function Readiness({ c, only }: { c: Case; only?: ReqKind[] }) {
   const open = c.requirements.filter((r) => r.state !== 'verified' && (!only || only.includes(r.kind)));
+  if (c.label && !only) return <span className="muted small">{c.requirements.length ? `Funding: ${reqStateWord(c.requirements[0].state)}` : "Readiness unavailable"}</span>;
   if (open.length === 0) return <span className="ready-all"><Icon name="check" size={12} />All verified</span>;
   return (
     <span className="ready-chips">

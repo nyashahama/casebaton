@@ -1,7 +1,9 @@
 import { useEffect, type ReactNode } from 'react';
 import { useStore } from './data/store';
+import { navigate } from './router';
 import { roles, useRoute } from './roles';
 import type { Role } from './data/types';
+import { LiveReserve } from './views/reserve-live';
 import { Shell } from './shell/Shell';
 import { SignIn } from './shell/SignIn';
 import { Toasts, Empty } from './ui/ui';
@@ -15,13 +17,13 @@ function view(role: Role, rest: string[]): ReactNode {
   const [a, b] = rest;
   if (a === 'cases' && b) return ['pharmacy', 'finance', 'admin'].includes(role) ? <Restricted role={role} /> : <CaseRecord key={b} id={b} role={role} />;
   if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return <MoveDetail key={b} id={b} role={role} />;
-  if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
+  if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
   const page = a ?? '';
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
       '': () => <ClerkToday />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
       moves: () => <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : <TheatreLists role="clerk" />),
-      exceptions: () => <Exceptions />, reserve: () => <Reserve />,
+      exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
     },
     manager: {
       '': () => <ManagerToday />, releases: () => <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
@@ -39,7 +41,7 @@ function view(role: Role, rest: string[]): ReactNode {
   return render ? render() : <Empty icon="search" title="Page unavailable">This workspace has no page at this address.</Empty>;
 }
 
-export function App() {
+function DemoApp() {
   const { role, rest } = useRoute();
   const { act, state } = useStore();
   const staffId = role ? roles[role].staffId : null;
@@ -56,3 +58,27 @@ export function App() {
     </>
   );
 }
+
+function LiveApp() {
+  const { role, rest } = useRoute();
+  const { state, live } = useStore();
+  const session = live?.session;
+  const roleAllowed = role && session?.roles.includes(role);
+  useEffect(() => {
+    if (session?.roles.length && !roleAllowed) navigate(`/${session.roles[0]}`);
+    document.title = roleAllowed ? `${roles[role].label} · CaseBaton` : 'Staff sign-in · CaseBaton';
+  }, [session, role, roleAllowed]);
+  if (!live || live.pending) return <Empty title="Checking staff session" />;
+  if (!session) return <><SignIn /><Toasts /></>;
+  if (!session.roles.length) return <Empty title="No workspace assigned"><button onClick={() => void live.signOut()}>Sign out</button></Empty>;
+  if (!roleAllowed) return null;
+  return <>
+    <Shell role={role}>
+      {live.loadError ? <Empty title="Workspace could not load">{live.loadError} <button onClick={live.retry}>Retry</button></Empty>
+        : !state.meId ? <Empty title="Loading workspace" /> : view(role, rest)}
+    </Shell>
+    <Toasts />
+  </>;
+}
+
+export const App = __LIVE_WORKSPACE__ ? LiveApp : DemoApp;

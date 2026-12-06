@@ -95,7 +95,7 @@ func run() error {
 		_ = srv.Shutdown(shutdown)
 	}()
 	if site.Login == nil {
-		fmt.Printf("Staff rehearsal at http://%s/staff\n", listener.Addr())
+		fmt.Printf("Staff rehearsal at http://%s/\n", listener.Addr())
 	} else {
 		fmt.Printf("Facility staff service listening on %s\n", listener.Addr())
 	}

@@ -23,7 +23,7 @@ export const staff: Staff[] = [
   { id: 'priya', name: 'Priya S.', initials: 'PS', role: 'practice', title: 'Practice coordinator', team: 'Naidoo Eye Practice' },
 ];
 
-export const person = (id: string) => staff.find((s) => s.id === id)!;
+export const person = (id: string) => staff.find((s) => s.id === id) ?? { id, name: id || '—', initials: '', role: 'clerk' as const, title: '' };
 
 const PHACO = 'Phacoemulsification with lens implant';
 

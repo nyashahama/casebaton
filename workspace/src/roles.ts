@@ -118,6 +118,7 @@ export function useBase() {
 
 /** Which cases a role may open. */
 export function canOpenCase(role: Role, meId: string, c: Case): boolean {
+  if (c.label) return role !== 'pharmacy' && role !== 'finance' && role !== 'admin';
   const me = person(meId);
   switch (role) {
     case 'clerk': case 'manager': case 'booker': case 'anaesthetist': return true;

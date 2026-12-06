@@ -155,7 +155,7 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	signin := func() (*http.Response, string) {
 		t.Helper()
 		client.Jar, _ = cookiejar.New(nil)
-		entry, _ := request("GET", proxy.URL+"/staff", "")
+		entry, _ := request("GET", proxy.URL+"/", "")
 		if entry.StatusCode != 303 || entry.Header.Get("Location") != "/auth/login" {
 			t.Fatalf("staff entry did not start sign-in: %d", entry.StatusCode)
 		}
@@ -173,7 +173,7 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 		return done, callback
 	}
 	signed, callback := signin()
-	if signed.StatusCode != 303 || signed.Header.Get("Location") != "/staff" {
+	if signed.StatusCode != 303 || signed.Header.Get("Location") != "/" {
 		t.Fatalf("valid callback returned %d", signed.StatusCode)
 	}
 	var secure bool

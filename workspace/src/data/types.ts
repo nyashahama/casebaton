@@ -24,7 +24,7 @@ export type Staff = {
   team?: string;
 };
 
-export type Eye = 'Right' | 'Left';
+export type Eye = string;
 
 export type ReqKind = 'clinical' | 'anaesthesia' | 'funding' | 'lens' | 'team' | 'patient';
 export type ReqState = 'verified' | 'needed' | 'recheck' | 'blocked';
@@ -44,6 +44,9 @@ export type CaseEvent = { at: number; who: string; what: string };
 
 export type Case = {
   id: string;
+  label?: string;
+  priority?: string;
+  bookingId?: string;
   initials: string;
   eye: Eye;
   procedure: string;
@@ -97,6 +100,21 @@ export type TaskKind =
 
 export type Task = {
   id: string;
+  live?: {
+    bookingId: string | null;
+    openingId: string | null;
+    version: number;
+    kind: string;
+    context: string;
+    clinicalReview?: {
+      bookingObservationId: string;
+      listedProcedure: string;
+      listedSide: string;
+      caseProcedure: string;
+      caseSide: string;
+      canConfirm: boolean;
+    };
+  };
   kind: TaskKind;
   caseId?: string;
   title: string;

@@ -94,3 +94,16 @@ func fundingTestDatabase(t *testing.T) (*sql.DB, *sql.DB) {
 	`)
 	return admin, runtime
 }
+
+func TestFundingWorkspaceDirectoryScope(t *testing.T) {
+	_, runtime := fundingTestDatabase(t)
+	liaison := openingTestCall(t, runtime, "liaison")
+	result := liaison("GET", "/workspace", "", "", "", 200)
+	cases := result["cases"].([]any)
+	if len(cases) != 1 || cases[0].(map[string]any)["label"] != "W1" {
+		t.Fatalf("workspace directory returned cases outside the liaison's assignment: %v", cases)
+	}
+	if page := liaison("GET", "/workspace?after="+fundingTestID(40), "", "", "", 200); len(page["cases"].([]any)) != 0 {
+		t.Fatalf("workspace directory cursor did not advance: %v", page)
+	}
+}

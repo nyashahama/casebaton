@@ -165,10 +165,11 @@ function ReleaseCard({ o }: { o: Opening }) {
 /* ---------- Duty and handover ---------- */
 
 export function Duty() {
-  const { state, act } = useStore();
+  const { state, act, api } = useStore();
   const [note, setNote] = useState(state.handover);
   const eligible = (duty: string) => staff.filter((s) => duty.includes('booker') ? s.role === 'booker' : duty.includes('Clinical') ? s.role === 'surgeon' : s.role === 'clerk' || s.role === 'manager');
   const unowned = state.tasks.filter((t) => isOpen(t) && !t.ownerId);
+  if (api) return <><PageHead title="Duty and handover" /><Empty title="Duty roster unavailable">The staff service has no shared duty roster or handover note. Use the worklist to hand over a specific task.</Empty></>;
   return (
     <>
       <PageHead title="Duty and handover" sub="Every overdue task escalates to the person on duty. Uncertain moves stay visible across the shift change." />
@@ -213,8 +214,9 @@ export function Duty() {
 /* ---------- Priority reviews ---------- */
 
 export function Reviews() {
-  const { state, act } = useStore();
+  const { state, act, api } = useStore();
   const [notes, setNotes] = useState<Record<string, string>>({});
+  if (api) return <><PageHead title="Priority reviews" /><Empty title="Priority review queue unavailable">Offer decisions follow the current candidate checks and the facility’s priority policy.</Empty></>;
   return (
     <>
       <PageHead title="Priority reviews" sub="Offering someone ahead of a higher-priority, eligible patient needs a reason. Each one is reviewed here." />

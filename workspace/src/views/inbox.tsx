@@ -4,6 +4,7 @@ import { person } from '../data/seed';
 import { dayLabel, dayTime, greeting, longDay, time, when } from '../data/time';
 import type { Role, Task } from '../data/types';
 import { canOpenCase, useBase } from '../roles';
+import { LiveTaskActions } from './task-actions';
 import { navigate } from '../router';
 import {
   Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline,
@@ -23,7 +24,7 @@ export function Inbox({ role }: { role: Role }) {
   const mine = state.tasks.filter((t) => t.ownerId === me.id);
   const open = mine.filter(isOpen).sort(byDue);
   const overdue = open.filter((t) => t.due < state.clock).length;
-  const today = open.filter((t) => Math.floor(t.due / 1440) === 0).length;
+  const today = open.filter((t) => Math.floor(t.due / 1440) === Math.floor(state.clock / 1440)).length;
   const resolved = mine.filter((t) => t.state === 'resolved').length;
   return (
     <>
@@ -55,7 +56,7 @@ export function Resolved() {
 }
 
 export function TaskDetail({ id, role }: { id: string; role: Role }) {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const base = useBase();
   const t = state.tasks.find((x) => x.id === id);
   if (!t) return <Empty icon="search" title={`No request ${id}`} />;
@@ -71,7 +72,7 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
       <div className="split">
         <div className="split-main">
           <Card><p className="body">{t.detail}</p></Card>
-          {done ? (
+          {api ? <LiveTaskActions task={t} /> : done ? (
             <Notice tone="ok" icon="check">{t.history.at(-1)?.what} · {t.history.at(-1)?.who} · {when(t.history.at(-1)!.at, state.clock)}</Notice>
           ) : (
             <>
@@ -92,7 +93,7 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
                 ['Procedure', c.procedure],
                 ['Surgeon', person(c.surgeonId).name],
                 ...(role === 'practice' ? [['Funding route', c.scheme] as [string, string]] : []),
-                ['Tier', `${c.tier}`],
+                ['Clinical priority', c.priority ?? `${c.tier}`],
               ]} />
             </Card>
             {req && (
@@ -238,22 +239,22 @@ function ArrangementForm({ t }: { t: Task }) {
 /* ---------- Patients and lists ---------- */
 
 export function Patients({ role }: { role: Role }) {
-  const { state, me } = useStore();
+  const { state, me, api } = useStore();
   const base = useBase();
   const list = Object.values(state.cases).filter((c) => canOpenCase(role, me.id, c)).sort((a, b) => (a.slot?.start ?? 1e9) - (b.slot?.start ?? 1e9));
   return (
     <>
-      <PageHead title={role === 'practice' ? 'Our patients' : 'My patients'} sub={role === 'practice' ? `${me.team} patients with a case at Kestrel Park. List-wide patient details stay restricted.` : 'Patients clinically assigned to you at Kestrel Park.'} />
+      <PageHead title={role === 'practice' ? 'Our patients' : 'My patients'} sub={api ? "Cases available to you under your current assignment and grants." : role === 'practice' ? `${me.team} patients with a case at Kestrel Park. List-wide patient details stay restricted.` : 'Patients clinically assigned to you at Kestrel Park.'} />
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Case</th><th>Booking</th><th>Tier</th><th>Earlier dates</th><th>Readiness</th></tr></thead>
+          <thead><tr><th>Case</th><th>Booking</th><th>Tier</th>{!api && <th>Earlier dates</th>}<th>Readiness</th></tr></thead>
           <tbody>
             {list.map((c) => (
               <tr key={c.id} className="is-link" onClick={() => navigate(`${base}/cases/${c.id}`)}>
                 <td><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
                 <td className="num">{c.slot ? dayTime(c.slot.start) : <span className="muted">Waiting since {c.waitingSince}</span>}</td>
-                <td className="num">{c.tier}</td>
-                <td>{c.optIn ? 'Opted in' : <span className="muted">No</span>}</td>
+                <td className="num">{c.priority ?? c.tier}</td>
+                {!api && <td>{c.optIn ? 'Opted in' : <span className="muted">No</span>}</td>}
                 <td><Readiness c={c} /></td>
               </tr>
             ))}
@@ -265,12 +266,13 @@ export function Patients({ role }: { role: Role }) {
 }
 
 export function ClinicalLists({ role }: { role: Role }) {
-  const { state, me } = useStore();
-  const sessions = state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id).filter((s) => s.day >= 3 && s.day <= 5 || role === 'surgeon');
+  const { state, me, api } = useStore();
+  const sessions = api ? state.sessions : state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id).filter((s) => s.day >= 3 && s.day <= 5 || role === 'surgeon');
   return (
     <>
-      <PageHead title={role === 'surgeon' ? 'My lists' : 'Theatre lists'} sub={role === 'surgeon' ? 'Your coming sessions in Theatre 2, with what is still to verify.' : 'Coming sessions in Theatre 2, filtered to anaesthesia readiness.'} />
+      <PageHead title={role === 'surgeon' ? 'My lists' : 'Theatre lists'} sub={api ? "Current booked rows within your case access." : role === 'surgeon' ? 'Your coming sessions in Theatre 2, with what is still to verify.' : 'Coming sessions in Theatre 2, filtered to anaesthesia readiness.'} />
       <div className="stack">
+        {sessions.length === 0 && <Empty title="No lists assigned to you" />}
         {sessions.map((s) => (
           <Section key={s.id} title={<span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span>} note={`${s.theatre} · ${person(s.surgeonId).name} · list v${s.version}`}>
             <SessionRows s={sessionOf(state, s.id)} role={role} meId={me.id} />

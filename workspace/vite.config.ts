@@ -8,6 +8,7 @@ const site = fileURLToPath(new URL('../site/src', import.meta.url));
 const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
+  define: { __LIVE_WORKSPACE__: process.env.CASEBATON_LIVE === '1' },
   publicDir: '../site/public',
   resolve: {
     alias: [

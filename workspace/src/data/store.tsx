@@ -4,6 +4,10 @@
 // it closes). A live integration must not keep patient records in browser
 // storage: see design/access-safety.md.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ApiError, readSession, request, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
+import { emptyState, loadWorkspace } from './live';
+import { roles, useRoute } from '../roles';
+import { navigate } from '../router';
 import { initialState, person } from './seed';
 import { dayLabel, time, dayTime } from './time';
 import type {
@@ -33,7 +37,7 @@ const outcomeText: Record<CallOutcome, string> = {
 };
 export const callOutcomeLabel = (o: CallOutcome) => outcomeText[o];
 
-function useStoreValue() {
+function useDemoStore() {
   const [state, setState] = useState<State>(() => {
     try {
       const saved = sessionStorage.getItem(KEY);
@@ -412,11 +416,133 @@ function useStoreValue() {
   return { state, me, act, toasts };
 }
 
-type Store = ReturnType<typeof useStoreValue>;
+type Store = ReturnType<typeof useDemoStore> & {
+  api?: WorkspaceAPI;
+  live?: {
+    session?: LiveSession;
+    signInUrl?: string;
+    pending: boolean;
+    error?: string;
+    loadError?: string;
+    retry(): void;
+    signIn(username: string, password: string): Promise<void>;
+    signOut(): Promise<void>;
+  };
+};
+
+function useLiveStore(): Store {
+  const { role, path } = useRoute();
+  const [session, setSession] = useState<LiveSession>();
+  const [signInUrl, setSignInUrl] = useState<string>();
+  const [pending, setPending] = useState(true);
+  const [error, setError] = useState<string>();
+  const [loadError, setLoadError] = useState<string>();
+  const [loaded, setLoaded] = useState<{ path: string; state: State }>();
+  const [revision, setRevision] = useState(0);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  const toastId = useRef(0);
+
+  const toast = useCallback((text: string, tone: Tone = 'ok') => {
+    const id = ++toastId.current;
+    setToasts((items) => [...items, { id, text, tone }]);
+    window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 6000);
+  }, []);
+  const refresh = useCallback(() => setRevision((current) => current + 1), []);
+  const clear = useCallback(() => {
+    setSession(undefined);
+    setLoaded(undefined);
+    setToasts([]);
+  }, []);
+  const recoverSession = useCallback(async () => {
+    try {
+      const next = await readSession();
+      setSignInUrl(next.signInUrl);
+      setSession((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
+      setError(undefined);
+      return next;
+    } catch (failure) {
+      clear();
+      if (failure instanceof ApiError && failure.status === 401) {
+        setError(undefined);
+        setSignInUrl(failure.problem.signInUrl);
+      } else {
+        setError('The staff service could not verify your session.');
+      }
+    } finally {
+      setPending(false);
+    }
+  }, [clear]);
+  const expired = useCallback(() => { clear(); void recoverSession(); }, [clear, recoverSession]);
+  const api = useMemo(() => session ? workspaceAPI(session, refresh, expired) : undefined, [session, refresh, expired]);
+
+  useEffect(() => {
+    void recoverSession();
+    const onFocus = () => { void recoverSession().then((next) => { if (next) refresh(); }); };
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [recoverSession, refresh]);
+
+  useEffect(() => {
+    if (!api || !role || !api.session.roles.includes(role)) return;
+    let current = true;
+    setLoadError(undefined);
+    const rest = path.split('/').slice(2).filter(Boolean);
+    loadWorkspace(api, role, rest).then(
+      (state) => { if (current) setLoaded({ path, state }); },
+      (failure: unknown) => {
+        if (!current) return;
+        setLoaded(undefined);
+        setLoadError(failure instanceof Error ? failure.message : 'The workspace could not be loaded.');
+      },
+    );
+    return () => { current = false; };
+  }, [api, path, role, revision]);
+
+  const state = loaded?.path === path && loaded.state.meId === session?.staffId ? loaded.state : emptyState();
+  const unavailable = () => toast('This action is unavailable in the staff service.', 'warn');
+  const act: Store['act'] = {
+    signIn: unavailable, reset: unavailable, setTaskState: unavailable, reassign: unavailable,
+    verifyFunding: unavailable, attest: unavailable, recordLens: unavailable, recordArrangement: unavailable,
+    toggleOpeningCheck: unavailable, approveOpening: unavailable, returnOpening: unavailable,
+    makeOffer: unavailable, respondOffer: unavailable, submitMove: unavailable, markUnknown: unavailable,
+    toggleMoveCheck: unavailable, confirmMove: unavailable, rejectMove: unavailable, recordCall: unavailable,
+    resolveException: unavailable, publishList: unavailable, recheckSource: refresh, reviewOverride: unavailable,
+    setDuty: unavailable, setHandover: unavailable, linkLedger: unavailable, reconcile: unavailable,
+    queryEntry: unavailable, setDisposition: unavailable, setGrants: unavailable, setMemberStatus: unavailable,
+    invite: unavailable,
+  };
+  const name = session?.subject ?? '';
+  const me = {
+    id: session?.staffId ?? '', name, initials: name.split(/[ .@-]/).filter(Boolean).slice(0, 2).map((part) => part[0].toUpperCase()).join(''),
+    role: role ?? session?.roles[0] ?? 'clerk', title: role ? roles[role].label : '',
+  };
+  return { state, act, me, toasts, api, live: {
+    session, signInUrl, pending, error, loadError, retry: () => session ? refresh() : void recoverSession(),
+    async signIn(username, password) {
+      await request('/v1/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }) });
+      await recoverSession();
+    },
+    async signOut() {
+      if (!session) return;
+      try {
+        await request('/v1/logout', { method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken } });
+      } catch (failure) {
+        if (!(failure instanceof ApiError && failure.status === 401)) {
+          toast('Sign-out failed. Please try again.', 'risk');
+          return;
+        }
+      }
+      clear();
+      navigate('/');
+    },
+  } };
+}
 const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const value = useStoreValue();
+  const useValue = __LIVE_WORKSPACE__ ? useLiveStore : useDemoStore;
+  const value = useValue();
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

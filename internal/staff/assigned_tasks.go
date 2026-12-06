@@ -80,14 +80,18 @@ func listAssignedTasks(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
+	state := r.URL.Query().Get("state")
+	if state != "" && state != "open" && state != "closed" && state != "all" {
+		return Reply{}, problem(400, "invalid_task_state")
+	}
 	rows, err := tx.QueryContext(r.Context(), `
 		SELECT `+taskFields+` FROM work_task t WHERE t.facility_id=$1
-		  AND effective_task_state(t) IN ('open','in_progress','awaiting_evidence')
+		  AND ($6='all' OR ((effective_task_state(t) IN ('resolved','withdrawn')) = ($6='closed')))
 		  AND ($3::timestamptz IS NULL OR (t.due_at,t.id)>($3,$4::uuid))
 		  AND `+taskAssignedSQL+`
 		  AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)
 		ORDER BY t.due_at,t.id LIMIT $5
-	`, a.FacilityID, a.StaffID, dueAt, id, limit+1)
+	`, a.FacilityID, a.StaffID, dueAt, id, limit+1, state)
 	if err != nil {
 		return Reply{}, err
 	}
