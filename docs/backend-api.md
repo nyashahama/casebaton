@@ -90,6 +90,8 @@ The site policy must supply a `candidateReview` rule. It lists priority tiers in
 
 These values are for the synthetic rehearsal. A site without a valid rule returns `422 candidate_policy_required`. An unmapped clinical priority blocks the affected case. Blockers such as `funding_required`, `clinical_required` and `capacity_occupied` tell the client what to show. The response keeps source references and contact details in their original records.
 
+A fresh rehearsal database includes the example rule and lets the synthetic clerk review candidates. Use a fresh checkout for the example if your existing rehearsal already has its own policy.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
