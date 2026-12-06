@@ -25,6 +25,10 @@ func auditAccess(r *http.Request, tx *sql.Tx, a Actor, kind, outcome string) err
 		if fundingUUID.MatchString(id) {
 			ref = strings.ToLower(id)
 		}
+	case kind == "opening":
+		if id := r.PathValue("opening"); fundingUUID.MatchString(id) {
+			ref = strings.ToLower(id)
+		}
 	case kind == "command_receipt":
 		// Staff can choose a receipt key. A digest links attempts without storing their text.
 		ref = hex.EncodeToString(digest(r.Header.Get("Idempotency-Key")))
