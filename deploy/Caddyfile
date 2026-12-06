@@ -1,0 +1,6 @@
+# Caddy obtains and renews the HTTPS certificate for the domain and forwards to the
+# staff service, which listens on loopback in the same network namespace.
+{$CASEBATON_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8090
+}

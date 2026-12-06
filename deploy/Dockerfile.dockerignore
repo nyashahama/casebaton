@@ -1,0 +1,12 @@
+# Keep local state, secrets and build output out of the image context.
+.git
+.casebaton
+.venv
+bin
+**/node_modules
+staffweb/dist
+deploy/.env
+deploy/secrets
+deploy/data
+handbook.html
+diagrams
