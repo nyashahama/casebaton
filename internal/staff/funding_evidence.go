@@ -62,7 +62,7 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireCase(ctx, tx, a, "verify_funding", caseID); err != nil {
 		return Reply{}, err
 	}
-	key, err := fundingIdempotencyKey(r)
+	key, err := staffIdempotencyKey(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -190,7 +190,7 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 }
 
 func fundingReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
-	key, err := fundingIdempotencyKey(r)
+	key, err := staffIdempotencyKey(r)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -214,7 +214,7 @@ func fundingReceipt(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	return Reply{Status: http.StatusOK, Body: prior.Result}, nil
 }
 
-func fundingIdempotencyKey(r *http.Request) (string, error) {
+func staffIdempotencyKey(r *http.Request) (string, error) {
 	key := r.Header.Get("Idempotency-Key")
 	if strings.TrimSpace(key) == "" || len(key) > 200 || !utf8.ValidString(key) || len(r.Header.Values("Idempotency-Key")) != 1 ||
 		strings.IndexFunc(key, func(r rune) bool { return r < 0x20 || r == 0x7f }) >= 0 {

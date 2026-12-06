@@ -15,12 +15,15 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/worklist", s.withStaff("worklist", worklist))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}", s.withStaff("case", caseDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordEvidence))
+	s.mux.HandleFunc("POST "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("work_task", recordReleaseFollowUp))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		switch r.Header.Get("Command-Operation") {
 		case importOperation:
 			return importReceipt(r, tx, a)
 		case fundingOperation:
 			return fundingReceipt(r, tx, a)
+		case releaseFollowUpOperation:
+			return readSiteCommandReceipt(r, tx, a, releaseFollowUpOperation)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}
