@@ -16,24 +16,35 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// LocalSite names the synthetic site. Passwords are generated for this checkout.
-type LocalSite struct {
+// Site binds a server to a single facility. Rehearsals use Accounts and facilities use Login.
+type Site struct {
 	FacilityID, FacilityCode, SessionRef string
 	Accounts                             map[string]string
 	BookingJournal                       BookingEffectJournal
+	Login                                *FacilityLogin
 }
+
+// LocalSite preserves the configuration used by existing rehearsal callers.
+type LocalSite = Site
 
 type server struct {
 	db        *sql.DB
-	site      LocalSite
+	site      Site
 	mux       *http.ServeMux
 	protected http.Handler
 }
 
 // newServer installs sign-in and the staff files before the workflow routes are added.
-func newServer(db *sql.DB, site LocalSite, assets fs.FS) *server {
+func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 	s := &server{db: db, site: site, mux: http.NewServeMux()}
-	s.mux.HandleFunc("POST /v1/login", s.login)
+	if site.Login == nil {
+		s.mux.HandleFunc("POST /v1/login", s.login)
+		s.mux.HandleFunc("/auth/", http.NotFound)
+	} else {
+		s.mux.HandleFunc("GET "+facilitySignInPath, s.startFacilityLogin)
+		s.mux.HandleFunc("GET /auth/callback", s.finishFacilityLogin)
+		s.mux.HandleFunc("/auth/", http.NotFound)
+	}
 	s.mux.HandleFunc("GET /v1/session", s.withStaff("", s.session))
 	s.mux.HandleFunc("POST /v1/logout", s.withStaff("", s.logout))
 	s.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) { sendError(w, problem(404, "not_found"), r.Pattern) })
@@ -46,6 +57,9 @@ func newServer(db *sql.DB, site LocalSite, assets fs.FS) *server {
 		filename := strings.TrimPrefix(r.URL.Path, "/")
 		if strings.HasPrefix(filename, "assets/") || path.Ext(filename) != "" {
 			http.FileServerFS(assets).ServeHTTP(w, r)
+			return
+		}
+		if site.Login != nil && !s.facilityPageAllowed(w, r) {
 			return
 		}
 		// A bookmarked case still starts with the same staff page.
@@ -68,15 +82,21 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
-	// Only accept loopback host names. A local password must never reach an outside host.
-	host := r.Host
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	ip := net.ParseIP(strings.Trim(host, "[]"))
-	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
-		sendError(w, problem(403, "local_host_required"), "")
-		return
+	if s.site.Login != nil {
+		if !strings.EqualFold(r.Host, s.site.Login.host) {
+			sendError(w, problem(403, "facility_host_required"), "")
+			return
+		}
+		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+	} else {
+		host := r.Host
+		if h, _, err := net.SplitHostPort(host); err == nil {
+			host = h
+		}
+		if ip := net.ParseIP(strings.Trim(host, "[]")); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+			sendError(w, problem(403, "local_host_required"), "")
+			return
+		}
 	}
 	s.protected.ServeHTTP(w, r)
 }
@@ -114,12 +134,22 @@ func sendError(w http.ResponseWriter, err error, route string) {
 	writeReply(w, Reply{Status: e.status, Body: map[string]string{"code": e.code}})
 }
 
+// A client that loses a facility session can start a fresh top-level sign-in.
+func (s *server) sendStaffError(w http.ResponseWriter, err error, route string) {
+	var e requestError
+	if s.site.Login != nil && errors.As(err, &e) && e.status == http.StatusUnauthorized && e.code == "sign_in_required" {
+		writeReply(w, Reply{Status: e.status, Body: map[string]string{"code": e.code, "signInUrl": facilitySignInPath}})
+		return
+	}
+	sendError(w, err, route)
+}
+
 // withStaff checks the signed-in identity, runs the command and commits before replying.
 func (s *server) withStaff(kind string, next endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		cookie, err := r.Cookie(cookieName)
+		cookie, err := r.Cookie(s.sessionCookie().Name)
 		if err != nil || len(cookie.Value) < 20 || len(cookie.Value) > 100 {
-			sendError(w, problem(401, "sign_in_required"), r.Pattern)
+			s.sendStaffError(w, problem(401, "sign_in_required"), r.Pattern)
 			return
 		}
 		if r.Method == "POST" {
@@ -151,7 +181,7 @@ func (s *server) withStaff(kind string, next endpoint) http.HandlerFunc {
 					err = auditErr
 				}
 			}
-			sendError(w, err, r.Pattern)
+			s.sendStaffError(w, err, r.Pattern)
 			return
 		}
 		if err := tx.Commit(); err != nil {

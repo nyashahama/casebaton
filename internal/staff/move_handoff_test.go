@@ -1,10 +1,13 @@
 package staff
 
 import (
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
@@ -114,4 +117,90 @@ func testBookingJournalDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return root
+}
+
+func TestOpeningWaitingMoveHandoff(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	path, _ := submittedWaitingMove(t, admin, runtime)
+	booker := waitingHandoffBooker(t, runtime)
+	result := checkIntakeReply(t, booker("POST", path+"/execution-instructions", "{}", `"2"`, "waiting-handoff", ""), 201)
+	if result["instructionStatus"] != "issued" || result["instruction"] == nil {
+		t.Fatalf("waiting-list move did not issue on valid availability checks: %v", result)
+	}
+	replay := checkIntakeReply(t, booker("POST", path+"/execution-instructions", "{}", `"2"`, "waiting-handoff", ""), 201)
+	if replay["instructionStatus"] != "verify_hospital_record" || replay["instruction"] != nil {
+		t.Fatalf("handoff replay exposed another instruction: %v", replay)
+	}
+}
+
+func TestOpeningWaitingMoveHandoffRejectsIndependentCheck(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	path, checked := submittedWaitingMove(t, admin, runtime)
+	// The new waiting-list witness arrives after submission. It was checked
+	// before the booker's move preflight copy and after the original offer evidence.
+	addWaitingMoveObservation(t, admin, runtime, checked, "independent")
+	booker := waitingHandoffBooker(t, runtime)
+	rejected := checkIntakeReply(t, booker("POST", path+"/execution-instructions", "{}", `"2"`, "changed-origin", ""), 409)
+	if rejected["code"] != "move_no_longer_eligible" {
+		t.Fatalf("recorded waiting-list check should invalidate this submission: %v", rejected)
+	}
+	var markers int
+	if err := admin.QueryRowContext(t.Context(), "SELECT count(*) FROM casebaton.effect_marker_reference").Scan(&markers); err != nil || markers != 0 {
+		t.Fatalf("unsafe handoff created an effect marker: %d %v", markers, err)
+	}
+	assertMoveClaims(t, admin, 1, 2)
+}
+
+func submittedWaitingMove(t *testing.T, admin, runtime *sql.DB) (string, time.Time) {
+	t.Helper()
+	seedOfferCandidate(t, admin)
+	fundingTestExec(t, admin, `
+		UPDATE site_control SET booking_mode='staff_mediated',booking_enabled=true WHERE facility_id=id(1);
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+		SELECT id(1),id(actor),cap,'staff','facility',id(13),now()
+		FROM (VALUES (10,'record_offer_response'),(10,'record_waiting_observation'),
+		             (12,'submit_booking_move'),(12,'issue_booking_instruction')) g(actor,cap);
+		INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,source_observation_id,room_id,
+		    surgeon_id,slot,listed_procedure,listed_side,disposition)
+		SELECT facility_id,fixture.id(900),booking_id,case_id,session_id,id(82),room_id,surgeon_id,slot,listed_procedure,listed_side,'cancelled'
+		FROM booking_observation WHERE booking_observation.id=id(71);
+		UPDATE booking SET current_observation_id=id(900) WHERE booking.id=id(61);
+		INSERT INTO source_entity (facility_id,id,epoch_id,entity_kind,issuer,external_key)
+		VALUES (id(1),id(901),id(23),'patient','H1','P-WAITING'),(id(1),id(902),id(23),'case','theatre','C-WAITING');
+		INSERT INTO identity_link_revision (facility_id,entity_id,entity_kind,revision,state,person_id,case_id,source_observation_id,verified_by)
+		VALUES (id(1),id(901),'patient',1,'verified',id(31),NULL,id(84),id(12)),
+		       (id(1),id(902),'case',1,'verified',NULL,id(41),id(84),id(12));
+	`)
+	addWaitingMoveObservation(t, admin, runtime, time.Now().UTC().Add(-time.Minute), "original")
+	path, body, version := offerTestInput(t, runtime)
+	clerk := openingTestCall(t, runtime, "clerk")
+	offer := clerk("POST", path, body, version, "waiting-offer", 201)
+	accepted := clerk("POST", "/offers/"+offer["offerId"].(string)+"/responses", syntheticAcceptance, `"1"`, "waiting-accept", 201)
+	move := "/moves/" + accepted["moveId"].(string)
+	checked := time.Now().UTC().Add(-time.Second)
+	openingTestCall(t, runtime, "booker")("POST", move+"/submit", moveChecks(t, admin), `"1"`, "waiting-submit", 201)
+	return move, checked
+}
+
+func addWaitingMoveObservation(t *testing.T, admin, runtime *sql.DB, observed time.Time, ref string) {
+	t.Helper()
+	path := "/sources/" + fundingTestID(22) + "/cases/" + fundingTestID(41) + "/waiting-observations"
+	body := fmt.Sprintf(`{"epochId":%q,"caseRef":"C-WAITING","waitingListRef":"W2","reference":%q,"observedAt":%q}`,
+		fundingTestID(23), ref, observed.Truncate(time.Microsecond).Format(time.RFC3339Nano))
+	openingTestCall(t, runtime, "clerk")("POST", path, body, caseVersionHeader(t, admin), "check-"+ref, 201)
+}
+
+func waitingHandoffBooker(t *testing.T, runtime *sql.DB) staffTestSender {
+	t.Helper()
+	dir := testBookingJournalDir(t)
+	if err := os.WriteFile(filepath.Join(dir, "generation"), []byte("1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	journal, err := OpenBookingJournal(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { journal.Close() })
+	site := LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1", Accounts: map[string]string{"booker": "fixture-only"}, BookingJournal: journal}
+	return staffTestRequestForSite(t, runtime, "booker", site)
 }

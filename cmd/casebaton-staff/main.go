@@ -1,6 +1,6 @@
 //go:build staffui
 
-// casebaton-staff serves the two-account rehearsal on the local computer.
+// casebaton-staff serves an isolated rehearsal or an explicitly configured facility.
 package main
 
 import (
@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
@@ -33,37 +32,46 @@ func main() {
 }
 
 func run() error {
-	addr := flag.String("listen", "127.0.0.1:8090", "loopback address for the staff rehearsal")
+	facility := flag.String("facility", "", "provisioned facility UUID for federated sign-in")
+	addr := flag.String("listen", "127.0.0.1:8090", "loopback listen address")
 	credentials := flag.String("accounts", "", "private rehearsal account file")
-	journalPath := flag.String("booking-journal", "", "private rehearsal effect journal outside the database")
+	journalPath := flag.String("booking-journal", "", "private effect journal on independent storage")
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
 		return errors.New("choose a loopback IP and port")
 	}
-	accounts, err := localAccounts(*credentials)
-	if err != nil {
-		return err
-	}
 	cfg, err := pgx.ParseConfig("")
 	if err != nil {
-		return errors.New("invalid rehearsal database settings")
+		return errors.New("invalid PostgreSQL settings")
 	}
-	if !filepath.IsAbs(cfg.Host) || cfg.Database != "casebaton_rehearsal" || cfg.User != "casebaton_app" || len(cfg.Fallbacks) > 0 {
-		return errors.New("use the checkout's private socket and rehearsal database with casebaton_app")
+	if *facility != "" {
+		for _, key := range []string{"PGHOST", "PGPORT", "PGDATABASE", "PGUSER"} {
+			if os.Getenv(key) == "" || os.Getenv("PGSERVICE") != "" {
+				return errors.New("set the facility PostgreSQL target explicitly")
+			}
+		}
+		if err := facilityDatabaseConfig(cfg); err != nil {
+			return err
+		}
 	}
 	db := stdlib.OpenDB(*cfg)
 	defer db.Close()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := db.PingContext(ctx); err != nil {
-		return errors.New("cannot open the rehearsal database with the service login")
+	startup, cancelStartup := context.WithTimeout(ctx, 15*time.Second)
+	defer cancelStartup()
+	site, err := configureSite(startup, db, cfg, *facility, *credentials, *journalPath)
+	if err != nil {
+		return err
 	}
-	site := staff.LocalSite{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1", SessionRef: "S11", Accounts: accounts}
+	if err := db.PingContext(startup); err != nil {
+		return errors.New("cannot open the configured database with the service login")
+	}
 	if *journalPath != "" {
 		journal, err := staff.OpenBookingJournal(*journalPath)
 		if err != nil {
-			return fmt.Errorf("open rehearsal booking journal: %w", err)
+			return fmt.Errorf("open booking journal: %w", err)
 		}
 		defer journal.Close()
 		site.BookingJournal = journal
@@ -86,7 +94,11 @@ func run() error {
 		defer cancel()
 		_ = srv.Shutdown(shutdown)
 	}()
-	fmt.Printf("Staff rehearsal at http://%s/staff\n", listener.Addr())
+	if site.Login == nil {
+		fmt.Printf("Staff rehearsal at http://%s/staff\n", listener.Addr())
+	} else {
+		fmt.Printf("Facility staff service listening on %s\n", listener.Addr())
+	}
 	err = srv.Serve(listener)
 	stop()
 	<-done

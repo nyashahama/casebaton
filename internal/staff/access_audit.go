@@ -21,6 +21,7 @@ var auditPathKeys = map[string][]string{
 	"work_task":              {"task", "booking"},
 	"source_observation":     {"source"},
 	"source_issue":           {"issue", "source"},
+	"intake_options":         {"source"},
 	"identity_link_revision": {"entity", "source"},
 	"recovery":               {"review"},
 }

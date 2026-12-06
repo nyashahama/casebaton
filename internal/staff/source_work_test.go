@@ -169,7 +169,7 @@ func TestOpeningSourceReview(t *testing.T) {
 }
 
 // Use the same importer and worker as the signed-in upload to exercise real identity resolution.
-func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, bookingKey string) {
+func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, bookingKey string, sides ...string) {
 	t.Helper()
 	var start, end time.Time
 	if err := admin.QueryRowContext(t.Context(), `
@@ -180,8 +180,12 @@ func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, book
 	roster := strings.Join(importCSVHeader, ",") + "\n"
 	rowCount := 0
 	if bookingKey != "" {
-		roster += fmt.Sprintf("%s,episode,H1,person,R1,DR4,%s,%s,CATARACT,left,booked\n",
-			bookingKey, start.UTC().Format(time.RFC3339), start.UTC().Add(40*time.Minute).Format(time.RFC3339))
+		side := "left"
+		if len(sides) > 0 {
+			side = sides[0]
+		}
+		roster += fmt.Sprintf("%s,episode,H1,person,R1,DR4,%s,%s,CATARACT,%s,booked\n",
+			bookingKey, start.UTC().Format(time.RFC3339), start.UTC().Add(40*time.Minute).Format(time.RFC3339), side)
 		rowCount = 1
 	}
 	observedAt := time.Now().UTC().Truncate(time.Microsecond)

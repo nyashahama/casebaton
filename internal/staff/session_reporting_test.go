@@ -102,7 +102,7 @@ func TestOpeningSessionReportContinuesHistoricalMethod(t *testing.T) {
 	}
 	clerk("POST", "/reports/sessions", postSessionReportBody(reportTestCutoff(t, admin), oldID), "", "after-upgrade", 201)
 	current := clerk("GET", query, "", "", "", 200)
-	if current["revision"] != float64(2) || current["method"] != "session-report/v2" {
+	if current["revision"] != float64(2) || current["method"] != "session-report/v3" {
 		t.Fatalf("new calculation did not identify its method: %v", current["method"])
 	}
 	if historic := clerk("GET", query+"&revision=1", "", "", "", 200); !reflect.DeepEqual(frozen, historic) {
