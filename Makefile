@@ -9,7 +9,7 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: setup build run sql app-sql stop test test-api test-staff-browser staff staff-accounts staff-samples
+.PHONY: setup build run sql app-sql stop test test-api test-staff-browser staff staff-accounts staff-samples workspace
 
 # Check system tools before installing the pinned dependencies.
 setup:
@@ -70,3 +70,7 @@ test-staff-browser: build
 
 test-api: build
 	$(PYTHON) tools/check_staff.py --contracts
+
+# Every role's workspace on fictional records, with no backend.
+workspace:
+	cd workspace && npm ci && npm run dev
