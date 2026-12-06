@@ -1,8 +1,16 @@
 # Backend API integration
 
-Use the existing staff session for these requests. Send the session cookie and `X-CSRF-Token` on POST. These routes are relative to `/v1/facilities/{facility}`. Use a new `Idempotency-Key` for a new intent. Resend the original key and payload when a reply is lost. Read a receipt with `GET /command-receipt`, the same key and the operation in `Command-Operation`.
+Use the existing staff session for these requests. Send the session cookie and `X-CSRF-Token` on POST. Unless stated otherwise, the routes below are relative to `/v1/facilities/{facility}`. Keep `/v1` on the same browser origin as the frontend. Use a new `Idempotency-Key` for a new intent. Resend the original key and payload when a reply is lost. Read a receipt with `GET /command-receipt`, the same key and the operation in `Command-Operation`.
 
-For integration against the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. Use `booker` for release and opening requests and `clerk` for reserve permission. POST the local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
+For the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. POST a local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The facility is `F1`. Use `booker` for release, opening and move commands, `clerk` for reserve and contact, `liaison` for funding, and `supervisor` for clinical review, reporting and recovery. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
+
+Use the quoted `ETag` as `If-Match` on versioned writes. Errors return a JSON `code`. A `401` prompts sign-in, `403` means current authority rejected the action, and `404` can mean the record is outside the caller's scope. A `412` calls for a fresh read before another attempt. Booking and contact instructions appear only on first issuance. Their receipts direct staff to verify the hospital record.
+
+Run `make test-api` to see the observed HTTP statuses for every route. It checks each route with a signed-in synthetic workflow over loopback HTTP, then verifies the signed-out response against the running staff binary. `make test` also checks the database schema, restore, concurrent claims and receipt recovery.
+
+## Find source and session IDs
+
+`GET /sources` returns source IDs, source references, active epoch IDs and keys, and the scheduled sessions in the caller's source scope. Session entries include the UUID and source reference, dates, room and provider references. Use the source UUID in source-review paths and the session UUID in report cohorts. The default session window runs from 14 days ago through 60 days ahead in facility time. Send both `from` and `through` as dates to pick another window of up to 366 days.
 
 ## Review missing and conflicting source records
 
