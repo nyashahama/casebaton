@@ -36,6 +36,9 @@ FROM (VALUES
     (13,'manage_recovery','theatre_supervisor'),
     (13,'export_case','theatre_supervisor'),
     (13,'view_case','theatre_supervisor'),
+    (13,'record_register_outcome','register_reviewer'),
+    (13,'record_slot_disposition','theatre_supervisor'),
+    (11,'record_finance_posting','finance_reviewer'),
     (12,'view_worklist','theatre_lead'),
     (12,'view_case','theatre_lead')
 ) g(staff_number,capability,role_code)

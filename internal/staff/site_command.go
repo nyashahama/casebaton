@@ -177,8 +177,10 @@ func readAuthorizedReceipt(r *http.Request, tx *sql.Tx, a Actor, operation strin
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := authorize(target); err != nil {
-		return Reply{}, err
+	if authorize != nil {
+		if err := authorize(target); err != nil {
+			return Reply{}, err
+		}
 	}
 	if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
 		return Reply{}, err
