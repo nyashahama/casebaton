@@ -28,6 +28,8 @@ GRANT EXECUTE ON FUNCTION staff_allowed(uuid,text,text,uuid), lock_import_sessio
 GRANT SELECT, INSERT ON roster_upload TO :"runtime_role";
 -- Hold the current booking, site policy and source settings during a funding decision.
 GRANT EXECUTE ON FUNCTION lock_funding_list(uuid,uuid,text) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION lock_opening_funding(uuid,text) TO :"runtime_role";
+GRANT SELECT ON opening_review TO :"runtime_role";
 
 -- The service reads the site rules. A site administrator makes changes to them.
 GRANT SELECT ON facility, staff, staff_grant, site_policy, site_control, practice, source_system, source_epoch,
