@@ -22,17 +22,19 @@ SELECT version, name FROM public.schema_migrations ORDER BY version;
 
 Run `make stop` when finished. The next `make run` reopens the same data. Each worktree has its own private Unix socket and stores data and logs under `.casebaton/`. Stop the database before moving the worktree. Use synthetic data here.
 
-## Run the clerk’s rehearsal
+## Run the staff rehearsal
 
 Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/staff`. In a second terminal run `make staff-accounts` for the passwords. Sign in as `clerk`. This local sign-in works only on a loopback address against the separate `casebaton_rehearsal` database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run `make staff STAFF_PORT=8091`.
 
-1. Open **Upload list**. Choose both files from `.casebaton/staff-lists/revision-7/` and submit. Open the worklist to see revision 7 and the open funding task.
-2. Upload the pair from `revision-8/`. The end time in record 2 is invalid. The upload page identifies the row, and the worklist still shows revision 7.
-3. Upload the pair from `revision-9/`. This file corrects the time and names a different surgeon. The same funding task appears on revision 9.
+1. As **clerk**, open **Upload list**. Choose both files from `.casebaton/staff-lists/revision-7/` and submit. Open the worklist to see revision 7 and its open funding task.
+2. In a private window or a second browser profile, sign in as **liaison**. Open **W1**. Check that the provider is **DR4**. Enter issuer `SCHEME1`, source reference `APP-91` and the current time with its UTC offset. Use the booking date on screen for both coverage dates. Leave this form open.
+3. As **clerk**, upload the pair from `revision-8/`. The end time in record 2 is invalid. The upload page identifies the row, and the worklist still shows revision 7. Upload the pair from `revision-9/`. This file fixes the time and names a different surgeon.
+4. As **liaison**, press **Save funding verification** on the form you left open. Choose **Review updated booking**. Check that the provider is now **DR5**. Enter the approval for that provider and save. The case now shows the date the funding covers.
+5. As **clerk**, refresh **Outstanding** to see that the task has closed. Open **All tasks → W1** to see the verified outcome. The scheme reference is visible to the assigned liaison.
 
 The files contain fictional records. Each checkout generates its own credentials and list files. Rerunning `make staff` keeps them and resumes received uploads. Use `make staff-samples` for the next three numbered files. Stop the web process with Ctrl+C, then run `make stop` to stop PostgreSQL.
 
-For an automated rehearsal, run `make test-staff-browser`. It starts a private database, opens separate clerk and liaison sessions in Chrome and checks what each can see. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
+Run `make test-staff-browser` to try a lost save reply. It opens both accounts in Chrome, drops the reply after PostgreSQL commits and uses **Recover funding receipt** to find the saved approval. It checks for one approval, one closure and one receipt. It then revokes the liaison’s funding grant and checks that the reference disappears and the receipt request is denied. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
 
 ## Tools for this revision
 

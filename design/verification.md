@@ -2,7 +2,7 @@
 
 Run `make test` to install the shipped migrations with a non-superuser owner and exercise the schema. The suite uses the runtime grants for the clerk’s list, the funding worklist and the booker’s move. It also checks simultaneous writes, reviewed register corrections, partial refunds and a restore into another database. All fixtures are synthetic. [Developer workflow](../DEVELOPMENT.md) · [Database schema](../db/README.md)
 
-Run `make test-staff-browser` to submit three synthetic CSVs through the clerk’s screen. The rejected file names record 2 and leaves the previous revision visible. A fresh upload publishes the corrected list.
+Run `make test-staff-browser` to submit three synthetic CSVs through the clerk’s screen. The rejected file names record 2 and leaves the previous revision visible. A fresh upload publishes the corrected list. A second browser tries to save the old funding form, reloads the new surgeon and records the approval. The check drops the successful HTTP reply, recovers the receipt, then revokes access and checks that the restricted reference clears. The audit records the case read and the denied receipt. The approval reference stays out of the audit.
 
 Two earlier executable design checks cover PostgreSQL claims and a bounded model of a lost acknowledgement. The separate experiments below exercised the staff browser, funding tasks and recovery. The acceptance matrix records what the application and a participating hospital must still demonstrate.
 

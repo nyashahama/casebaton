@@ -14,7 +14,7 @@ That distinction runs through the schema. Each facility owns its people, cases, 
 | Whether an action was recorded or dispatched, or who owns an exception | [Delivery and governance](migrations/004_delivery_and_governance.sql) | Command receipts, audit, inbox, outbox, delivery attempts, unmatched outcomes, exports, retention, holds, erasure and recovery records. |
 | Which funding tasks are actionable and which rows a service can see | [Funding and access](migrations/005_funding_and_access.sql) | The funding worklist checks the current booking and source evidence. Every facility table gets row security for both reads and writes. |
 
-An accepted upload keeps the original CSV bytes so the worker can resume after a restart. Staff reads and writes hold the grant that authorised the request until the transaction ends. [List uploads](migrations/006_list_uploads.sql) · [Staff authority](migrations/007_staff_authority.sql)
+An accepted upload keeps the original CSV bytes so the worker can resume after a restart. Staff reads and writes hold the grant that authorised the request until the transaction ends. [List uploads](migrations/006_list_uploads.sql) · [Staff authority](migrations/007_staff_authority.sql) · [Funding review](migrations/008_funding_review.sql)
 
 ## Trace one decision
 
