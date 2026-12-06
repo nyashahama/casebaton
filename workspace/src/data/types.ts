@@ -1,3 +1,5 @@
+import type { OperationsData } from './operations';
+
 // The workspace's records. Every name, case and date is fictional.
 // Times are minutes from 00:00 on Friday 13 March 2026, the working day
 // the whole data set describes; Monday 16 March 08:00 is 3 × 1440 + 480.
@@ -283,6 +285,7 @@ export type Duty = { id: string; duty: string; staff: string; until: string };
 export type Toast = { id: number; text: string; tone: Tone };
 
 export type State = {
+  operations?: OperationsData;
   clock: number;
   meId: string;
   cases: Record<string, Case>;

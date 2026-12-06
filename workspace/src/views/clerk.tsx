@@ -10,9 +10,60 @@ import {
 import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen, MoveRow } from './common';
 import type { Task } from '../data/types';
 
+import { LiveOpenings, LiveOpeningDetail } from './operation-openings';
+import { LiveCalls } from './operation-contact';
+import { LiveExceptions, LiveImportList } from './operation-source';
+import { LiveMoveRow } from './operation-moves';
+
+export const ClerkToday = () => useStore().api ? <LiveClerkToday /> : <DemoClerkToday />;
+export const Openings = () => useStore().api ? <LiveOpenings /> : <DemoOpenings />;
+export const OpeningDetail = ({ id }: { id: string }) => useStore().api ? <LiveOpeningDetail id={id} /> : <DemoOpeningDetail id={id} />;
+export const Calls = () => useStore().api ? <LiveCalls /> : <DemoCalls />;
+export const Exceptions = () => useStore().api ? <LiveExceptions /> : <DemoExceptions />;
+export const ImportList = () => useStore().api ? <LiveImportList /> : <DemoImportList />;
+
+function LiveClerkToday() {
+  const { state, me } = useStore();
+  const [selected, select] = useState<Task | null>(null);
+  const open = state.tasks.filter(isOpen).sort(byDue);
+  const { openings, offers, moves } = state.operations ?? {};
+  const booking = moves?.filter((move) => move.work === 'booking');
+  const calls = moves?.filter((move) => move.work === 'patient_contact');
+  return <>
+    <PageHead title={`Today · ${me.name}`} sub={longDay(state.clock)} />
+    <Stats items={[
+      { label: 'Openings', value: openings?.length ?? '—', to: '/clerk/openings' },
+      { label: 'Offers out', value: offers?.length ?? '—', to: '/clerk/openings' },
+      { label: 'Moves pending', value: booking?.length ?? '—', to: '/clerk/moves' },
+      { label: 'Calls due', value: calls?.length ?? '—', to: '/clerk/calls' },
+    ]} />
+    <div className="split">
+      <div className="split-main">
+        <Section title="Due first" aside={<Link to="/clerk/worklist" className="sec-link">Whole worklist<Icon name="chevron" size={12} /></Link>}>
+          {open.length ? <div className="rows">{open.slice(0, 6).map((task) =>
+            <TaskRow key={task.id} t={task} onOpen={() => select(task)} />,
+          )}</div> : <Empty title="No open tasks assigned" />}
+        </Section>
+        {!!booking?.length && <Section title="Moves waiting on the hospital">
+          <div className="rows">{booking.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div>
+        </Section>}
+      </div>
+      <aside className="split-side"><Section title="Next calls">
+        {calls === undefined ? <Empty title="The contact queue is unavailable for this account" /> :
+          calls.length ? <div className="rows">{calls.slice(0, 3).map((move) =>
+            <Link className="row row-btn" key={move.moveId} to={`/clerk/calls?c=${move.moveId}`}>
+              <span className="row-main"><strong>{state.cases[move.caseId]?.label ?? move.caseId}</strong><small>Confirmed move</small></span>
+            </Link>,
+          )}</div> : <Empty title="No calls due" />}
+      </Section></aside>
+    </div>
+    <TaskSheet task={selected} onClose={() => select(null)} canManage />
+  </>;
+}
+
 /* ---------- Today ---------- */
 
-export function ClerkToday() {
+function DemoClerkToday() {
   const { state, me } = useStore();
   const [sel, setSel] = useState<Task | null>(null);
   const open = state.tasks.filter(isOpen).sort(byDue);
@@ -61,7 +112,7 @@ export function ClerkToday() {
 
 /* ---------- Openings ---------- */
 
-export function Openings() {
+function DemoOpenings() {
   const { state } = useStore();
   const order = { approved: 0, reported: 1, filled: 2, returned: 3, withdrawn: 4 };
   const list = [...state.openings].sort((a, b) => order[a.state] - order[b.state] || a.start - b.start);
@@ -92,7 +143,7 @@ export function Openings() {
   );
 }
 
-export function OpeningDetail({ id }: { id: string }) {
+function DemoOpeningDetail({ id }: { id: string }) {
   const { state } = useStore();
   const o = state.openings.find((x) => x.id === id);
   const [offerFor, setOfferFor] = useState<string | null>(null);
@@ -233,7 +284,7 @@ function RespondModal({ o, open, onClose }: { o: Opening; open: boolean; onClose
 
 /* ---------- Calls ---------- */
 
-export function Calls() {
+function DemoCalls() {
   const { state, act } = useStore();
   const params = new URLSearchParams(location.search);
   const list = [...state.calls].sort((a, b) => Number(a.state === 'done') - Number(b.state === 'done') || a.due - b.due);
@@ -304,7 +355,7 @@ function CallPanel({ call, onRecord }: { call: Call; onRecord: (o: CallOutcome) 
 
 /* ---------- Import exceptions ---------- */
 
-export function Exceptions() {
+function DemoExceptions() {
   const { state, act } = useStore();
   const [matchFor, setMatchFor] = useState<string | null>(null);
   const [why, setWhy] = useState('');
@@ -354,7 +405,7 @@ export function Exceptions() {
 
 /* ---------- List import ---------- */
 
-export function ImportList() {
+function DemoImportList() {
   const { state, act } = useStore();
   const [sessionId, setSession] = useState('wed');
   const [file, setFile] = useState('');

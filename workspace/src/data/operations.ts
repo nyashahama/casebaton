@@ -1,0 +1,141 @@
+import type { WorkspaceAPI } from './api';
+import type { Role, State } from './types';
+
+type Page<T> = { items: T[]; nextCursor: string | null };
+
+export type OpeningSummary = {
+  openingId: string; sessionId: string; state: string; version: number; startsAt: string; usableUntil: string;
+};
+export type OfferSummary = {
+  offerId: string; caseId: string; openingId: string; state: string; version: number; expiresAt: string;
+};
+export type OpeningCandidate = {
+  caseId: string; caseLabel: string; caseVersion: number; originObservationId: string | null;
+  priority: string; waitingSince: string; permissionVersion: number; eligible: boolean; blockers: string[];
+};
+export type CandidateScreen = Page<OpeningCandidate> & {
+  openingId: string; openingVersion: number; policyId: string; destinationObservationId: string;
+  serviceDate: string; usableUntil: string; holdReason: string | null; offersEnabled: boolean;
+};
+export type MoveSummary = {
+  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact';
+};
+export type BookingObservation = {
+  bookingObservationId: string; bookingId: string; disposition: string; sessionRef: string;
+  startsAt: string; endsAt: string; observedAt: string;
+};
+export type MoveDetail = Omit<MoveSummary, 'openingId' | 'work'> & {
+  createdAt?: string; submittedAt?: string; offerId: string; operationKey?: string;
+  bookingObservations?: BookingObservation[]; nextReviewAt?: string;
+};
+export type ContactDetail = MoveDetail & {
+  contactStatus: string; reason?: string; channel?: string; bookingId?: string; bookingObservationId?: string;
+  permissionId?: string; attemptId?: string; attemptOwnerStaffId?: string; outcome?: string;
+  instruction?: { channel: string; verifiedChannelRef: string; startsAt: string; endsAt: string; usableUntil: string };
+};
+export type SourceSummary = {
+  sourceId: string; sourceRef: string; activeEpochId: string | null; activeEpochKey: string | null;
+  sessions: { sessionId: string; sessionRef: string; startsAt: string; endsAt: string; roomRef: string; providerRef: string | null }[];
+};
+export type SourceIssue = {
+  issueId: string; sessionId: string; importId: string | null; reason: string; openedAt: string;
+  record: number | null; field: string | null; version: number;
+};
+export type ImportStatus = {
+  importId: string; sessionId: string; submittedRevision: number; state: string; publishedRevision: number | null;
+  problem: { code: string; record?: number; field?: string } | null;
+};
+
+export type OperationsData = {
+  openings?: OpeningSummary[];
+  offers?: OfferSummary[];
+  moves?: MoveSummary[];
+  sourceIssues?: { source: SourceSummary; issues: SourceIssue[] }[];
+  candidates?: CandidateScreen;
+  move?: MoveDetail;
+  contact?: ContactDetail;
+};
+
+export const canOperate = (api: WorkspaceAPI, ...capabilities: string[]) =>
+  capabilities.some((capability) => api.session.capabilities.includes(capability));
+
+async function allowed<T>(read: () => Promise<T>): Promise<T | undefined> {
+  try {
+    return await read();
+  } catch (error) {
+    if ((error as { status?: number })?.status === 403) return undefined;
+    throw error;
+  }
+}
+
+async function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
+  const page = first ?? await api.get<Page<T>>(path);
+  const items = [...page.items];
+  let cursor = page.nextCursor;
+  while (cursor) {
+    const next = await api.get<Page<T>>(`${path}?cursor=${encodeURIComponent(cursor)}`);
+    items.push(...next.items);
+    cursor = next.nextCursor;
+  }
+  return items;
+}
+
+export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', id]: string[]): Promise<Partial<State>> {
+  const operations: OperationsData = {};
+  const jobs: Promise<void>[] = [];
+  const load = <K extends keyof OperationsData>(key: K, read: () => Promise<OperationsData[K]>) => {
+    jobs.push(allowed(read).then((data) => { operations[key] = data; }));
+  };
+
+  if ((role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
+    if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
+      load('openings', () => collect(api, '/openings'));
+    }
+    if (role === 'clerk' && canOperate(api, 'create_offer', 'record_offer_response')) {
+      load('offers', () => collect(api, '/offers'));
+    }
+    if (role === 'clerk' && page === 'openings' && id && canOperate(api, 'review_opening_candidates')) {
+      const path = `/openings/${encodeURIComponent(id)}/candidates`;
+      load('candidates', async () => {
+        const first = await api.get<CandidateScreen>(path);
+        return { ...first, items: await collect(api, path, first), nextCursor: null };
+      });
+    }
+  }
+
+  if (['clerk', 'manager', 'booker'].includes(role)) {
+    const booking = canOperate(api, 'submit_booking_move', 'reconcile_booking_move');
+    const contact = canOperate(api, 'authorise_patient_contact', 'record_patient_contact');
+    if (['', 'moves', 'calls', 'history'].includes(page) && (booking || contact)) {
+      load('moves', () => collect(api, '/moves'));
+    }
+    if (page === 'moves' && id) {
+      const path = `/moves/${encodeURIComponent(id)}`;
+      if (booking) load('move', () => api.get(path));
+      if (contact && !booking) load('contact', () => api.get(`${path}/patient-contact`));
+    }
+  }
+  if ((role === 'clerk' || role === 'manager') && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
+    load('sourceIssues', async () => {
+      const sources = await api.get<{ items: SourceSummary[] }>('/sources');
+      const queues = await Promise.all(sources.items.map(async (source) => {
+        const issues = await allowed(() => collect<SourceIssue>(api, `/sources/${source.sourceId}/issues`));
+        return issues && { source, issues };
+      }));
+      return queues.filter((queue) => queue !== undefined);
+    });
+  }
+  await Promise.all(jobs);
+  return { operations };
+}
+
+export function createScreenedOffer(api: WorkspaceAPI, screen: CandidateScreen, candidate: OpeningCandidate) {
+  return api.post(`/openings/${screen.openingId}/offers`, {
+    caseId: candidate.caseId,
+    caseVersion: candidate.caseVersion,
+    policyId: screen.policyId,
+    permissionVersion: candidate.permissionVersion,
+    originObservationId: candidate.originObservationId,
+    destinationObservationId: screen.destinationObservationId,
+  }, screen.openingVersion);
+}

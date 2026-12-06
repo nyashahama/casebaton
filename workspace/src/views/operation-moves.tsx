@@ -1,0 +1,238 @@
+import { useEffect, useState } from 'react';
+import { canOperate, type BookingObservation, type MoveSummary } from '../data/operations';
+import { useStore } from '../data/store';
+import { useBase } from '../roles';
+import { Link } from '../router';
+import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
+import { dateTime, field, ObservedAt, OperationForm, Referenced, useOperation, words } from './operation-ui';
+
+type Instruction = {
+  usableUntil: string;
+  endpoints: { caseRef: string; procedure: string; side: string; slots: Record<'origin' | 'destination', {
+    disposition: string; sessionRef?: string; start?: string; end?: string; waitingListRef?: string;
+  }> };
+};
+
+function moveText(state: string) {
+  if (state === 'prepared') return 'Ready for booker';
+  if (state === 'submitted') return 'Checking both ends';
+  if (state === 'unknown') return 'Reply missing';
+  return words(state);
+}
+
+export function LiveMoveRow({ move }: { move: MoveSummary }) {
+  const { state } = useStore();
+  const base = useBase();
+  return <Link to={`${base}/moves/${move.moveId}`} className="row row-btn">
+    <span className="row-icon"><Icon name="handoff" size={14} /></span>
+    <span className="row-main"><strong className="ref num">{state.cases[move.caseId]?.label ?? move.caseId}</strong></span>
+    <Pill tone={move.state === 'confirmed' ? 'ok' : move.state === 'unknown' || move.state === 'conflict' ? 'warn' : 'info'}>{moveText(move.state)}</Pill>
+    <Icon name="chevron" size={13} className="row-go" />
+  </Link>;
+}
+
+export function LiveMovesList({ title = 'Moves', filter = 'active' }: { title?: string; filter?: 'active' | 'done' | 'all' }) {
+  const { state } = useStore();
+  const queue = state.operations?.moves;
+  const show = filter === 'all' ? queue : queue?.filter((move) => move.work === (filter === 'active' ? 'booking' : 'patient_contact'));
+  return <>
+    <PageHead title={title} sub={filter === 'done' ? 'Follow-up for confirmed hospital bookings.' : 'Track booking changes against the official hospital record.'} />
+    {show === undefined ? <Empty title="The move queue is unavailable for this account" /> :
+      show.length ? <div className="rows">{show.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div> :
+        <Empty title={filter === 'done' ? 'No completed moves in the operational queue' : 'No moves in progress'} />}
+  </>;
+}
+
+export function LiveBookingQueue() {
+  const { state } = useStore();
+  const queue = state.operations?.moves?.filter((move) => move.work === 'booking');
+  const groups = [
+    { title: 'Reply missing or conflicting', moves: queue?.filter((move) => ['unknown', 'conflict'].includes(move.state)) },
+    { title: 'Ready for booker', moves: queue?.filter((move) => move.state === 'prepared') },
+    { title: 'Checking both ends', moves: queue?.filter((move) => move.state === 'submitted') },
+  ];
+  return <>
+    <PageHead title="Booking queue" sub="Record hospital checks before requesting a booking instruction. Verify both ends before confirming a move." />
+    {queue && <Stats items={groups.map(({ title, moves }) => ({ label: title, value: moves?.length ?? 0 }))} />}
+    {queue === undefined ? <Empty title="The booking queue is unavailable for this account" /> :
+      queue.length === 0 ? <Empty title="No moves in progress" /> : groups.map(({ title, moves }) => !!moves?.length &&
+        <Section key={title} title={title}><div className="rows">{moves.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div></Section>)}
+  </>;
+}
+
+export function LiveMoveDetail({ id }: { id: string }) {
+  const { state, api } = useStore();
+  const base = useBase();
+  const { move, contact } = state.operations ?? {};
+  const record = move?.moveId === id ? move : contact?.moveId === id ? contact : undefined;
+  const [withdraw, setWithdraw] = useState(false);
+  const [instruction, setInstruction] = useState<Instruction>();
+  const [instructionStatus, setInstructionStatus] = useState('');
+  const issue = useOperation();
+  const zone = api!.session.timeZone;
+  const path = `/moves/${encodeURIComponent(id)}`;
+  useEffect(() => {
+    if (!instruction) return;
+    const timer = window.setTimeout(() => setInstruction(undefined), Math.max(0, Date.parse(instruction.usableUntil) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [instruction]);
+  if (!record) return <Empty title="This move is unavailable for this account" />;
+  const current = ['submitted', 'unknown', 'conflict'].includes(record.state);
+  const observations = move?.bookingObservations ?? [];
+  const readback = canOperate(api!, 'reconcile_booking_move') && current;
+  return <>
+    <PageHead title={<>Move <span className="ref">{state.cases[record.caseId]?.label ?? record.caseId}</span></>}
+      back={{ to: base === '/booker' ? base : `${base}/moves`, label: base === '/booker' ? 'Booking queue' : 'Moves' }}
+      sub={record.submittedAt && `Submitted ${dateTime(record.submittedAt, zone)}`}
+      aside={<Pill tone="info">{moveText(record.state)}</Pill>} />
+    <ol className="track">{['Prepared', 'Submitted', 'Confirmed'].map((label, index) => {
+      const reached = index === 0 || (index === 1 && record.state !== 'prepared') || record.state === 'confirmed';
+      return <li key={label} className={reached ? 'is-done' : 'is-next'}><span className="track-dot" />{label}</li>;
+    })}</ol>
+    <div className="split">
+      <div className="split-main">
+        {record.state === 'prepared' && canOperate(api!, 'submit_booking_move') && <Section title="Hospital preflight checks">
+          <Preflight onSubmit={async (payload) => {
+            await api!.post(`${path}/submit`, payload, record.version);
+            api!.refresh();
+          }} />
+        </Section>}
+        {record.state === 'prepared' && canOperate(api!, 'withdraw_prepared_move') &&
+          <div className="actions"><Btn onClick={() => setWithdraw(true)}>Withdraw prepared move</Btn></div>}
+        {record.state === 'submitted' && canOperate(api!, 'issue_booking_instruction') && <Section title="Booking instruction">
+          {issue.error && <Notice tone="risk">{issue.error}</Notice>}
+          {!!instructionStatus && !instruction && <Notice tone="warn">Verify the hospital record before any further action.</Notice>}
+          {!instructionStatus && <Btn variant="primary" disabled={issue.busy} onClick={() => {
+            void issue.run(async () => {
+              const reply = await api!.post<{ instructionStatus: string; instruction?: Instruction }>(`${path}/execution-instructions`, {}, record.version);
+              setInstructionStatus(reply.instructionStatus);
+              setInstruction(reply.instruction);
+            });
+          }}>{issue.busy ? 'Requesting…' : 'Request booking instruction'}</Btn>}
+          {instruction && <Card>
+            <KV items={[
+              ['Case', instruction.endpoints.caseRef],
+              ['Procedure', `${instruction.endpoints.procedure} · ${instruction.endpoints.side}`],
+              ['Use by', dateTime(instruction.usableUntil, zone)],
+            ]} />
+            <div className="held">{(['origin', 'destination'] as const).map((key) => {
+              const slot = instruction.endpoints.slots[key];
+              return <div className="held-slot" key={key}>
+                <span className="held-label">{key === 'origin' ? 'Original place' : 'New place'}</span>
+                <strong>{slot.start ? dateTime(slot.start, zone) : words(slot.disposition)}</strong>
+                <span className="held-sub">{slot.sessionRef ?? slot.waitingListRef}</span>
+              </div>;
+            })}</div>
+          </Card>}
+        </Section>}
+        {readback && <Section title="Verify both ends in the hospital record">
+          <ReadbackForm observations={observations} zone={zone} supervises={canOperate(api!, 'supervise_booking_move')}
+            allowSuperseded={record.state !== 'submitted'} onSubmit={async (payload) => {
+              await api!.post(`${path}/reconciliations`, payload, record.version);
+              api!.refresh();
+            }} />
+        </Section>}
+        {record.state === 'confirmed' && <Notice tone="ok">The hospital booking has been confirmed.</Notice>}
+        {record.state === 'confirmed' && contact && <div className="actions"><Link to={`/clerk/calls?c=${id}`} className="link">Review patient contact</Link></div>}
+        {record.state === 'not_applied' && <Notice>The hospital record shows the original arrangement.</Notice>}
+      </div>
+      <aside className="split-side">
+        <Section title="Published observations">{observations.length ? <div className="rows">{observations.map((observation) =>
+          <div className="row" key={observation.bookingObservationId}>
+            <span className="row-main"><strong>{observation.sessionRef} · {words(observation.disposition)}</strong><small>{dateTime(observation.startsAt, zone)}</small></span>
+          </div>,
+        )}</div> : <Empty title="No published observations shown" />}</Section>
+      </aside>
+    </div>
+    <Modal open={withdraw} onClose={() => setWithdraw(false)} title="Withdraw prepared move">
+      {withdraw && <OperationForm label="Withdraw move" onCancel={() => setWithdraw(false)} onSubmit={async (values) => {
+        await api!.post(`${path}/withdrawals`, { reason: field(values, 'reason') }, record.version);
+        setWithdraw(false);
+        api!.refresh();
+      }}>
+        <Field label="Withdrawal reason"><textarea name="reason" required maxLength={512} /></Field>
+      </OperationForm>}
+    </Modal>
+  </>;
+}
+
+function Preflight({ onSubmit }: { onSubmit: (payload: unknown) => Promise<void> }) {
+  return <OperationForm label="Record hospital checks" onSubmit={(values) => onSubmit({
+    origin: { reference: field(values, 'originRef'), observedAt: field(values, 'originTime') },
+    destination: { reference: field(values, 'destinationRef'), observedAt: field(values, 'destinationTime') },
+  })}>
+    <Section title="Original arrangement">
+      <Referenced label="Original arrangement reference" name="originRef" />
+      <ObservedAt name="originTime" />
+    </Section>
+    <Section title="New place">
+      <Referenced label="Destination vacancy reference" name="destinationRef" />
+      <ObservedAt name="destinationTime" />
+    </Section>
+  </OperationForm>;
+}
+
+function EndpointReadback({ label, name, dispositions, observations, zone }: {
+  label: string; name: string; dispositions: string[]; observations: BookingObservation[]; zone: string;
+}) {
+  const [disposition, setDisposition] = useState('');
+  const matching = observations.filter((item) => disposition === 'released' ? ['cancelled', 'deferred'].includes(item.disposition) : item.disposition === 'booked');
+  return <Section title={label}>
+    <Field label="Hospital result">
+      <select name={`${name}-disposition`} value={disposition} required onChange={(event) => setDisposition(event.target.value)}>
+        <option value="" disabled>Choose one</option>
+        {dispositions.map((value) => <option key={value} value={value}>{value === 'placed' ? 'Placed with no duplicate booking' : words(value)}</option>)}
+      </select>
+    </Field>
+    {['booked', 'released'].includes(disposition) && <Field label="Published booking observation">
+      <select name={`${name}-observation`} required defaultValue="">
+        <option value="" disabled>{matching.length ? 'Choose an observation' : 'No matching observations published'}</option>
+        {matching.map((item) => <option key={item.bookingObservationId} value={item.bookingObservationId}>
+          {item.sessionRef} · {dateTime(item.startsAt, zone)} · {item.disposition}
+        </option>)}
+      </select>
+    </Field>}
+    <Referenced label="Readback reference" name={`${name}-reference`} />
+    <ObservedAt name={`${name}-time`} />
+  </Section>;
+}
+
+function ReadbackForm({ observations, zone, supervises, allowSuperseded, onSubmit }: {
+  observations: BookingObservation[]; zone: string; supervises: boolean; allowSuperseded: boolean;
+  onSubmit: (payload: unknown) => Promise<void>;
+}) {
+  const [outcome, setOutcome] = useState('');
+  const final = ['confirmed', 'not_applied', 'superseded'].includes(outcome);
+  const origin = outcome === 'confirmed' ? ['released', 'placed'] : outcome === 'not_applied' ? ['booked', 'waiting'] : ['booked', 'released', 'waiting', 'placed'];
+  const destination = outcome === 'confirmed' ? ['booked'] : outcome === 'not_applied' ? ['vacant'] : ['booked', 'vacant', 'unavailable'];
+  return <OperationForm label="Record hospital result" onSubmit={(values) => {
+    const read = (name: string) => {
+      const disposition = field(values, `${name}-disposition`);
+      return {
+        disposition, reference: field(values, `${name}-reference`), observedAt: field(values, `${name}-time`),
+        bookingObservationId: field(values, `${name}-observation`) || undefined,
+        noDuplicateBooking: disposition === 'placed' || undefined,
+      };
+    };
+    return onSubmit({
+      outcome,
+      ...(final ? { origin: read('origin'), destination: read('destination'), finalityRef: field(values, 'finalityRef') } : {}),
+      ...(outcome === 'superseded' ? { finalArrangement: read('final') } : {}),
+    });
+  }}>
+    <Field label="Move outcome">
+      <select required value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+        <option value="" disabled>Choose an outcome</option>
+        <option value="confirmed">Confirmed</option><option value="not_applied">Hospital did not apply the change</option>
+        <option value="unknown">Reply missing</option><option value="conflict">Conflicting observations</option>
+        {supervises && allowSuperseded && <option value="superseded">Superseded by another arrangement</option>}
+      </select>
+    </Field>
+    {final && <div key={outcome}>
+      <EndpointReadback label="Original arrangement" name="origin" dispositions={origin} observations={observations} zone={zone} />
+      <EndpointReadback label="Destination" name="destination" dispositions={destination} observations={observations} zone={zone} />
+      {outcome === 'superseded' && <EndpointReadback label="Final arrangement" name="final" dispositions={['booked', 'waiting']} observations={observations} zone={zone} />}
+      <Referenced label="Hospital finality reference" name="finalityRef" />
+    </div>}
+  </OperationForm>;
+}
