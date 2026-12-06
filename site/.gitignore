@@ -1,0 +1,11 @@
+node_modules
+dist
+index.html
+404.html
+product/
+security/
+pilot/
+notes/
+contact/
+legal/
+dist-ssr
