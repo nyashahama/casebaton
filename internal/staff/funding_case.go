@@ -11,23 +11,25 @@ import (
 )
 
 type fundingCaseFacts struct {
-	CaseID        string    `json:"caseId"`
-	CaseLabel     string    `json:"caseLabel"`
-	CaseVersion   int64     `json:"caseVersion"`
-	BookingID     string    `json:"bookingId"`
-	BookingDate   string    `json:"bookingDate"`
-	StartsAt      time.Time `json:"startsAt"`
-	PlanID        *string   `json:"planId"`
-	ProviderID    *string   `json:"providerId"`
-	Procedure     string    `json:"procedure"`
-	Side          string    `json:"side"`
-	TaskID        *string   `json:"taskId"`
-	TaskState     *string   `json:"taskState"`
-	FundingStatus string    `json:"fundingStatus"`
-	HoldReason    *string   `json:"holdReason"`
-	HoldOwner     *string   `json:"holdOwner"`
-	SessionID     string    `json:"-"`
-	PolicyID      *string   `json:"-"`
+	CaseID         string    `json:"caseId"`
+	CaseLabel      string    `json:"caseLabel"`
+	CaseVersion    int64     `json:"caseVersion"`
+	BookingID      string    `json:"bookingId,omitempty"`
+	OpeningID      string    `json:"openingId,omitempty"`
+	OpeningVersion int64     `json:"openingVersion,omitempty"`
+	BookingDate    string    `json:"bookingDate"`
+	StartsAt       time.Time `json:"startsAt"`
+	PlanID         *string   `json:"planId"`
+	ProviderID     *string   `json:"providerId"`
+	Procedure      string    `json:"procedure"`
+	Side           string    `json:"side"`
+	TaskID         *string   `json:"taskId"`
+	TaskState      *string   `json:"taskState"`
+	FundingStatus  string    `json:"fundingStatus"`
+	HoldReason     *string   `json:"holdReason"`
+	HoldOwner      *string   `json:"holdOwner"`
+	SessionID      string    `json:"-"`
+	PolicyID       *string   `json:"-"`
 }
 
 func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -40,6 +42,10 @@ func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	var booking any
+	opening := r.URL.Query().Get("openingId")
+	if opening != "" && (!fundingUUID.MatchString(opening) || r.URL.Query().Has("bookingId")) {
+		return Reply{}, problem(400, "invalid_funding_target")
+	}
 	if id := r.URL.Query().Get("bookingId"); id != "" {
 		if !fundingUUID.MatchString(id) {
 			return Reply{}, problem(404, "not_found")
@@ -50,7 +56,7 @@ func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	facts, evidence, err := readFundingCase(ctx, tx, a, caseID, booking, canVerify)
+	facts, evidence, err := readFundingTarget(ctx, tx, a, caseID, booking, opening, canVerify)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reply{}, problem(404, "not_found")
 	}
@@ -71,6 +77,13 @@ func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		PermittedActions []string        `json:"permittedActions"`
 		Evidence         json.RawMessage `json:"evidence"`
 	}{facts, actions, evidence}}, nil
+}
+
+func readFundingTarget(ctx context.Context, tx *sql.Tx, a Actor, caseID string, bookingID any, openingID string, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {
+	if openingID != "" {
+		return readOpeningFunding(ctx, tx, a, caseID, openingID, includeEvidence)
+	}
+	return readFundingCase(ctx, tx, a, caseID, bookingID, includeEvidence)
 }
 
 // A practice can change while the grant and assignment are still active.
