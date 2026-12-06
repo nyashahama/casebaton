@@ -245,12 +245,42 @@ func TestOpeningPatientContactAmbiguousWitnessKeepsCallbackAndChecksSupervisor(t
 	if receipt["commandId"] != result["commandId"] || receipt["resultRef"] != nil {
 		t.Fatalf("supervisor receipt disclosed evidence or lost the result: %v", receipt)
 	}
+
+	patientContactTestResult(t, supervisor("POST", outcomes, ambiguous, "\"3\"", "second-ambiguity", ""), 409)
+	delivered := `{"outcome":"delivered","resultRef":"source/patient-confirmed-receipt"}`
+	patientContactTestResult(t, supervisor("POST", outcomes, delivered, "\"3\"", "ambiguous", ""), 409)
+	sameEvidence := `{"outcome":"delivered","resultRef":"source/connection-lost"}`
+	duplicate := patientContactTestResult(t, supervisor("POST", outcomes, sameEvidence, "\"3\"", "same-evidence", ""), 409)
+	if duplicate["code"] != "contact_result_reference_reused" {
+		t.Fatalf("a later witness result requires its own evidence reference: %v", duplicate)
+	}
+	final := patientContactTestResult(t, supervisor("POST", outcomes, delivered, "\"3\"", "settled", ""), 201)
+	replayed := patientContactTestResult(t, supervisor("POST", outcomes, delivered, "\"3\"", "settled", ""), 201)
+	finalReceipt := patientContactTestResult(t, supervisor("GET", "/command-receipt", "", "", "settled", "record_patient_contact"), 200)
+	original := patientContactTestResult(t, supervisor("GET", "/command-receipt", "", "", "ambiguous", "record_patient_contact"), 200)
+	if final["outcome"] != "delivered" || final["outcomeId"] == result["outcomeId"] ||
+		final["outcomeId"] != replayed["outcomeId"] || final["outcomeId"] != finalReceipt["outcomeId"] ||
+		original["outcome"] != "ambiguous" || original["outcomeId"] != result["outcomeId"] {
+		t.Fatalf("the original and later witness results must have distinct recoverable receipts: %v %v %v %v",
+			final, replayed, finalReceipt, original)
+	}
+	history := patientContactTestResult(t, clerk("GET", path, "", "", "", ""), 200)
+	if history["outcome"] != "delivered" || history["nextReviewAt"] != nil || final["followUpTaskId"] != nil {
+		t.Fatalf("final delivery should resolve the callback: %v %v", final, history)
+	}
+	second := patientContactTestResult(t, clerk("POST", path, patientContactBody(), "\"3\"", "after-settlement", ""), 201)
+	if second["contactStatus"] != "verify_contact_record" || second["instruction"] != nil || second["attemptId"] != attempt {
+		t.Fatalf("settlement must not reauthorise contact: %v", second)
+	}
+	patientContactTestResult(t, supervisor("POST", outcomes, delivered, "\"3\"", "extra-final", ""), 409)
 	fundingTestExec(t, admin, `
 		UPDATE staff_grant SET revoked_at=clock_timestamp(),revoked_by=id(13)
 		WHERE staff_id=id(13) AND capability='supervise_patient_contact';
 	`)
 	patientContactTestResult(t, supervisor("GET", "/command-receipt", "", "", "ambiguous", "record_patient_contact"), 403)
 	patientContactTestResult(t, supervisor("POST", outcomes, ambiguous, "\"3\"", "ambiguous", ""), 403)
+	patientContactTestResult(t, supervisor("GET", "/command-receipt", "", "", "settled", "record_patient_contact"), 403)
+	patientContactTestResult(t, supervisor("POST", outcomes, delivered, "\"3\"", "settled", ""), 403)
 }
 
 func TestOpeningPatientContactConcurrentAuthorisationIssuesOnce(t *testing.T) {
@@ -280,5 +310,22 @@ func TestOpeningPatientContactConcurrentAuthorisationIssuesOnce(t *testing.T) {
 		second["contactStatus"] != "verify_contact_record" || second["instruction"] != nil ||
 		first["attemptId"] == nil || first["attemptId"] != second["attemptId"] {
 		t.Fatalf("concurrent requests should authorise one call: %v %v", first, second)
+	}
+}
+
+func TestOpeningPatientContactCancellationSettlesUnresolvedWitness(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	path := patientContactPath(t, admin, runtime)
+	confirmContactMove(t, admin, runtime, path)
+	clerk := staffTestRequestForSite(t, runtime, "clerk", patientContactJournalSite(t, patientContactJournalDir(t)))
+	permit := patientContactTestResult(t, clerk("POST", path, patientContactBody(), "\"3\"", "authorise", ""), 201)
+	outcomes := path + "/" + permit["attemptId"].(string) + "/outcomes"
+	initial := patientContactTestResult(t, clerk("POST", outcomes,
+		`{"outcome":"wrong_recipient","resultRef":"hospital/identity-mismatch"}`, "\"3\"", "wrong-recipient", ""), 201)
+	final := patientContactTestResult(t, clerk("POST", outcomes,
+		`{"outcome":"cancelled","resultRef":"hospital/no-disclosure-confirmed"}`, "\"3\"", "cancelled", ""), 201)
+	detail := patientContactTestResult(t, clerk("GET", path, "", "", "", ""), 200)
+	if initial["followUpTaskId"] == nil || final["outcome"] != "cancelled" || detail["outcome"] != "cancelled" || detail["nextReviewAt"] != nil {
+		t.Fatalf("verified cancellation must close the original callback: %v %v %v", initial, final, detail)
 	}
 }

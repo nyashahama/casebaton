@@ -69,7 +69,7 @@ func recordPatientContact(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if err := checkContactWitness(r, tx, a, attempt.Owner); err != nil {
 			return siteCommandResult{}, err
 		}
-		if attempt.Outcome != nil {
+		if attempt.Outcome != nil && (finalContactOutcome(*attempt.Outcome) || !finalContactOutcome(input.Outcome)) {
 			return siteCommandResult{}, problem(http.StatusConflict, "contact_outcome_already_recorded")
 		}
 		return saveContactOutcome(r.Context(), tx, a, m, o, attempt, input.Outcome, input.ResultRef)
@@ -108,6 +108,10 @@ func readPatientContactOutcomeReceipt(r *http.Request, tx *sql.Tx, a Actor) (Rep
 	return verifyContactWitnessReceipt(r, tx, a, reply)
 }
 
+func finalContactOutcome(outcome string) bool {
+	return outcome == "delivered" || outcome == "cancelled"
+}
+
 func saveContactOutcome(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, attempt contactAttemptSummary, outcome, ref string) (siteCommandResult, error) {
 	body := moveCommandBody(m)
 	body["attemptId"], body["attemptOwnerStaffId"], body["outcome"] = attempt.ID, attempt.Owner, outcome
@@ -115,9 +119,9 @@ func saveContactOutcome(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, 
 	if err != nil {
 		return siteCommandResult{}, err
 	}
-	if outcome == "delivered" && f.blocker == "" {
+	if finalContactOutcome(outcome) && f.blocker == "" {
 		_, err = tx.ExecContext(ctx, `
-			UPDATE work_task SET state='resolved',changed_by=$5,reason='contact delivery recorded'
+			UPDATE work_task SET state='resolved',changed_by=$5,reason='final contact outcome recorded'
 			WHERE (facility_id,case_id,opening_id,requirement_kind)=($1,$2,$3,$4)
 			AND state IN ('open','in_progress','awaiting_evidence')
 		`, a.FacilityID, m.CaseID, o.OpeningID, patientContactTaskKind, a.StaffID)
@@ -135,8 +139,12 @@ func saveContactOutcome(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, 
 	var outcomeID string
 	err = tx.QueryRowContext(ctx, `
 		INSERT INTO contact_outcome (facility_id,attempt_id,case_id,outcome,recorded_by_staff_id,result_ref,next_review_at,follow_up_task_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		ON CONFLICT (facility_id,attempt_id,result_ref) DO NOTHING RETURNING id
 	`, a.FacilityID, attempt.ID, m.CaseID, outcome, a.StaffID, ref, body["nextReviewAt"], body["followUpTaskId"]).Scan(&outcomeID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return siteCommandResult{}, problem(http.StatusConflict, "contact_result_reference_reused")
+	}
 	body["outcomeId"] = outcomeID
 	return siteCommandResult{target: m.ID, body: body}, err
 }
