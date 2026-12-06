@@ -113,8 +113,13 @@ def main():
         # Replace this process so Ctrl+C reaches the web server and its worker.
         exe = str(ROOT / "bin/casebaton-staff")
         port = os.environ.get("STAFF_PORT", "8090")
-        os.execve(exe, [exe, "-accounts", str(accounts), "-listen", f"127.0.0.1:{port}"],
-                  cluster.environment(DATABASE, APP_USER))
+        command = [exe, "-accounts", str(accounts), "-listen", f"127.0.0.1:{port}"]
+        if value := os.environ.get("CASEBATON_BOOKING_JOURNAL"):
+            journal = Path(value).resolve(strict=True)
+            if journal.is_relative_to(STATE.resolve()):
+                raise ValueError("Keep the booking journal outside the checkout's database state.")
+            command.extend(["-booking-journal", str(journal)])
+        os.execve(exe, command, cluster.environment(DATABASE, APP_USER))
 
 
 if __name__ == "__main__":
