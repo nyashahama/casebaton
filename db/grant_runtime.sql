@@ -26,6 +26,7 @@ GRANT EXECUTE ON FUNCTION require_site_action(uuid,text,text) TO :"runtime_role"
 GRANT EXECUTE ON FUNCTION staff_allowed(uuid,text,text,uuid), lock_import_session(uuid,uuid),
     lock_import_links(uuid,uuid,text,jsonb) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION source_reviewer_allowed(uuid,uuid), lock_source_identity(uuid,uuid,uuid), lock_readiness_source(text), has_task_role(uuid,text,uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION effective_task_state(work_task) TO :"runtime_role";
 GRANT SELECT, INSERT ON roster_upload TO :"runtime_role";
 -- Hold the current booking, site policy and source settings during a funding decision.
 GRANT EXECUTE ON FUNCTION lock_funding_list(uuid,uuid,text) TO :"runtime_role";

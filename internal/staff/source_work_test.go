@@ -251,9 +251,13 @@ func TestOpeningRecordsReadinessEvidence(t *testing.T) {
 	clerk("POST", path+"/evidence", proof("clinical", "verified", "right"), version, "wrong-side", 422)
 	stale := version
 	for _, kind := range []string{"clinical", "anaesthesia", "resources"} {
+		previousVersion := saved["caseVersion"].(float64)
 		saved = clerk("POST", path+"/evidence", proof(kind, "verified", "left"), version, kind, 200)
 		if saved["taskState"] != "resolved" || saved["evidenceId"] == nil {
 			t.Fatalf("verified %s evidence did not close the scoped task: %v", kind, saved)
+		}
+		if saved["caseVersion"] != previousVersion+1 {
+			t.Fatalf("one %s decision advanced the case from %.0f to %v", kind, previousVersion, saved["caseVersion"])
 		}
 		version = fmt.Sprintf(`"%.0f"`, saved["caseVersion"])
 	}
@@ -293,16 +297,41 @@ func TestOpeningRecordsReadinessEvidence(t *testing.T) {
 	if baseline["state"] != "resolved" || baseline["evidenceId"] != bookingSave["evidenceId"] {
 		t.Fatalf("booking proof did not resolve its own task: %v", baseline)
 	}
+	resources := strings.Replace(bookingProof, `"kind":"clinical"`, `"kind":"resources"`, 1)
+	savedResources := clerk("POST", path+"/evidence", resources, fmt.Sprintf(`"%.0f"`, bookingSave["caseVersion"]), "room-equipment", 200)
+	resourcePath := "/tasks/" + savedResources["taskId"].(string)
 	fundingTestExec(t, admin, `
 		INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,source_observation_id,room_id,surgeon_id,
 		    slot,listed_procedure,listed_side,disposition)
-		SELECT facility_id,id(899),booking_id,case_id,session_id,source_observation_id,room_id,id(113),slot,listed_procedure,listed_side,disposition
+		SELECT facility_id,id(898),booking_id,case_id,session_id,source_observation_id,id(111),surgeon_id,slot,listed_procedure,listed_side,disposition
+		FROM booking_observation WHERE booking_observation.id=id(71);
+		UPDATE booking SET current_observation_id=id(898) WHERE booking.id=id(61);
+	`)
+	roomCheck := clerk("GET", resourcePath, "", "", "", 200)
+	if roomCheck["state"] != "open" || roomCheck["evidenceId"] != nil {
+		t.Errorf("equipment verified for the previous room still resolved the task: %v", roomCheck)
+	}
+	fundingTestExec(t, admin, `
+		INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,source_observation_id,room_id,surgeon_id,
+		    slot,listed_procedure,listed_side,disposition)
+		SELECT facility_id,id(899),booking_id,case_id,session_id,source_observation_id,room_id,id(113),
+		    tstzrange(lower(slot)+interval '1 hour', upper(slot)+interval '1 hour','[)'),listed_procedure,listed_side,disposition
 		FROM booking_observation WHERE booking_observation.id=id(71);
 		UPDATE booking SET current_observation_id=id(899) WHERE booking.id=id(61);
 	`)
 	changed := clerk("GET", taskPath, "", "", "", 200)
 	if changed["state"] != "open" || changed["evidenceId"] != nil || changed["version"] != baseline["version"].(float64)+1 {
 		t.Fatalf("new provider did not reopen the booking check: %v", changed)
+	}
+	from, err := time.Parse(time.RFC3339, booking["startsAt"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, check := range []map[string]any{changed, clerk("GET", resourcePath, "", "", "", 200)} {
+		due, err := time.Parse(time.RFC3339, check["dueAt"].(string))
+		if err != nil || !due.Equal(from.Add(time.Hour)) {
+			t.Errorf("%s task still due at %v after the booking moved: %v", check["kind"], check["dueAt"], err)
+		}
 	}
 	version = fmt.Sprintf(`"%.0f"`, bookingSave["caseVersion"])
 	clerk("POST", path+"/evidence", bookingProof, version, "old-provider-and-version", 412)

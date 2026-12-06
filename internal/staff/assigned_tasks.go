@@ -30,7 +30,7 @@ type assignedTask struct {
 	EvidenceID        *string   `json:"evidenceId"`
 }
 
-const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,t.state,
+const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
 	t.owner_staff_id,t.owner_role,t.escalation_owner_id,t.due_at,t.evidence_id`
 
 // Read limits are shared by the two queues. Each cursor uses a timestamp and the row ID as a tie breaker.
@@ -79,7 +79,7 @@ func listAssignedTasks(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	}
 	rows, err := tx.QueryContext(r.Context(), `
 		SELECT `+taskFields+` FROM work_task t WHERE t.facility_id=$1
-		  AND t.state IN ('open','in_progress','awaiting_evidence')
+		  AND effective_task_state(t) IN ('open','in_progress','awaiting_evidence')
 		  AND ($3::timestamptz IS NULL OR (t.due_at,t.id)>($3,$4::uuid))
 		  AND `+taskAssignedSQL+`
 		  AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)
