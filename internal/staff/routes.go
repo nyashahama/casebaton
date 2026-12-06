@@ -12,9 +12,16 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	const prefix = "/v1/facilities/{facility}"
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
+	s.mux.HandleFunc("GET "+prefix+"/tasks", s.withStaff("work_task", listAssignedTasks))
+	s.mux.HandleFunc("GET "+prefix+"/tasks/{task}", s.withStaff("work_task", taskDetail))
+	s.mux.HandleFunc("POST "+prefix+"/tasks/{task}/actions", s.withStaff("work_task", recordTaskAction))
+	s.mux.HandleFunc("GET "+prefix+"/sources/{source}/issues", s.withStaff("source_issue", listSourceIssues))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/issues/{issue}/actions", s.withStaff("source_issue", recordSourceIssueAction))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/lookup", s.withStaff("identity_link_revision", sourceIdentityLink))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/{entity}/replacements", s.withStaff("identity_link_revision", replaceSourceIdentity))
 	s.mux.HandleFunc("GET "+prefix+"/worklist", s.withStaff("worklist", worklist))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}", s.withStaff("case", caseDetail))
-	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordEvidence))
+	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordCaseEvidence))
 	s.mux.HandleFunc("POST "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("work_task", recordReleaseFollowUp))
 	s.mux.HandleFunc("GET "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("booking", releaseFollowUpDetail))
 	s.mux.HandleFunc("POST "+prefix+"/openings", s.withStaff("opening", approveOpening))
@@ -44,6 +51,12 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return importReceipt(r, tx, a)
 		case fundingOperation:
 			return fundingReceipt(r, tx, a)
+		case readinessOperation:
+			return readinessReceipt(r, tx, a)
+		case taskOperation:
+			return taskReceipt(r, tx, a)
+		case sourceIssueOperation, identityReplacementOperation:
+			return sourceReviewReceipt(r, tx, a, r.Header.Get("Command-Operation"))
 		case releaseFollowUpOperation:
 			return readSiteCommandReceipt(r, tx, a, releaseFollowUpOperation)
 		case approveOpeningOperation:

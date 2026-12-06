@@ -4,6 +4,79 @@ Use the existing staff session for these requests. Send the session cookie and `
 
 For integration against the synthetic database, run `make setup`, then `make staff`. In a second terminal run `make staff-accounts`. Use `booker` for release and opening requests and `clerk` for reserve permission. POST the local username and password to `/v1/login`, keep the cookie, and use `GET /v1/session` to get the CSRF token. The sample booking is `00000000-0000-4000-8000-000000000060` and its case is `00000000-0000-4000-8000-000000000040`.
 
+## Review missing and conflicting source records
+
+A source owner or deputy with a `review_source_identity` grant for the source can read `GET /sources/{sourceId}/issues?limit=50`. The source ID is the local UUID. The queue returns `items` and `nextCursor`. Each item has `issueId`, `sessionId`, `importId`, `bookingId`, `reason`, `ownerStaffId`, `openedAt`, `resolvedAt`, `record`, `field` and `version`. A null booking ID means the issue covers the entire session. Pass `nextCursor` as `cursor` for the next page. The limit is 1 to 100.
+
+Use `POST /sources/{sourceId}/issues/{issueId}/actions` and send the quoted issue version in `If-Match`. A handover changes the assignment to the authorised source owner or deputy and preserves the hold. The issue owner supplies a reference from the hospital review.
+
+```json
+{"action":"handover","ownerStaffId":"00000000-0000-4000-8000-000000000013","sourceRef":"source-review-79"}
+```
+
+Send `{"action":"reconcile","sourceRef":"hospital-export-correction-81"}` once a corrected full list has published for the session. The publication must come from the active epoch and cover the affected booking when the issue identifies one. A still-missing booking stays on hold. The command returns `422 verified_replacement_publication_required` if it cannot verify the replacement publication.
+
+A `200` returns `commandId`, `sourceId`, `issueId`, `version`, `ownerStaffId`, `resolved` and `sourceRef`. The receipt operation is `record_source_issue_action`. Refresh the queue on `412 version_changed`.
+
+## Replace a verified source identifier
+
+The same source owner or deputy can look up an exact key in a source epoch with a read-only `POST /sources/{sourceId}/identity-links/lookup`. Keep the external key in the request body. Supply `epochId`, `kind` (`patient`, `case` or `booking`), `issuer` and `externalKey`. A successful lookup returns `entityId`, `targetId`, `revision` and `state`. The target is null for a retracted or disputed key.
+
+Once the hospital has verified the replacement, send `POST /sources/{sourceId}/identity-links/{entityId}/replacements` with the lookup revision in a quoted `If-Match` header.
+
+```json
+{
+  "epochId": "00000000-0000-4000-8000-000000000023",
+  "externalKey": "B440-CORRECTED",
+  "sourceRef": "hospital-identity-correction-17",
+  "observedAt": "2027-01-08T10:00:00+02:00"
+}
+```
+
+The new epoch must be active for the same source. The observation must fall within its source freshness limit. The command retires the previous key and attaches the new key to the same stable local person, case or booking using the same issuer. An already registered replacement key returns `409 replacement_key_already_exists`. Stale revisions return `412 version_changed`. Publish a corrected list to update booking observations and then reconcile any open issues on that session.
+
+A `200` returns `commandId`, `sourceId`, `entityId`, `targetId`, `previousEntityId`, `previousRevision`, `revision` and `state`. The receipt operation is `replace_source_identity`.
+
+## Read and route assigned work
+
+`GET /tasks?limit=50` returns `items` and `nextCursor` for unresolved work assigned to the signed-in person or an authorised role. Pass `nextCursor` as `cursor` for the next page. The limit is 1 to 100. Each item has `taskId`, `caseId`, `kind`, `context`, `bookingId`, `openingId`, `version`, `state`, `ownerStaffId`, `ownerRole`, `escalationOwnerId`, `dueAt` and `evidenceId`. Use `GET /tasks/{taskId}` for the current assigned task, including resolved tasks.
+
+Send `POST /tasks/{taskId}/actions` and put its quoted version in `If-Match`. Task reads and actions require `view_case` and `manage_task` for the case. The selected assignee must have both grants. Escalation uses the task's designated escalation owner.
+
+| Action | Body |
+| --- | --- |
+| Acknowledge and begin an open task | `{"action":"acknowledge","reason":"reviewed the assigned work"}` |
+| Assign to another staff member | `{"action":"handover","ownerStaffId":"00000000-0000-4000-8000-000000000012","reason":"named cover"}` |
+| Route to the escalation owner | `{"action":"escalate","reason":"source response overdue"}` |
+
+A `200` returns `commandId`, `taskId`, `caseId`, `version`, `state`, `ownerStaffId`, `evidenceId` and `action`. Handover and escalation reopen the task with its new owner. All three actions preserve existing evidence. A stale `If-Match` returns `412 version_changed`. The receipt operation is `record_task_action`.
+
+## Record clinical, anaesthesia or resource evidence
+
+Read `GET /cases/{caseId}?openingId={openingId}` for the proposed date and provider. Send the quoted case version in `If-Match` on `POST /cases/{caseId}/evidence`. For a current booking, use `bookingId` instead of the opening fields. To record a case-level observation, omit both targets. Only the exact opening's proof can support an offer for it.
+
+```json
+{
+  "kind": "clinical",
+  "openingId": "6f5cccdd-41f1-47ef-bfc0-6147c1addc2c",
+  "openingVersion": 1,
+  "status": "verified",
+  "issuer": "theatre",
+  "sourceRef": "hospital-review-42",
+  "observedAt": "2027-01-08T10:00:00+02:00",
+  "scope": {
+    "facilityId": "F1", "providerId": "DR4", "procedure": "CATARACT", "side": "left",
+    "validFrom": "2027-01-11", "validThrough": "2027-01-11"
+  }
+}
+```
+
+The case grant must authorise the kind through `verify_clinical`, `verify_anaesthesia` or `verify_resources`. The site's `readinessIssuers` policy maps each kind to the approved source namespaces. The issuer needs an active epoch and a current observation within the corresponding `candidateReview.requirements` age. In the synthetic database, `supervisor` has the three verification grants. A source hold or a mismatch in procedure, side, provider or date blocks the save.
+
+The allowed statuses are `verified`, `unavailable`, `denied`, `withdrawn` and `needs_review`. A verified observation closes its scoped task. The other statuses reopen it. Saves append a new proof revision and keep earlier proof. A change to case procedure or side reopens resolved checks. Booking-specific checks also reopen when the booking's scoped facts change.
+
+A `200` returns `commandId`, `caseId`, `caseVersion`, `kind`, `evidenceId`, `taskId`, `taskState` and `status`. Recover it using `record_readiness_evidence`. A stale case or opening version returns `412` without adding evidence or changing the task.
+
 ## Record follow-up for a released booking
 
 `GET /bookings/{bookingId}/release-follow-up` returns the current `bookingObservationId`, `disposition`, `sessionId`, `observedAt`, `startsAt`, `endsAt` and `followUpTaskId` if one exists. Both GET and POST require the facility's `record_release_follow_up` grant. Send the reviewed observation ID on POST.

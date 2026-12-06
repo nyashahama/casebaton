@@ -15,6 +15,7 @@ FROM (VALUES
     (10,'review_opening_candidates','theatre_clerk'),
     (10,'create_offer','theatre_clerk'),
     (10,'record_offer_response','theatre_clerk'),
+    (12,'manage_task','theatre_lead'),
     (12,'record_release_follow_up','theatre_lead'),
     (12,'approve_opening','theatre_lead'),
     (12,'withdraw_opening','theatre_lead'),
@@ -22,6 +23,10 @@ FROM (VALUES
     (12,'issue_booking_instruction','hospital_booker'),
     (12,'reconcile_booking_move','hospital_booker'),
     (12,'withdraw_prepared_move','hospital_booker'),
+    (13,'manage_task','theatre_supervisor'),
+    (13,'verify_clinical','theatre_supervisor'),
+    (13,'verify_anaesthesia','theatre_supervisor'),
+    (13,'verify_resources','theatre_supervisor'),
     (13,'reconcile_booking_move','theatre_supervisor'),
     (13,'supervise_booking_move','theatre_supervisor'),
     (13,'manage_recovery','theatre_supervisor'),
@@ -33,4 +38,12 @@ FROM (VALUES
 WHERE NOT EXISTS (
     SELECT FROM staff_grant existing
     WHERE (existing.facility_id,existing.staff_id,existing.capability)=(id(1),id(g.staff_number),g.capability)
+);
+
+INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,source_id,granted_by,valid_from)
+SELECT id(1),id(actor),'review_source_identity','source_reviewer','source',id(22),id(13),now()
+FROM (VALUES (12),(13)) staff_number(actor)
+WHERE NOT EXISTS (
+    SELECT FROM staff_grant g
+    WHERE (g.facility_id,g.staff_id,g.capability,g.source_id)=(id(1),id(actor),'review_source_identity',id(22))
 );
