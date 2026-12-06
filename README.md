@@ -1,30 +1,28 @@
 # CaseBaton
 
-**Elective surgery coordination · System design for South African private cataract day surgery · 6 December 2026**
+**A design handbook for elective cataract surgery in South African private hospitals · 6 December 2026**
 
-A theatre coordinator opens Monday’s list on Friday. One patient still needs funding confirmation for that date. Another patient has withdrawn. The coordinator needs to know who can resolve the first case, whether the second opening is genuinely usable and which already-assessed patient can take it. The hospital must be able to account for the original patients, their appointments and the surgery that actually took place.
+On Friday, a patient booked for Wednesday accepts an earlier place on Monday’s theatre list. When can the coordinator tell them to come in?
 
-CaseBaton runs alongside the hospital’s operating list. It shows staff which cases are ready, who owns each outstanding action and what happened to each offer or proposed move. The hospital owns the booking. In the first release, named staff change and verify the hospital record. A later adapter can take over that step at sites that demonstrate the same safeguards. A patient accepting an earlier date and a hospital confirming the booking are separate events.
+The hospital owns the booking. A named booker must make the change and check both days. CaseBaton keeps track of the offer, the evidence and who owes the patient a call.
 
-Read the chapters below on GitHub, or open the [illustrated handbook](handbook.html). On GitHub, choose **Download raw file** and open the saved HTML in a browser to use the offline edition. The Markdown chapters and diagram sources are the editable originals.
+[Follow the booking from Wednesday to Monday](design/booking-protocol.md)
 
-**Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
+Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Download raw file** and open the saved HTML in a browser. The chapters and diagram sources are the editable originals.
 
 ## Read the design by question
 
-| Question | Chapter |
-| --- | --- |
-| Who uses this, what is on their screen and what can they decide? | [Service and workstations](design/service.md) |
-| Which systems participate and which component owns each rule? | [System architecture](design/architecture.md) |
-| What identifies a patient, an operation, a booking and a source revision? | [Records and invariants](design/records.md) |
-| How does one move work, including a lost acknowledgement or an outside edit? | [Booking protocol](design/booking-protocol.md) |
-| How do site imports, staff commands, hospital adapters and outcomes fit together? | [Interfaces and contracts](design/interfaces.md) |
-| Who may see or change each fact? What protects the patient? | [Access, privacy and clinical safety](design/access-safety.md) |
-| How do we deploy, monitor, stop and recover the service? | [Deployment and operations](design/operations.md) |
-| How do we introduce it and tell whether patients and the facility benefited? | [Evaluation and delivery](design/evaluation.md) |
-| Why these choices, and what would change them? | [Architecture decisions](design/decisions.md) |
-| What has been checked, and what must be demonstrated later? | [Verification and open risks](design/verification.md) |
-| Which published records, standards and GitHub files informed the design? | [Source notes](design/sources.md) |
+- [What does the coordinator see on Friday?](design/service.md) Workstations, roles and outstanding tasks.
+- [Who can change the hospital list?](design/architecture.md) System boundaries and the staff application.
+- [Which record follows the patient when the date changes?](design/records.md) Patients, procedures and bookings.
+- [What if the hospital reply never comes back?](design/booking-protocol.md#what-to-do-after-the-acknowledgement-is-lost) Recovery and patient contact.
+- [What does a site need to connect?](design/interfaces.md) Imports, staff commands and adapter contracts.
+- [Who may see or change a case?](design/access-safety.md) Access, privacy and clinical safety.
+- [How does the duty team recover after an outage?](design/operations.md) Deployment, monitoring and recovery.
+- [Did moving the patient actually add an operation?](design/evaluation.md) Pilot measures and delivery.
+- [Why start with a hospital booker?](design/decisions.md) Architecture decisions and when to revisit them.
+- [What still needs to be demonstrated?](design/verification.md) Design checks and site acceptance.
+- [Where does the evidence come from?](design/sources.md) Published records, standards and source code.
 
 ## The design in one minute
 
@@ -36,6 +34,8 @@ Read the chapters below on GitHub, or open the [illustrated handbook](handbook.h
 6. Link the final register, the patient’s former slot and the facility’s eventual collections. Compare completed operations in comparable staffed sessions and follow the effect on waiting patients.
 
 **Status.** This is a design baseline for review and implementation planning. The local workflow and sources have been examined. The concurrency checks in the verification chapter ran against a disposable database. Site access, individual clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. All worked examples use fictional identifiers. The design assumes one facility, adult elective cataracts and transfers within that facility for the first operational release.
+
+**Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
 
 ## Maintain this package
 

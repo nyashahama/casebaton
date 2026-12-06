@@ -8,138 +8,139 @@
  viewBox="0.00 0.00 644.00 550.00" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(14.4 535.55)">
 <title>Records</title>
+<polygon fill="white" stroke="none" points="-14.4,14.4 -14.4,-535.55 629.91,-535.55 629.91,14.4 -14.4,14.4"/>
 <!-- person -->
 <g id="node1" class="node">
 <title>person</title>
-<path fill="#edf4f2" stroke="#76928e" d="M295.1,-521.15C295.1,-521.15 190.25,-521.15 190.25,-521.15 184.25,-521.15 178.25,-515.15 178.25,-509.15 178.25,-509.15 178.25,-490.25 178.25,-490.25 178.25,-484.25 184.25,-478.25 190.25,-478.25 190.25,-478.25 295.1,-478.25 295.1,-478.25 301.1,-478.25 307.1,-484.25 307.1,-490.25 307.1,-490.25 307.1,-509.15 307.1,-509.15 307.1,-515.15 301.1,-521.15 295.1,-521.15"/>
-<text xml:space="preserve" text-anchor="middle" x="242.68" y="-502.55" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Facility person</text>
-<text xml:space="preserve" text-anchor="middle" x="242.68" y="-488.3" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Verified issuer IDs</text>
+<path fill="#ffffff" stroke="#262626" d="M295.1,-521.15C295.1,-521.15 190.25,-521.15 190.25,-521.15 184.25,-521.15 178.25,-515.15 178.25,-509.15 178.25,-509.15 178.25,-490.25 178.25,-490.25 178.25,-484.25 184.25,-478.25 190.25,-478.25 190.25,-478.25 295.1,-478.25 295.1,-478.25 301.1,-478.25 307.1,-484.25 307.1,-490.25 307.1,-490.25 307.1,-509.15 307.1,-509.15 307.1,-515.15 301.1,-521.15 295.1,-521.15"/>
+<text xml:space="preserve" text-anchor="middle" x="242.68" y="-502.55" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Facility person</text>
+<text xml:space="preserve" text-anchor="middle" x="242.68" y="-488.3" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Verified issuer IDs</text>
 </g>
 <!-- surgery -->
 <g id="node2" class="node">
 <title>surgery</title>
-<path fill="#175957" stroke="#76928e" d="M298.48,-425.5C298.48,-425.5 186.88,-425.5 186.88,-425.5 180.88,-425.5 174.88,-419.5 174.88,-413.5 174.88,-413.5 174.88,-394.6 174.88,-394.6 174.88,-388.6 180.88,-382.6 186.88,-382.6 186.88,-382.6 298.48,-382.6 298.48,-382.6 304.48,-382.6 310.48,-388.6 310.48,-394.6 310.48,-394.6 310.48,-413.5 310.48,-413.5 310.48,-419.5 304.48,-425.5 298.48,-425.5"/>
+<path fill="#252525" stroke="#262626" d="M298.48,-425.5C298.48,-425.5 186.88,-425.5 186.88,-425.5 180.88,-425.5 174.88,-419.5 174.88,-413.5 174.88,-413.5 174.88,-394.6 174.88,-394.6 174.88,-388.6 180.88,-382.6 186.88,-382.6 186.88,-382.6 298.48,-382.6 298.48,-382.6 304.48,-382.6 310.48,-388.6 310.48,-394.6 310.48,-394.6 310.48,-413.5 310.48,-413.5 310.48,-419.5 304.48,-425.5 298.48,-425.5"/>
 <text xml:space="preserve" text-anchor="middle" x="242.68" y="-406.9" font-family="DejaVu Sans" font-size="12.00" fill="white">Operative case</text>
 <text xml:space="preserve" text-anchor="middle" x="242.68" y="-392.65" font-family="DejaVu Sans" font-size="12.00" fill="white">Procedure and side</text>
 </g>
 <!-- person&#45;&gt;surgery -->
 <g id="edge1" class="edge">
 <title>person&#45;&gt;surgery</title>
-<path fill="none" stroke="#4d716f" d="M242.68,-477.92C242.68,-464.82 242.68,-447.74 242.68,-433.41"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="244.95,-433.79 242.68,-427.29 240.4,-433.79 244.95,-433.79"/>
-<text xml:space="preserve" text-anchor="middle" x="273.43" y="-448.75" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">one to many</text>
+<path fill="none" stroke="#343434" d="M242.68,-477.92C242.68,-464.82 242.68,-447.74 242.68,-433.41"/>
+<polygon fill="#343434" stroke="#343434" points="244.95,-433.79 242.68,-427.29 240.4,-433.79 244.95,-433.79"/>
+<text xml:space="preserve" text-anchor="middle" x="273.43" y="-448.75" font-family="DejaVu Sans" font-size="10.00" fill="#343434">one to many</text>
 </g>
 <!-- proof -->
 <g id="node3" class="node">
 <title>proof</title>
-<path fill="#edf4f2" stroke="#76928e" d="M127.35,-329.85C127.35,-329.85 12,-329.85 12,-329.85 6,-329.85 0,-323.85 0,-317.85 0,-317.85 0,-298.95 0,-298.95 0,-292.95 6,-286.95 12,-286.95 12,-286.95 127.35,-286.95 127.35,-286.95 133.35,-286.95 139.35,-292.95 139.35,-298.95 139.35,-298.95 139.35,-317.85 139.35,-317.85 139.35,-323.85 133.35,-329.85 127.35,-329.85"/>
-<text xml:space="preserve" text-anchor="middle" x="69.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Readiness evidence</text>
-<text xml:space="preserve" text-anchor="middle" x="69.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#193943">and assigned tasks</text>
+<path fill="#ffffff" stroke="#262626" d="M127.35,-329.85C127.35,-329.85 12,-329.85 12,-329.85 6,-329.85 0,-323.85 0,-317.85 0,-317.85 0,-298.95 0,-298.95 0,-292.95 6,-286.95 12,-286.95 12,-286.95 127.35,-286.95 127.35,-286.95 133.35,-286.95 139.35,-292.95 139.35,-298.95 139.35,-298.95 139.35,-317.85 139.35,-317.85 139.35,-323.85 133.35,-329.85 127.35,-329.85"/>
+<text xml:space="preserve" text-anchor="middle" x="69.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Readiness evidence</text>
+<text xml:space="preserve" text-anchor="middle" x="69.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#191919">and assigned tasks</text>
 </g>
 <!-- surgery&#45;&gt;proof -->
 <g id="edge2" class="edge">
 <title>surgery&#45;&gt;proof</title>
-<path fill="none" stroke="#4d716f" d="M204.28,-382.27C177.94,-368.01 142.88,-349.03 115.14,-334.01"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="116.39,-332.1 109.59,-331.01 114.22,-336.1 116.39,-332.1"/>
-<text xml:space="preserve" text-anchor="middle" x="197.28" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">one to many</text>
+<path fill="none" stroke="#343434" d="M204.28,-382.27C177.94,-368.01 142.88,-349.03 115.14,-334.01"/>
+<polygon fill="#343434" stroke="#343434" points="116.39,-332.1 109.59,-331.01 114.22,-336.1 116.39,-332.1"/>
+<text xml:space="preserve" text-anchor="middle" x="197.28" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#343434">one to many</text>
 </g>
 <!-- booking -->
 <g id="node4" class="node">
 <title>booking</title>
-<path fill="#fff5df" stroke="#bc9b60" d="M311.23,-329.85C311.23,-329.85 174.12,-329.85 174.12,-329.85 168.12,-329.85 162.12,-323.85 162.12,-317.85 162.12,-317.85 162.12,-298.95 162.12,-298.95 162.12,-292.95 168.12,-286.95 174.12,-286.95 174.12,-286.95 311.23,-286.95 311.23,-286.95 317.23,-286.95 323.23,-292.95 323.23,-298.95 323.23,-298.95 323.23,-317.85 323.23,-317.85 323.23,-323.85 317.23,-329.85 311.23,-329.85"/>
-<text xml:space="preserve" text-anchor="middle" x="242.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Hospital booking</text>
-<text xml:space="preserve" text-anchor="middle" x="242.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Versioned observations</text>
+<path fill="#f7f7f7" stroke="#393939" d="M311.23,-329.85C311.23,-329.85 174.12,-329.85 174.12,-329.85 168.12,-329.85 162.12,-323.85 162.12,-317.85 162.12,-317.85 162.12,-298.95 162.12,-298.95 162.12,-292.95 168.12,-286.95 174.12,-286.95 174.12,-286.95 311.23,-286.95 311.23,-286.95 317.23,-286.95 323.23,-292.95 323.23,-298.95 323.23,-298.95 323.23,-317.85 323.23,-317.85 323.23,-323.85 317.23,-329.85 311.23,-329.85"/>
+<text xml:space="preserve" text-anchor="middle" x="242.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Hospital booking</text>
+<text xml:space="preserve" text-anchor="middle" x="242.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Versioned observations</text>
 </g>
 <!-- surgery&#45;&gt;booking -->
 <g id="edge3" class="edge">
 <title>surgery&#45;&gt;booking</title>
-<path fill="none" stroke="#4d716f" d="M242.68,-382.27C242.68,-369.17 242.68,-352.09 242.68,-337.76"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="244.95,-338.14 242.68,-331.64 240.4,-338.14 244.95,-338.14"/>
-<text xml:space="preserve" text-anchor="middle" x="266.3" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">over time</text>
+<path fill="none" stroke="#343434" d="M242.68,-382.27C242.68,-369.17 242.68,-352.09 242.68,-337.76"/>
+<polygon fill="#343434" stroke="#343434" points="244.95,-338.14 242.68,-331.64 240.4,-338.14 244.95,-338.14"/>
+<text xml:space="preserve" text-anchor="middle" x="266.3" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#343434">over time</text>
 </g>
 <!-- offer -->
 <g id="node6" class="node">
 <title>offer</title>
-<path fill="#edf4f2" stroke="#76928e" d="M507.6,-329.85C507.6,-329.85 357.75,-329.85 357.75,-329.85 351.75,-329.85 345.75,-323.85 345.75,-317.85 345.75,-317.85 345.75,-298.95 345.75,-298.95 345.75,-292.95 351.75,-286.95 357.75,-286.95 357.75,-286.95 507.6,-286.95 507.6,-286.95 513.6,-286.95 519.6,-292.95 519.6,-298.95 519.6,-298.95 519.6,-317.85 519.6,-317.85 519.6,-323.85 513.6,-329.85 507.6,-329.85"/>
-<text xml:space="preserve" text-anchor="middle" x="432.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Offer</text>
-<text xml:space="preserve" text-anchor="middle" x="432.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Patient choice and claims</text>
+<path fill="#ffffff" stroke="#262626" d="M507.6,-329.85C507.6,-329.85 357.75,-329.85 357.75,-329.85 351.75,-329.85 345.75,-323.85 345.75,-317.85 345.75,-317.85 345.75,-298.95 345.75,-298.95 345.75,-292.95 351.75,-286.95 357.75,-286.95 357.75,-286.95 507.6,-286.95 507.6,-286.95 513.6,-286.95 519.6,-292.95 519.6,-298.95 519.6,-298.95 519.6,-317.85 519.6,-317.85 519.6,-323.85 513.6,-329.85 507.6,-329.85"/>
+<text xml:space="preserve" text-anchor="middle" x="432.68" y="-311.25" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Offer</text>
+<text xml:space="preserve" text-anchor="middle" x="432.68" y="-297" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Patient choice and claims</text>
 </g>
 <!-- surgery&#45;&gt;offer -->
 <g id="edge4" class="edge">
 <title>surgery&#45;&gt;offer</title>
-<path fill="none" stroke="#4d716f" d="M271.76,-382.29C287.29,-371.75 307.02,-359.23 325.68,-349.85 337.73,-343.79 350.92,-338.1 363.79,-333.01"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="364.26,-335.27 369.49,-330.79 362.61,-331.03 364.26,-335.27"/>
-<text xml:space="preserve" text-anchor="middle" x="349.68" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">candidate</text>
+<path fill="none" stroke="#343434" d="M271.76,-382.29C287.29,-371.75 307.02,-359.23 325.68,-349.85 337.73,-343.79 350.92,-338.1 363.79,-333.01"/>
+<polygon fill="#343434" stroke="#343434" points="364.26,-335.27 369.49,-330.79 362.61,-331.03 364.26,-335.27"/>
+<text xml:space="preserve" text-anchor="middle" x="349.68" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#343434">candidate</text>
 </g>
 <!-- outcome -->
 <g id="node8" class="node">
 <title>outcome</title>
-<path fill="#fff5df" stroke="#bc9b60" d="M386.23,-138.55C386.23,-138.55 225.12,-138.55 225.12,-138.55 219.12,-138.55 213.12,-132.55 213.12,-126.55 213.12,-126.55 213.12,-107.65 213.12,-107.65 213.12,-101.65 219.12,-95.65 225.12,-95.65 225.12,-95.65 386.23,-95.65 386.23,-95.65 392.23,-95.65 398.23,-101.65 398.23,-107.65 398.23,-107.65 398.23,-126.55 398.23,-126.55 398.23,-132.55 392.23,-138.55 386.23,-138.55"/>
-<text xml:space="preserve" text-anchor="middle" x="305.68" y="-119.95" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Register outcome</text>
-<text xml:space="preserve" text-anchor="middle" x="305.68" y="-105.7" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Actual procedure reference</text>
+<path fill="#f7f7f7" stroke="#393939" d="M386.23,-138.55C386.23,-138.55 225.12,-138.55 225.12,-138.55 219.12,-138.55 213.12,-132.55 213.12,-126.55 213.12,-126.55 213.12,-107.65 213.12,-107.65 213.12,-101.65 219.12,-95.65 225.12,-95.65 225.12,-95.65 386.23,-95.65 386.23,-95.65 392.23,-95.65 398.23,-101.65 398.23,-107.65 398.23,-107.65 398.23,-126.55 398.23,-126.55 398.23,-132.55 392.23,-138.55 386.23,-138.55"/>
+<text xml:space="preserve" text-anchor="middle" x="305.68" y="-119.95" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Register outcome</text>
+<text xml:space="preserve" text-anchor="middle" x="305.68" y="-105.7" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Actual procedure reference</text>
 </g>
 <!-- surgery&#45;&gt;outcome -->
 <g id="edge8" class="edge">
 <title>surgery&#45;&gt;outcome</title>
-<path fill="none" stroke="#4d716f" d="M309.95,-382.15C344.88,-371.7 388.36,-359.3 427.68,-349.85 473.02,-338.95 501.01,-365.83 530.67,-329.85 592.82,-254.47 452.66,-179.17 366.59,-141.99"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="367.73,-140 360.86,-139.54 365.94,-144.19 367.73,-140"/>
-<text xml:space="preserve" text-anchor="middle" x="577.63" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">matched actual</text>
+<path fill="none" stroke="#343434" d="M309.95,-382.15C344.88,-371.7 388.36,-359.3 427.68,-349.85 473.02,-338.95 501.01,-365.83 530.67,-329.85 592.82,-254.47 452.66,-179.17 366.59,-141.99"/>
+<polygon fill="#343434" stroke="#343434" points="367.73,-140 360.86,-139.54 365.94,-144.19 367.73,-140"/>
+<text xml:space="preserve" text-anchor="middle" x="577.63" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#343434">matched actual</text>
 </g>
 <!-- move -->
 <g id="node7" class="node">
 <title>move</title>
-<path fill="#175957" stroke="#76928e" d="M404.23,-234.2C404.23,-234.2 207.12,-234.2 207.12,-234.2 201.12,-234.2 195.12,-228.2 195.12,-222.2 195.12,-222.2 195.12,-203.3 195.12,-203.3 195.12,-197.3 201.12,-191.3 207.12,-191.3 207.12,-191.3 404.23,-191.3 404.23,-191.3 410.23,-191.3 416.23,-197.3 416.23,-203.3 416.23,-203.3 416.23,-222.2 416.23,-222.2 416.23,-228.2 410.23,-234.2 404.23,-234.2"/>
+<path fill="#252525" stroke="#262626" d="M404.23,-234.2C404.23,-234.2 207.12,-234.2 207.12,-234.2 201.12,-234.2 195.12,-228.2 195.12,-222.2 195.12,-222.2 195.12,-203.3 195.12,-203.3 195.12,-197.3 201.12,-191.3 207.12,-191.3 207.12,-191.3 404.23,-191.3 404.23,-191.3 410.23,-191.3 416.23,-197.3 416.23,-203.3 416.23,-203.3 416.23,-222.2 416.23,-222.2 416.23,-228.2 410.23,-234.2 404.23,-234.2"/>
 <text xml:space="preserve" text-anchor="middle" x="305.68" y="-215.6" font-family="DejaVu Sans" font-size="12.00" fill="white">Move</text>
 <text xml:space="preserve" text-anchor="middle" x="305.68" y="-201.35" font-family="DejaVu Sans" font-size="12.00" fill="white">Origin, destination, operation key</text>
 </g>
 <!-- booking&#45;&gt;move -->
 <g id="edge7" class="edge">
 <title>booking&#45;&gt;move</title>
-<path fill="none" stroke="#4d716f" d="M256.66,-286.62C265.71,-273.16 277.59,-255.49 287.39,-240.92"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="289.15,-242.39 290.89,-235.73 285.37,-239.86 289.15,-242.39"/>
-<text xml:space="preserve" text-anchor="middle" x="317.7" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">source evidence</text>
+<path fill="none" stroke="#343434" d="M256.66,-286.62C265.71,-273.16 277.59,-255.49 287.39,-240.92"/>
+<polygon fill="#343434" stroke="#343434" points="289.15,-242.39 290.89,-235.73 285.37,-239.86 289.15,-242.39"/>
+<text xml:space="preserve" text-anchor="middle" x="317.7" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#343434">source evidence</text>
 </g>
 <!-- vacancy -->
 <g id="node5" class="node">
 <title>vacancy</title>
-<path fill="#edf4f2" stroke="#76928e" d="M501.23,-425.5C501.23,-425.5 364.12,-425.5 364.12,-425.5 358.12,-425.5 352.12,-419.5 352.12,-413.5 352.12,-413.5 352.12,-394.6 352.12,-394.6 352.12,-388.6 358.12,-382.6 364.12,-382.6 364.12,-382.6 501.23,-382.6 501.23,-382.6 507.23,-382.6 513.23,-388.6 513.23,-394.6 513.23,-394.6 513.23,-413.5 513.23,-413.5 513.23,-419.5 507.23,-425.5 501.23,-425.5"/>
-<text xml:space="preserve" text-anchor="middle" x="432.68" y="-406.9" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Opening</text>
-<text xml:space="preserve" text-anchor="middle" x="432.68" y="-392.65" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Verified staffed interval</text>
+<path fill="#ffffff" stroke="#262626" d="M501.23,-425.5C501.23,-425.5 364.12,-425.5 364.12,-425.5 358.12,-425.5 352.12,-419.5 352.12,-413.5 352.12,-413.5 352.12,-394.6 352.12,-394.6 352.12,-388.6 358.12,-382.6 364.12,-382.6 364.12,-382.6 501.23,-382.6 501.23,-382.6 507.23,-382.6 513.23,-388.6 513.23,-394.6 513.23,-394.6 513.23,-413.5 513.23,-413.5 513.23,-419.5 507.23,-425.5 501.23,-425.5"/>
+<text xml:space="preserve" text-anchor="middle" x="432.68" y="-406.9" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Opening</text>
+<text xml:space="preserve" text-anchor="middle" x="432.68" y="-392.65" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Verified staffed interval</text>
 </g>
 <!-- vacancy&#45;&gt;offer -->
 <g id="edge5" class="edge">
 <title>vacancy&#45;&gt;offer</title>
-<path fill="none" stroke="#4d716f" d="M432.68,-382.27C432.68,-369.17 432.68,-352.09 432.68,-337.76"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="434.95,-338.14 432.68,-331.64 430.4,-338.14 434.95,-338.14"/>
-<text xml:space="preserve" text-anchor="middle" x="474.68" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">successive offers</text>
+<path fill="none" stroke="#343434" d="M432.68,-382.27C432.68,-369.17 432.68,-352.09 432.68,-337.76"/>
+<polygon fill="#343434" stroke="#343434" points="434.95,-338.14 432.68,-331.64 430.4,-338.14 434.95,-338.14"/>
+<text xml:space="preserve" text-anchor="middle" x="474.68" y="-353.1" font-family="DejaVu Sans" font-size="10.00" fill="#343434">successive offers</text>
 </g>
 <!-- offer&#45;&gt;move -->
 <g id="edge6" class="edge">
 <title>offer&#45;&gt;move</title>
-<path fill="none" stroke="#4d716f" d="M405.57,-286.47C392.66,-276.59 376.95,-264.68 362.68,-254.2 355.94,-249.25 348.7,-244.03 341.71,-239.05"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="343.24,-237.35 336.62,-235.44 340.6,-241.06 343.24,-237.35"/>
-<text xml:space="preserve" text-anchor="middle" x="405.52" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">zero or one</text>
+<path fill="none" stroke="#343434" d="M405.57,-286.47C392.66,-276.59 376.95,-264.68 362.68,-254.2 355.94,-249.25 348.7,-244.03 341.71,-239.05"/>
+<polygon fill="#343434" stroke="#343434" points="343.24,-237.35 336.62,-235.44 340.6,-241.06 343.24,-237.35"/>
+<text xml:space="preserve" text-anchor="middle" x="405.52" y="-257.45" font-family="DejaVu Sans" font-size="10.00" fill="#343434">zero or one</text>
 </g>
 <!-- move&#45;&gt;outcome -->
 <g id="edge9" class="edge">
 <title>move&#45;&gt;outcome</title>
-<path fill="none" stroke="#4d716f" stroke-dasharray="5,2" d="M305.68,-190.97C305.68,-177.87 305.68,-160.79 305.68,-146.46"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="307.95,-146.84 305.68,-140.34 303.4,-146.84 307.95,-146.84"/>
-<text xml:space="preserve" text-anchor="middle" x="346.18" y="-161.8" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">follow both slots</text>
+<path fill="none" stroke="#343434" stroke-dasharray="5,2" d="M305.68,-190.97C305.68,-177.87 305.68,-160.79 305.68,-146.46"/>
+<polygon fill="#343434" stroke="#343434" points="307.95,-146.84 305.68,-140.34 303.4,-146.84 307.95,-146.84"/>
+<text xml:space="preserve" text-anchor="middle" x="346.18" y="-161.8" font-family="DejaVu Sans" font-size="10.00" fill="#343434">follow both slots</text>
 </g>
 <!-- finance -->
 <g id="node9" class="node">
 <title>finance</title>
-<path fill="#edf4f2" stroke="#76928e" d="M390.73,-42.9C390.73,-42.9 220.62,-42.9 220.62,-42.9 214.62,-42.9 208.62,-36.9 208.62,-30.9 208.62,-30.9 208.62,-12 208.62,-12 208.62,-6 214.62,0 220.62,0 220.62,0 390.73,0 390.73,0 396.73,0 402.73,-6 402.73,-12 402.73,-12 402.73,-30.9 402.73,-30.9 402.73,-36.9 396.73,-42.9 390.73,-42.9"/>
-<text xml:space="preserve" text-anchor="middle" x="305.68" y="-24.3" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Ledger postings</text>
-<text xml:space="preserve" text-anchor="middle" x="305.68" y="-10.05" font-family="DejaVu Sans" font-size="12.00" fill="#193943">Receipts, costs and reversals</text>
+<path fill="#ffffff" stroke="#262626" d="M390.73,-42.9C390.73,-42.9 220.62,-42.9 220.62,-42.9 214.62,-42.9 208.62,-36.9 208.62,-30.9 208.62,-30.9 208.62,-12 208.62,-12 208.62,-6 214.62,0 220.62,0 220.62,0 390.73,0 390.73,0 396.73,0 402.73,-6 402.73,-12 402.73,-12 402.73,-30.9 402.73,-30.9 402.73,-36.9 396.73,-42.9 390.73,-42.9"/>
+<text xml:space="preserve" text-anchor="middle" x="305.68" y="-24.3" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Ledger postings</text>
+<text xml:space="preserve" text-anchor="middle" x="305.68" y="-10.05" font-family="DejaVu Sans" font-size="12.00" fill="#191919">Receipts, costs and reversals</text>
 </g>
 <!-- outcome&#45;&gt;finance -->
 <g id="edge10" class="edge">
 <title>outcome&#45;&gt;finance</title>
-<path fill="none" stroke="#4d716f" d="M305.68,-95.32C305.68,-82.22 305.68,-65.14 305.68,-50.81"/>
-<polygon fill="#4d716f" stroke="#4d716f" points="307.95,-51.19 305.68,-44.69 303.4,-51.19 307.95,-51.19"/>
-<text xml:space="preserve" text-anchor="middle" x="348.43" y="-66.15" font-family="DejaVu Sans" font-size="10.00" fill="#334d52">linked by episode</text>
+<path fill="none" stroke="#343434" d="M305.68,-95.32C305.68,-82.22 305.68,-65.14 305.68,-50.81"/>
+<polygon fill="#343434" stroke="#343434" points="307.95,-51.19 305.68,-44.69 303.4,-51.19 307.95,-51.19"/>
+<text xml:space="preserve" text-anchor="middle" x="348.43" y="-66.15" font-family="DejaVu Sans" font-size="10.00" fill="#343434">linked by episode</text>
 </g>
 </g>
 </svg>

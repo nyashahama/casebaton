@@ -10,9 +10,11 @@ These decisions form the proposed baseline. A facility can review the stated ass
 
 ## ADR 2 · Start with staff-mediated execution
 
-**Decision.** An authorised booker uses the hospital’s normal transaction and verifies both ends. A read-only site can use the readiness workflow. Electronic execution requires version checks, capacity protection and durable operation lookup proven at that facility. A one-sided appointment update would be cheaper to integrate and would leave a split move possible.
+**Why start with a booker?** Moving one patient changes two places on the hospital list. An interface that updates only one appointment can leave the patient booked twice or without a place.
 
-**Cost and revisit condition.** Manual steps consume clerk time and can introduce transcription errors. Measure that burden. Replace execution at a facility only after its adapter passes the partial-failure scenarios and improves observed work.
+**Decision.** An authorised booker uses the hospital’s approved procedure and verifies the result at both ends. A site that can only read the list can use CaseBaton to coordinate readiness.
+
+**Cost and revisit condition.** Measure clerk time and transcription errors during the pilot. Switch to electronic execution at a facility when its adapter protects capacity, detects stale bookings, returns the decision for each operation key and passes the [dropped-reply and competing-edit checks](booking-protocol.md#what-a-site-must-demonstrate-before-electronic-writes). Verify that it improves the work at that site.
 
 ## ADR 3 · Keep the transactional core together
 

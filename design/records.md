@@ -2,7 +2,7 @@
 
 The three identifiers people are most likely to confuse are the patient, the intended operation and its appointment. Keep all three. A patient may need both eyes treated. A particular operation can be moved several times, and one hospital may issue a new booking number each time.
 
-![Conceptual records and relationships from facility and episode through booking, offer, move and outcome](../diagrams/records.svg)
+![A patient’s operative case links to readiness evidence, bookings and offers. Accepting an offer creates a move. Register and ledger entries track what happened afterwards.](../diagrams/records.svg "A booking number can change when surgery moves. The operative case still identifies the procedure and side. Follow the dashed line from the move to see where staff account for both affected slots.")
 
 ## Durable records
 

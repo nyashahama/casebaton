@@ -1,15 +1,15 @@
 digraph Containers {
-  graph [rankdir=TB, bgcolor="transparent", pad=0.22, nodesep=0.38, ranksep=0.58, fontname="DejaVu Sans", compound=true];
-  node [shape=box, style="rounded,filled", color="#73928c", fillcolor="#edf4f2", fontname="DejaVu Sans", fontsize=12, fontcolor="#193943", margin="0.18,0.13"];
-  edge [color="#4d716f", fontcolor="#334d52", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.38, ranksep=0.58, fontname="DejaVu Sans", compound=true];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.18,0.13"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
   browser [label="Staff browser\nReact / TanStack Router"];
-  idp [label="Staff identity provider\nOIDC and MFA",fillcolor="#fff5df",color="#bc9b60"];
+  idp [label="Staff identity provider\nOIDC and MFA",fillcolor="#f7f7f7",color="#393939"];
   subgraph cluster_region {
-    label="CaseBaton  ·  regional deployment"; fontname="DejaVu Sans"; fontsize=12; color="#87a7a0"; style="rounded,dashed"; margin=18;
-    web [label="Go web process\nUI assets, sessions and staff API",fillcolor="#175957",fontcolor="white"];
-    worker [label="Go worker\nImports, delivery and reconciliation",fillcolor="#175957",fontcolor="white"];
+    label="CaseBaton  ·  regional deployment"; fontname="DejaVu Sans"; fontsize=12; color="#717171"; style="rounded,dashed"; margin=18;
+    web [label="Go web process\nUI assets, sessions and staff API",fillcolor="#252525",fontcolor="white"];
+    worker [label="Go worker\nImports, delivery and reconciliation",fillcolor="#252525",fontcolor="white"];
     db [label="PostgreSQL\nDomain records, guards, audit, inbox/outbox",shape=cylinder];
-    journal [label="Independent effect journal\nWrite-once markers and recovery generation",shape=cylinder,fillcolor="#faf0da",color="#bc9b60"];
+    journal [label="Independent effect journal\nWrite-once markers and recovery generation",shape=cylinder,fillcolor="#f7f7f7",color="#393939"];
     {rank=same; db; journal}
     {rank=same; web; worker}
     web -> journal [label="before instructions"];
@@ -17,7 +17,7 @@ digraph Containers {
     web -> db [label="transaction"];
     worker -> db [label="claim jobs / persist outcomes"];
   }
-  source [label="Hospital and outcome sources\nApproved file or qualified adapter",fillcolor="#fff5df",color="#bc9b60"];
+  source [label="Hospital and outcome sources\nApproved file or qualified adapter",fillcolor="#f7f7f7",color="#393939"];
   {rank=same; browser; idp; source}
   browser -> web [label="HTTPS / session cookie"];
   web -> idp [label="authenticate",dir=both];

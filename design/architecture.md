@@ -1,10 +1,10 @@
 # System architecture
 
-The coordination service is a responsive staff web application backed by a transactional database. It records work that spans the hospital, practices and patient. Each fact still has an identifiable authority. That division allows the first hospital to use the service even if its scheduling vendor offers no write API.
+The coordinator has two records open. CaseBaton shows that the patient accepted Monday. The hospital list shows where the patient is booked. A clerk can use both even at a hospital that offers no scheduling API.
 
 ## System context
 
-![System context showing staff and patients, the coordination service and external authorities](../diagrams/context.svg)
+![Patients, clinical teams, funders and outcome records supply different evidence to CaseBaton. The named booker changes the official list.](../diagrams/context.svg "The booker changes the official list. The dashed path becomes available only when the hospital has qualified an adapter. Arrows into CaseBaton identify who supplies each fact. Staff can record that evidence manually.")
 
 The patient speaks to an authorised staff member through the hospital’s existing contact process. Staff use the coordination service and the hospital booking system. Practices, clinicians and funding staff provide scoped attestations from their source records. The operating register and finance ledger supply later evidence of performance and collections. Direct interfaces to those systems depend on the site’s capabilities.
 
@@ -19,7 +19,7 @@ The patient speaks to an authorised staff member through the hospital’s existi
 
 ## Containers and trust boundaries
 
-![Container diagram showing the staff browser, web application, worker, database, independent effect journal, identity provider and hospital systems](../diagrams/containers.svg)
+![Container diagram showing the staff browser, web application, worker, database, independent effect journal, identity provider and hospital systems](../diagrams/containers.svg "Both Go processes share the workflow database. Before either can set a hospital change in motion, it must record the attempt in a journal that survives a database restore.")
 
 Ship one application release with two Go process types. The web process uses `net/http` to serve the staff app, manage the OIDC session and handle the existing `/v1` API. The worker handles imports, deadlines, reconciliation and reports. Both use the same Go domain packages and PostgreSQL. The owning package uses `database/sql` with the pgx driver. It binds the facility to a transaction and runs all command writes through that same `sql.Tx`. The independent write-once journal records possible external actions and survives a restore of PostgreSQL. [Go transactions](https://go.dev/doc/database/execute-transactions) · [pgx driver](https://pkg.go.dev/github.com/jackc/pgx/v5/stdlib)
 

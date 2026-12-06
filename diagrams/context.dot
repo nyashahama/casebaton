@@ -1,19 +1,19 @@
 digraph Context {
-  graph [rankdir=TB, bgcolor="transparent", pad=0.22, nodesep=0.3, ranksep=0.6, fontname="DejaVu Sans"];
-  node [shape=box, style="rounded,filled", color="#76928e", fillcolor="#edf4f2", fontname="DejaVu Sans", fontsize=12, fontcolor="#193943", margin="0.18,0.13"];
-  edge [color="#4d716f", fontcolor="#334d52", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.3, ranksep=0.6, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.18,0.13"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
   patient [label="Patient or delegate\nChooses whether to accept"];
   clerk [label="Theatre coordinator\nOwns the worklist"];
   team [label="Practice and clinical teams\nAttest within their roles"];
-  product [label="CaseBaton\nReadiness, offers and move history", fontcolor="white", fillcolor="#175957", color="#175957", penwidth=2];
-  hospital [label="Hospital scheduler\nOfficial list and capacity", fillcolor="#fff5df", color="#bc9b60"];
-  register [label="Operative register and ledger\nCompletions and collections", fillcolor="#fff5df", color="#bc9b60"];
-  funding [label="Scheme or finance authority\nDate-specific cover", fillcolor="#fff5df", color="#bc9b60"];
+  product [label="CaseBaton\nReadiness, offers and move history", fontcolor="white", fillcolor="#252525", color="#252525", penwidth=2];
+  hospital [label="Hospital scheduler\nOfficial list and capacity", fillcolor="#f7f7f7", color="#393939"];
+  register [label="Operative register and ledger\nCompletions and collections", fillcolor="#f7f7f7", color="#393939"];
+  funding [label="Scheme or finance authority\nDate-specific cover", fillcolor="#f7f7f7", color="#393939"];
   {rank=same; patient; clerk; team}
   patient -> clerk [label="verified phone response"];
   clerk -> product [label="coordinates and reconciles"];
   team -> product [label="records evidence"];
-  clerk -> hospital [label="books in hospital system",color="#8c7448",fontcolor="#715d37"];
+  clerk -> hospital [label="books in hospital system",color="#343434",fontcolor="#343434"];
   product -> hospital [dir=both,style=dashed,label="qualified adapter"];
   register -> product [label="outcomes",constraint=false];
   funding -> product [label="verified reference",constraint=false];
