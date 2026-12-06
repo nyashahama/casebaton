@@ -79,6 +79,9 @@ func TestOpeningFundingSeparatesMondayFromWednesday(t *testing.T) {
 	clerk := openingTestCall(t, runtime, "clerk")
 	path := "/cases/" + fundingTestID(41)
 	query := path + "?openingId=" + fundingTestID(805)
+	liaison("GET", path+"?openingId=", "", "", "", 400)
+	liaison("GET", query+"&bookingId="+fundingTestID(61), "", "", "", 400)
+	liaison("GET", query+"&openingId="+fundingTestID(805), "", "", "", 400)
 	current := liaison("GET", query, "", "", "", 200)
 	if current["fundingStatus"] != "needs_verification" || current["openingId"] != fundingTestID(805) {
 		t.Fatalf("Wednesday's proof was attached to Monday: %v", current)

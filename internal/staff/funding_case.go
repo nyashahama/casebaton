@@ -42,11 +42,12 @@ func caseDetail(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	var booking any
-	opening := r.URL.Query().Get("openingId")
-	if opening != "" && (!fundingUUID.MatchString(opening) || r.URL.Query().Has("bookingId")) {
+	query := r.URL.Query()
+	opening := query.Get("openingId")
+	if query.Has("openingId") && (len(query["openingId"]) != 1 || !fundingUUID.MatchString(opening) || query.Has("bookingId")) {
 		return Reply{}, problem(400, "invalid_funding_target")
 	}
-	if id := r.URL.Query().Get("bookingId"); id != "" {
+	if id := query.Get("bookingId"); id != "" {
 		if !fundingUUID.MatchString(id) {
 			return Reply{}, problem(404, "not_found")
 		}
