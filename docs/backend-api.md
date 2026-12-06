@@ -34,6 +34,14 @@ A `201` returns `commandId`, `openingId`, `releaseId`, `sessionId`, `followUpTas
 
 Expect `409 capacity_occupied` for overlapping room or surgeon time, `422 capacity_needs_review` for a held source or an invalid capacity observation, and `422 invalid_cutoff` for a cutoff outside the allowed time.
 
+## Withdraw a staffed opening
+
+Send `POST /openings/{openingId}/withdrawals` with the ETag from the current opening in `If-Match` and a reason such as `{"reason":"emergency took the room"}`. This requires `withdraw_opening` at facility scope. The synthetic `booker` account has this grant.
+
+The `201` receipt returns `commandId`, `openingId`, `state`, `version`, `offersClosed` and `movesToReview`. Open offers close and release their claims. Existing moves keep their claims until staff establish the outcome. A nonzero `movesToReview` prompts a hospital readback before another approval or offer for that interval. Receipt operation is `withdraw_opening`.
+
+Expect `428 version_required` for a missing version, `412 version_changed` for an older version and `409 opening_not_staffed` when the current state cannot be withdrawn.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
