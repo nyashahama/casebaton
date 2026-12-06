@@ -32,8 +32,8 @@ def database_tests(cluster, route_log=None):
                  user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-q","-f",ROOT/"db/tests/fixture.sql",stdout=subprocess.DEVNULL)
     cluster.psql("funding_template","-qc","GRANT USAGE ON SCHEMA fixture TO casebaton_test_runtime")
-    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission)","./internal/staff"],cwd=ROOT,text=True).splitlines()
-    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission"))):
+    names = subprocess.check_output(["go","test","-list","^Test(Funding|Opening|ReservePermission|Facility)","./internal/staff"],cwd=ROOT,text=True).splitlines()
+    for i, name in enumerate(n for n in names if n.startswith(("TestFunding","TestOpening","TestReservePermission","TestFacility"))):
         database = f"funding_check_{i}"
         cluster.psql("postgres","-qc",f"CREATE DATABASE {database} TEMPLATE funding_template")
         env = {**cluster.environment(database), "CASEBATON_FUNDING_TEST":"1"}
@@ -41,6 +41,19 @@ def database_tests(cluster, route_log=None):
             env["CASEBATON_HTTP_ROUTE_LOG"] = str(route_log)
         subprocess.run(["go","test","-count=1","-run",f"^{name}$","./internal/staff"],cwd=ROOT,env=env,check=True)
         cluster.psql("postgres", "-qc", f"DROP DATABASE {database}")
+
+
+def facility_test(cluster, chrome=None):
+    database = "facility_check"
+    cluster.psql("postgres","-qc",f"CREATE DATABASE {database} OWNER {MIGRATION_OWNER}")
+    env = cluster.environment(database,MIGRATION_OWNER)
+    subprocess.run([ROOT/"bin/casebaton-migrate","up"],env=env,check=True)
+    cluster.psql(database,"-q","-v",f"runtime_role={APP_USER}","-f",ROOT/"db/grant_runtime.sql",
+                 user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
+    if chrome:
+        env["CASEBATON_FACILITY_BROWSER"] = chrome
+    subprocess.run(["go","test","-tags","staffui","-count=1","-v","-run","^TestFacility","./cmd/casebaton-staff"],
+                   cwd=ROOT,env={**env,"CASEBATON_FACILITY_TEST":"1"},check=True)
 
 
 def api_routes():
@@ -122,6 +135,7 @@ def main():
             if not args.browser:
                 route_log = state / "api-routes.log" if args.contracts else None
                 database_tests(cluster, route_log)
+                facility_test(cluster)
                 if route_log is not None:
                     patterns = api_routes()
                     check_http_routes(route_log, patterns)
@@ -136,6 +150,7 @@ def main():
             chrome = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
             if not chrome:
                 raise SystemExit("Set CHROME_BIN to the local Chrome or Chromium executable.")
+            facility_test(cluster,chrome)
             with staff_process(cluster,accounts) as origin:
                 # An unauthenticated browser must never receive staff data.
                 try:

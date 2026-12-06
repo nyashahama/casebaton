@@ -1,0 +1,198 @@
+//go:build staffui
+
+package main
+
+import (
+	"bufio"
+	"bytes"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+// This database has the release schema and runtime grants, with no rehearsal fixtures.
+func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
+	if os.Getenv("CASEBATON_FACILITY_TEST") != "1" {
+		t.Skip("requires a disposable empty facility database")
+	}
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider := newTestIssuer(t)
+	issuer := provider.URL
+	dir := t.TempDir()
+	var upstream atomic.Pointer[url.URL]
+	proxy := httptest.NewTLSServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
+		r.SetURL(upstream.Load())
+		r.Out.Host = r.In.Host
+	}})
+	defer proxy.Close()
+	publicOrigin := proxy.URL
+	// A separate browser site exercises the cross-site callback cookie policy.
+	if os.Getenv("CASEBATON_FACILITY_BROWSER") != "" {
+		publicOrigin = strings.Replace(proxy.URL, "127.0.0.1", "localhost", 1)
+	}
+	cert := provider.Certificate()
+	ca := filepath.Join(dir, "identity-ca.pem")
+	if err := os.WriteFile(ca, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(dir, "client-secret")
+	if err := os.WriteFile(secret, []byte(provider.clientSecret), 0600); err != nil {
+		t.Fatal(err)
+	}
+	profile, err := os.ReadFile(filepath.Join(root, "db/example_site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile = bytes.ReplaceAll(profile, []byte("https://identity.example"), []byte(issuer))
+	provision := func(input []byte, want bool) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), filepath.Join(root, "bin/casebaton-migrate"), "provision", "-")
+		cmd.Stdin = bytes.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if (err == nil) != want {
+			t.Fatalf("provision: %v, %s", err, out)
+		}
+	}
+	// A misspelled source owner must roll the entire attempt back.
+	provision(bytes.Replace(profile, []byte(`"owner": "booker"`), []byte(`"owner": "missing"`), 1), false)
+	provision(profile, true)
+	provision(profile, true)
+	provision(bytes.Replace(profile, []byte("signed-pilot-policy"), []byte("different-approval"), 1), false)
+	journal := filepath.Join(dir, "journal")
+	if err := os.Mkdir(journal, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(journal, "generation"), []byte("1\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		FacilityID string `json:"facilityId"`
+	}
+	if err := json.Unmarshal(profile, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.CommandContext(t.Context(), filepath.Join(root, "bin/casebaton-staff"), "-facility", parsed.FacilityID, "-listen", "127.0.0.1:0", "-booking-journal", journal)
+	cmd.Env = append(os.Environ(), "PGUSER=casebaton_app", "SSL_CERT_FILE="+ca, "CASEBATON_PUBLIC_ORIGIN="+publicOrigin, "CASEBATON_OIDC_ISSUER="+issuer,
+		"CASEBATON_OIDC_CLIENT_ID=facility-test", "CASEBATON_OIDC_CLIENT_SECRET_FILE="+secret, "CASEBATON_OIDC_REQUIRED_ACR=facility-mfa")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { cmd.Process.Signal(os.Interrupt); cmd.Wait() }()
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "Facility staff service listening on ") {
+		t.Fatalf("startup: %s %s", line, stderr.String())
+	}
+	listen := strings.TrimSpace(strings.TrimPrefix(line, "Facility staff service listening on "))
+	backend, _ := url.Parse("http://" + listen)
+	upstream.Store(backend)
+	if chrome := os.Getenv("CASEBATON_FACILITY_BROWSER"); chrome != "" {
+		keyDigest := sha256.Sum256(proxy.Certificate().RawSubjectPublicKeyInfo)
+		browser := exec.CommandContext(t.Context(), "node", filepath.Join(root, "staffweb/test/facility-login.mjs"))
+		browser.Dir = root
+		browser.Env = append(os.Environ(), "STAFF_URL="+publicOrigin, "CHROME_BIN="+chrome, "TEST_CERT_SPKI="+base64.StdEncoding.EncodeToString(keyDigest[:]))
+		if out, err := browser.CombinedOutput(); err != nil {
+			t.Fatalf("browser sign-in: %v %s", err, out)
+		}
+		return
+	}
+	client := proxy.Client()
+	client.Timeout = 5 * time.Second
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	request := func(method, address, host string) (*http.Response, []byte) {
+		t.Helper()
+		q, err := http.NewRequest(method, address, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if host != "" {
+			q.Host = host
+		}
+		res, err := client.Do(q)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, err := io.ReadAll(res.Body)
+		res.Body.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res, body
+	}
+	if r, _ := request("GET", proxy.URL+"/auth/login", "wrong.example"); r.StatusCode != 403 {
+		t.Fatalf("unknown host: %d", r.StatusCode)
+	}
+	if r, _ := request("POST", proxy.URL+"/v1/login", ""); r.StatusCode != 404 {
+		t.Fatalf("local password login: %d", r.StatusCode)
+	}
+	signin := func() (*http.Response, string) {
+		t.Helper()
+		client.Jar, _ = cookiejar.New(nil)
+		entry, _ := request("GET", proxy.URL+"/staff", "")
+		if entry.StatusCode != 303 || entry.Header.Get("Location") != "/auth/login" {
+			t.Fatalf("staff entry did not start sign-in: %d", entry.StatusCode)
+		}
+		start, _ := request("GET", proxy.URL+"/auth/login", "")
+		cookies := start.Cookies()
+		if start.StatusCode != 303 || len(cookies) != 1 || !cookies[0].HttpOnly || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode {
+			t.Fatal("missing browser-bound login")
+		}
+		consent, _ := request("GET", start.Header.Get("Location"), "")
+		callback := consent.Header.Get("Location")
+		if !strings.HasPrefix(callback, publicOrigin+"/auth/callback?") {
+			t.Fatalf("unexpected provider response %d", consent.StatusCode)
+		}
+		done, _ := request("GET", callback, "")
+		return done, callback
+	}
+	signed, callback := signin()
+	if signed.StatusCode != 303 || signed.Header.Get("Location") != "/staff" {
+		t.Fatalf("valid callback returned %d", signed.StatusCode)
+	}
+	var secure bool
+	for _, c := range signed.Cookies() {
+		if c.Name == "__Host-casebaton_staff" {
+			secure = c.Secure && c.HttpOnly && c.Path == "/"
+		}
+	}
+	if !secure {
+		t.Fatal("missing private facility session cookie")
+	}
+	if r, body := request("GET", proxy.URL+"/v1/session", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"facilityId":"PILOT"`)) {
+		t.Fatalf("staff session: %d %s", r.StatusCode, body)
+	}
+	if r, body := request("GET", proxy.URL+"/v1/facilities/PILOT/sources", ""); r.StatusCode != 200 || !bytes.Contains(body, []byte(`"sourceRef":"theatre"`)) {
+		t.Fatalf("provisioned clerk/source: %d %s", r.StatusCode, body)
+	}
+	if r, _ := request("GET", callback, ""); r.StatusCode != 401 {
+		t.Fatalf("repeated callback: %d", r.StatusCode)
+	}
+	for _, tc := range []struct{ subject, acr string }{{"clerk", "password-only"}, {"unprovisioned", "facility-mfa"}} {
+		provider.claimIdentity(tc.subject, tc.acr)
+		if r, _ := signin(); r.StatusCode != 401 {
+			t.Fatalf("unapproved identity/assurance: %d", r.StatusCode)
+		}
+	}
+}

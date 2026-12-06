@@ -7,7 +7,7 @@ import (
 )
 
 // Handler serves staff pages and the API on the same origin.
-func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
+func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
 	const prefix = "/v1/facilities/{facility}"
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/sessions", s.withStaff("theatre_session", registerIntakeSession))
