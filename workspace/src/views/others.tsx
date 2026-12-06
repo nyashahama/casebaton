@@ -9,6 +9,8 @@ import {
   Btn, Card, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Segmented, Stats, TaskStatePill,
 } from '../ui/ui';
 import { MoveRow, isOpen } from './common';
+import { LiveFormerSlots, LiveReconciliation } from './finance';
+import { LiveConnectors } from './financeReports';
 
 /* ================= Hospital booker ================= */
 
@@ -161,6 +163,11 @@ const finWord: Record<FinanceState, string> = { pending: 'Ledger link needed', l
 const outWord = { completed: 'Completed', cancelled_day: 'Cancelled on the day', not_recorded: 'Register entry missing' };
 
 export function Reconciliation() {
+  const { api } = useStore();
+  return api ? <LiveReconciliation api={api} /> : <DemoReconciliation />;
+}
+
+function DemoReconciliation() {
   const { state } = useStore();
   const [filter, setFilter] = useState<'open' | 'all' | 'query'>('open');
   const [link, setLink] = useState<RegisterEntry | null>(null);
@@ -245,6 +252,11 @@ function QueryModal({ r, onClose }: { r: RegisterEntry | null; onClose: () => vo
 }
 
 export function FormerSlots() {
+  const { api } = useStore();
+  return api ? <LiveFormerSlots api={api} /> : <DemoFormerSlots />;
+}
+
+function DemoFormerSlots() {
   const { state, act } = useStore();
   return (
     <>
@@ -277,6 +289,11 @@ const capLabel: Record<Capability, string> = {
 };
 
 export function Members() {
+  const { api } = useStore();
+  return api ? <><PageHead title="Members" /><Empty title="Member administration is unavailable in the staff service." /></> : <DemoMembers />;
+}
+
+function DemoMembers() {
   const { state, act } = useStore();
   const [edit, setEdit] = useState<Member | null>(null);
   const [invite, setInvite] = useState(false);
@@ -354,6 +371,11 @@ function InviteModal({ open, onClose }: { open: boolean; onClose: () => void }) 
 }
 
 export function Audit() {
+  const { api } = useStore();
+  return api ? <><PageHead title="Audit log" /><Empty title="The audit log is unavailable in the staff workspace." /></> : <DemoAudit />;
+}
+
+function DemoAudit() {
   const { state } = useStore();
   const [who, setWho] = useState('all');
   const people = Array.from(new Set(state.audit.map((a) => a.who)));
@@ -388,6 +410,11 @@ export function Audit() {
 }
 
 export function Connectors() {
+  const { api } = useStore();
+  return api ? <LiveConnectors api={api} /> : <DemoConnectors />;
+}
+
+function DemoConnectors() {
   const { state } = useStore();
   const latest = Math.max(...state.sessions.map((s) => s.checkedAt));
   const stale = state.sessions.filter((s) => state.clock - s.checkedAt > 720);

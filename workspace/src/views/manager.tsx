@@ -6,6 +6,7 @@ import type { Opening, Task } from '../data/types';
 import { Link } from '../router';
 import { Btn, Card, Check, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats, Dot } from '../ui/ui';
 import { Bars } from '../ui/Bars';
+import { LiveReports } from './financeReports';
 import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen } from './common';
 
 /* ---------- Today ---------- */
@@ -245,6 +246,11 @@ export function Reviews() {
 /* ---------- Reports ---------- */
 
 export function Reports({ audience = 'manager' }: { audience?: 'manager' | 'finance' }) {
+  const { api } = useStore();
+  return api ? <LiveReports api={api} /> : <DemoReports audience={audience} />;
+}
+
+function DemoReports({ audience = 'manager' }: { audience?: 'manager' | 'finance' }) {
   const weeks = ['9 Feb', '16 Feb', '23 Feb', '2 Mar', '9 Mar'];
   const completed = [5.4, 5.6, 5.2, 5.8, 6.1];
   const reused = [45, 90, 0, 135, 180];
