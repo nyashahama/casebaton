@@ -4,8 +4,6 @@
 
 On Friday, a patient booked for Wednesday accepts an earlier place. That gives the named hospital booker permission to pursue the move. If the hospital reply goes missing, the clerk holds both places locally and checks the list. The coordinator can relay Monday’s date once the booker verifies the change at both ends and checks that the patient can be contacted.
 
-![The Monday and Wednesday slots after acceptance, after a lost reply and after the hospital verifies the move.](../diagrams/move.svg "One move, seen from the bookings desk. Read down each column to follow the same place.")
-
 Suppose the hospital screen closes as the booker submits the change. Monday may already belong to this patient. Wednesday may still be theirs. CaseBaton keeps the patient and both places protected locally. The clerk checks the hospital record and arranges a callback. The next shift can [pick up the unresolved move](#what-to-do-after-the-acknowledgement-is-lost) without submitting it a second time.
 
 ## One move, from Friday to the theatre register
@@ -22,7 +20,7 @@ All identifiers and times in this example are fictional. On Friday 8 January 202
 
 ## Offer and move transitions
 
-![An open offer ends or becomes a prepared move. After submission the hospital evidence determines whether the move is confirmed, not applied, unresolved or superseded.](../diagrams/move-states.svg "Follow the solid arrows through the first attempt. The dashed return sends the booker back to the hospital record to check the result. The original instruction is issued only once.")
+![An offer can expire or lead to a hospital move. The booker checks both bookings. An unresolved move returns to verification when new evidence arrives.](../diagrams/move.svg "The hospital list can change at the handoff. Follow the dashed arrow from an unresolved move to see what the next clerk checks.")
 
 | Record and state | Permitted event and resulting state | Effect on local claims |
 | --- | --- | --- |

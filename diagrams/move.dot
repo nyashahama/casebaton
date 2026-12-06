@@ -1,15 +1,21 @@
 digraph Move {
-  graph [bgcolor="transparent", pad=0.02];
-  node [shape=plain, fontname="DejaVu Sans", fontsize=12, fontcolor="#203638"];
-  slots [label=<
-    <TABLE BORDER="0" CELLBORDER="0" CELLSPACING="0" CELLPADDING="8">
-      <TR><TD ALIGN="LEFT" BGCOLOR="#194d46"><FONT COLOR="white"><B>Monday</B></FONT></TD><TD ALIGN="LEFT" BGCOLOR="#194d46"><FONT COLOR="white"><B>Wednesday</B></FONT></TD></TR>
-      <TR><TD COLSPAN="2" ALIGN="LEFT" BGCOLOR="#e8efea"><B>Patient accepts the offer</B></TD></TR>
-      <TR><TD ALIGN="LEFT">Opening held locally</TD><TD ALIGN="LEFT">Original booking</TD></TR>
-      <TR><TD COLSPAN="2" ALIGN="LEFT" BGCOLOR="#e8efea"><B>Hospital reply is lost</B></TD></TR>
-      <TR><TD ALIGN="LEFT">Check new booking</TD><TD ALIGN="LEFT">Check old booking</TD></TR>
-      <TR><TD COLSPAN="2" ALIGN="LEFT" BGCOLOR="#e8efea"><B>Hospital verifies this move</B></TD></TR>
-      <TR><TD ALIGN="LEFT">Patient booked</TD><TD ALIGN="LEFT">Old place released</TD></TR>
-    </TABLE>
-  >];
+  graph [rankdir=TB, bgcolor="white", pad=0.2, nodesep=0.32, ranksep=0.42, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.16,0.1"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.68];
+  offer [label="Coordinator offers Monday\nApp claims B and both intervals"];
+  accept [label="B accepts in time\nApp prepares the move"];
+  expire [label="Decline or expiry\nWednesday stays booked",fillcolor="#ffffff"];
+  record [label="App commits submitted intent\nNamed clerk and operation key",fillcolor="#252525",fontcolor="white"];
+  authority [label="Hospital executes its move\nAuthoritative list can change here",fillcolor="#f7f7f7",color="#393939"];
+  proof [label="Clerk or qualified adapter\nRead both ends and final decision"];
+  yes [label="Confirmed\nUpdate both observations\nand check contact permission"];
+  no [label="Definitively not applied\nVerify original place\nand explain outcome"];
+  unknown [label="Unknown or conflict\nKeep claims and assign owner\nRecheck the hospital record",fillcolor="#eeeeee",color="#282828"];
+  offer -> accept [label="yes"]; offer -> expire [label="no / late"];
+  accept -> record; record -> authority [label="durable marker, then one handoff"]; authority -> proof;
+  proof -> yes; proof -> no; proof -> unknown;
+  unknown -> proof [label="new evidence",constraint=false,style=dashed];
+  other [label="Superseded\nSupervisor verifies alternative outcome",fillcolor="#ffffff"];
+  unknown -> other [label="different final arrangement"];
+  {rank=same; yes; no; unknown}
 }
