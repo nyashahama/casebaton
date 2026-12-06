@@ -42,6 +42,31 @@ The `201` receipt returns `commandId`, `openingId`, `state`, `version`, `offersC
 
 Expect `428 version_required` for a missing version, `412 version_changed` for an older version and `409 opening_not_staffed` when the current state cannot be withdrawn.
 
+## Verify funding for a proposed opening
+
+Read `GET /cases/{caseId}?openingId={openingId}` to get the proposed date, surgeon, case ETag and `openingVersion`. Use the case ETag in `If-Match` on `POST /cases/{caseId}/evidence`. Send both `openingId` and `openingVersion` with the normal funding evidence fields. The existing `bookingId` form still records evidence for a current booking.
+
+```json
+{
+  "kind": "funding",
+  "openingId": "6f5cccdd-41f1-47ef-bfc0-6147c1addc2c",
+  "openingVersion": 1,
+  "status": "approved",
+  "issuer": "SCHEME1",
+  "sourceRef": "approval-for-monday",
+  "observedAt": "2027-01-08T10:00:00+02:00",
+  "scope": {
+    "facilityId": "F1", "planId": "A", "providerId": "DR4",
+    "procedure": "CATARACT", "side": "left",
+    "validFrom": "2027-01-11", "validThrough": "2027-01-11"
+  }
+}
+```
+
+The assigned liaison needs `verify_funding`. Other staff with case access see the result while the approval reference stays restricted. The first save creates one funding task for this case and opening. An approval for a different date can be recorded and leaves the task open. Cover must apply to the opening and its current facts to resolve the task.
+
+A `200` returns the receipt, funding status, case version and the current target URL. Use `record_case_evidence` to recover it. A changed opening version returns `412 opening_version_changed`. An inactive, stale or disputed opening returns `422 requirements_unmet` with a reason and the source owner when available.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.

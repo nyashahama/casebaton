@@ -28,24 +28,28 @@ type fundingScope struct {
 }
 
 type fundingSubmission struct {
-	Kind       string       `json:"kind"`
-	BookingID  string       `json:"bookingId"`
-	Status     string       `json:"status"`
-	Issuer     string       `json:"issuer"`
-	SourceRef  string       `json:"sourceRef"`
-	ObservedAt time.Time    `json:"observedAt"`
-	Scope      fundingScope `json:"scope"`
+	Kind           string       `json:"kind"`
+	BookingID      string       `json:"bookingId"`
+	OpeningID      string       `json:"openingId,omitempty"`
+	OpeningVersion int64        `json:"openingVersion,omitempty"`
+	Status         string       `json:"status"`
+	Issuer         string       `json:"issuer"`
+	SourceRef      string       `json:"sourceRef"`
+	ObservedAt     time.Time    `json:"observedAt"`
+	Scope          fundingScope `json:"scope"`
 }
 
 type fundingSaved struct {
-	CommandID     string  `json:"commandId"`
-	CaseID        string  `json:"caseId"`
-	CaseVersion   int64   `json:"caseVersion"`
-	EvidenceID    string  `json:"evidenceId"`
-	TaskID        *string `json:"taskId"`
-	TaskState     *string `json:"taskState"`
-	FundingStatus string  `json:"fundingStatus"`
-	CaseURL       string  `json:"caseUrl"`
+	CommandID      string  `json:"commandId"`
+	CaseID         string  `json:"caseId"`
+	CaseVersion    int64   `json:"caseVersion"`
+	EvidenceID     string  `json:"evidenceId"`
+	OpeningID      string  `json:"openingId,omitempty"`
+	OpeningVersion int64   `json:"openingVersion,omitempty"`
+	TaskID         *string `json:"taskId"`
+	TaskState      *string `json:"taskState"`
+	FundingStatus  string  `json:"fundingStatus"`
+	CaseURL        string  `json:"caseUrl"`
 }
 
 type fundingStoredReceipt struct {
@@ -92,8 +96,13 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 
 	// Take the list lock before the case lock, just as publication does.
 	var session *string
+	var openingFound bool
 	validProof := validBody && input.hasProof(a.FacilityCode)
-	if validProof {
+	if validProof && input.OpeningID != "" {
+		if err := tx.QueryRowContext(ctx, "SELECT lock_opening_funding($1,$2)", input.OpeningID, input.Issuer).Scan(&openingFound); err != nil {
+			return Reply{}, err
+		}
+	} else if validProof {
 		if err := tx.QueryRowContext(ctx, "SELECT lock_funding_list($1,$2,$3)", caseID, input.BookingID, input.Issuer).Scan(&session); err != nil {
 			return Reply{}, err
 		}
@@ -117,18 +126,29 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if !validProof {
 		return fundingRequirements("missing_proof", nil)
 	}
-	if session == nil {
+	if input.OpeningID != "" && !openingFound {
+		return Reply{}, problem(404, "not_found")
+	}
+	if input.OpeningID == "" && session == nil {
 		return fundingRequirements("booking_not_current", nil)
 	}
-	facts, _, err := readFundingCase(ctx, tx, a, caseID, input.BookingID, false)
+	facts, _, err := readFundingTarget(ctx, tx, a, caseID, input.BookingID, input.OpeningID, false)
 	if errors.Is(err, sql.ErrNoRows) {
 		return fundingRequirements("booking_not_current", nil)
 	}
 	if err != nil {
 		return Reply{}, err
 	}
-	if facts.SessionID != *session || facts.TaskID == nil || facts.TaskState == nil || *facts.TaskState == "withdrawn" {
+	if input.OpeningID != "" && facts.OpeningVersion != input.OpeningVersion {
+		return Reply{Status: 412, Body: map[string]any{
+			"code": "opening_version_changed", "openingId": facts.OpeningID, "currentOpeningVersion": facts.OpeningVersion,
+		}}, nil
+	}
+	if session != nil && (facts.SessionID != *session || facts.TaskID == nil || facts.TaskState == nil || *facts.TaskState == "withdrawn") {
 		return fundingRequirements("booking_not_current", facts.HoldOwner)
+	}
+	if facts.TaskState != nil && *facts.TaskState == "withdrawn" {
+		return fundingRequirements("funding_task_withdrawn", facts.HoldOwner)
 	}
 	if facts.HoldReason != nil {
 		return fundingRequirements(*facts.HoldReason, facts.HoldOwner)
@@ -171,6 +191,15 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 
+	var taskID string
+	if input.OpeningID != "" {
+		taskID, err = ensureOpeningFundingTask(ctx, tx, a, facts)
+		if err != nil {
+			return Reply{}, err
+		}
+	} else {
+		taskID = *facts.TaskID
+	}
 	evidence, err := insertFundingEvidence(ctx, tx, a, facts, input, epoch, provider)
 	if err != nil {
 		return Reply{}, err
@@ -179,10 +208,10 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE work_task t SET state='resolved',evidence_id=$3,changed_by=$4,reason=NULL
 		WHERE (t.facility_id,t.id)=($1,$2) AND funding_applies(t,$3)
-	`, a.FacilityID, *facts.TaskID, evidence, a.StaffID); err != nil {
+	`, a.FacilityID, taskID, evidence, a.StaffID); err != nil {
 		return Reply{}, err
 	}
-	facts, _, err = readFundingCase(ctx, tx, a, caseID, input.BookingID, false)
+	facts, _, err = readFundingTarget(ctx, tx, a, caseID, input.BookingID, input.OpeningID, false)
 	if err != nil {
 		return Reply{}, err
 	}
@@ -252,6 +281,7 @@ func decodeFundingSubmission(r *http.Request) (fundingSubmission, [sha256.Size]b
 		return input, digest, false
 	}
 	input.BookingID = strings.ToLower(input.BookingID)
+	input.OpeningID = strings.ToLower(input.OpeningID)
 	input.ObservedAt = input.ObservedAt.UTC()
 	// Hash the parsed request so whitespace and JSON field order do not affect retries.
 	canonical, err := json.Marshal(input)
@@ -263,7 +293,15 @@ func decodeFundingSubmission(r *http.Request) (fundingSubmission, [sha256.Size]b
 
 func (s fundingSubmission) hasProof(facility string) bool {
 	if s.Kind != "funding" || s.Status != "approved" || s.ObservedAt.IsZero() ||
-		!fundingUUID.MatchString(s.BookingID) || s.Scope.FacilityID != facility {
+		s.Scope.FacilityID != facility {
+		return false
+	}
+	// Booking requests keep their original body and digest. An opening also pins its version.
+	if s.OpeningID != "" {
+		if s.BookingID != "" || !fundingUUID.MatchString(s.OpeningID) || s.OpeningVersion < 1 {
+			return false
+		}
+	} else if s.OpeningVersion != 0 || !fundingUUID.MatchString(s.BookingID) {
 		return false
 	}
 	for _, value := range []string{s.Issuer, s.SourceRef, s.Scope.PlanID, s.Scope.ProviderID, s.Scope.Procedure, s.Scope.Side} {
@@ -291,13 +329,14 @@ func insertFundingEvidence(ctx context.Context, tx *sql.Tx, a Actor, facts fundi
 			INSERT INTO source_observation (facility_id,epoch_id,observation_kind,source_locator,observed_at,observed_by)
 			VALUES ($1,$2,'funding',$3,$4,$5) RETURNING id
 		)
-		INSERT INTO readiness_evidence (facility_id,case_id,booking_id,kind,status,issuer,verified_by,
+		INSERT INTO readiness_evidence (facility_id,case_id,booking_id,opening_id,kind,status,issuer,verified_by,
 		    source_observation_id,policy_id,procedure_code,side,plan_ref,provider_id,valid_dates,item_ref)
-		SELECT $1,$6,$7,'funding',$8,$9,$5,proof.id,$10,$11,$12,$13,$14,daterange($15::text::date,$16::text::date,'[]'),$3
+		SELECT $1,$6,nullif($7::text,'')::uuid,nullif($17::text,'')::uuid,'funding',$8,$9,$5,
+		       proof.id,$10,$11,$12,$13,$14,daterange($15::text::date,$16::text::date,'[]'),$3
 		FROM proof RETURNING id
 	`, a.FacilityID, epoch, input.SourceRef, input.ObservedAt, a.StaffID, facts.CaseID, facts.BookingID,
 		input.Status, input.Issuer, facts.PolicyID, input.Scope.Procedure, input.Scope.Side, input.Scope.PlanID,
-		provider, input.Scope.ValidFrom, input.Scope.ValidThrough).Scan(&evidence)
+		provider, input.Scope.ValidFrom, input.Scope.ValidThrough, facts.OpeningID).Scan(&evidence)
 	return evidence, err
 }
 
@@ -315,7 +354,13 @@ func readFundingReceipt(ctx context.Context, tx *sql.Tx, a Actor, key string) (f
 func saveFundingReceipt(ctx context.Context, tx *sql.Tx, a Actor, key string, version int64, digest []byte, facts fundingCaseFacts, evidence string) (Reply, error) {
 	result := fundingSaved{CaseID: facts.CaseID, CaseVersion: facts.CaseVersion, EvidenceID: evidence,
 		TaskID: facts.TaskID, TaskState: facts.TaskState, FundingStatus: facts.FundingStatus,
-		CaseURL: "/v1/facilities/" + a.FacilityCode + "/cases/" + facts.CaseID + "?bookingId=" + facts.BookingID}
+		OpeningID: facts.OpeningID, OpeningVersion: facts.OpeningVersion,
+		CaseURL: "/v1/facilities/" + a.FacilityCode + "/cases/" + facts.CaseID}
+	if facts.OpeningID != "" {
+		result.CaseURL += "?openingId=" + facts.OpeningID
+	} else {
+		result.CaseURL += "?bookingId=" + facts.BookingID
+	}
 	if err := tx.QueryRowContext(ctx, "SELECT gen_random_uuid()").Scan(&result.CommandID); err != nil {
 		return Reply{}, err
 	}
