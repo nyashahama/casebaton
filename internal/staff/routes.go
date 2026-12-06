@@ -22,6 +22,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/worklist", s.withStaff("worklist", worklist))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}", s.withStaff("case", caseDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordCaseEvidence))
+	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/outcomes", s.withStaff("case", postCaseOutcome))
 	s.mux.HandleFunc("POST "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("work_task", recordReleaseFollowUp))
 	s.mux.HandleFunc("GET "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("booking", releaseFollowUpDetail))
 	s.mux.HandleFunc("POST "+prefix+"/openings", s.withStaff("opening", approveOpening))
@@ -35,6 +36,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/submit", s.withStaff("booking_move", submitMove))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", s.issueMoveInstruction))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/reconciliations", s.withStaff("booking_move", reconcileMove))
+	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/slot-dispositions", s.withStaff("booking_move", recordSlotDisposition))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/withdrawals", s.withStaff("booking_move", withdrawPreparedMove))
 	s.mux.HandleFunc("GET "+prefix+"/recovery", s.withStaff("recovery", recoveryDetail))
 	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews", s.withStaff("recovery", s.scanRecovery))
@@ -60,6 +62,10 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return taskReceipt(r, tx, a)
 		case sourceIssueOperation, identityReplacementOperation:
 			return sourceReviewReceipt(r, tx, a, r.Header.Get("Command-Operation"))
+		case registerOutcomeOperation, financePostingOperation:
+			return caseOutcomeReceipt(r, tx, a, r.Header.Get("Command-Operation"))
+		case slotDispositionOperation:
+			return readOfferReceipt(r, tx, a, slotDispositionOperation)
 		case releaseFollowUpOperation:
 			return readSiteCommandReceipt(r, tx, a, releaseFollowUpOperation)
 		case approveOpeningOperation:

@@ -1,0 +1,153 @@
+package staff
+
+import (
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+)
+
+func seedOutcomeCases(t *testing.T, admin *sql.DB) time.Time {
+	t.Helper()
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+		SELECT id(1),id(who),cap,'test_outcomes','facility',id(13),now()
+		FROM (VALUES (10,'record_register_outcome'),(10,'record_slot_disposition'),
+		            (11,'record_finance_posting'),(12,'record_slot_disposition'),(12,'view_case')) AS grants(who,cap);
+		INSERT INTO theatre_session (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot)
+		VALUES (id(1),id(53),id(22),'past-1',id(110),id(112),tstzrange(now()-interval '2 days 1 hour',now()-interval '2 days','[)'));
+	`)
+	var happened time.Time
+	if err := admin.QueryRowContext(t.Context(), `SELECT lower(slot) FROM casebaton.theatre_session WHERE id=fixture.id(53)`).Scan(&happened); err != nil {
+		t.Fatal(err)
+	}
+	return happened
+}
+
+func registerTestBody(source int, happened time.Time, status string) string {
+	return fmt.Sprintf(`{"kind":"register","register":{"sourceObservationId":%q,"operationRef":"register-1","sessionId":%q,"procedureCode":"CATARACT","side":"left","disposition":%q,"happenedAt":%q}}`,
+		fundingTestID(source), fundingTestID(53), status, happened.Format(time.RFC3339Nano))
+}
+
+func outcomeRegisterCorrection(t *testing.T, body string, prior any) string {
+	t.Helper()
+	var input map[string]any
+	if err := json.Unmarshal([]byte(body), &input); err != nil {
+		t.Fatal(err)
+	}
+	input["register"].(map[string]any)["previousRevisionId"] = prior
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(encoded)
+}
+
+func outcomeCaseVersion(t *testing.T, runtime *sql.DB, actor, caseID string) string {
+	t.Helper()
+	result := staffTestRequest(t, runtime, actor)("GET", "/cases/"+caseID, "", "", "", "")
+	if result.Code != 200 || result.Header().Get("ETag") == "" {
+		t.Fatalf("case version unavailable: %d %s", result.Code, result.Body)
+	}
+	return result.Header().Get("ETag")
+}
+
+func TestOpeningRegisterOutcomeAppendsReviewedRevisions(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	happened := seedOutcomeCases(t, admin)
+	clerk := openingTestCall(t, runtime, "clerk")
+	path := "/cases/" + fundingTestID(40) + "/outcomes"
+	first := registerTestBody(80, happened, "completed")
+	initial := outcomeCaseVersion(t, runtime, "clerk", fundingTestID(40))
+	clerk("POST", path, first, "", "requires-version", 428)
+	clerk("POST", path, first, `"1"`, "stale", 412)
+	openingTestCall(t, runtime, "liaison")("POST", path, first, initial, "wrong-grant", 403)
+	saved := clerk("POST", path, first, initial, "performed", 201)
+	replay := clerk("POST", path, first, initial, "performed", 201)
+	if saved["revision"] != float64(1) || saved["registerRevisionId"] == nil || saved["commandId"] != replay["commandId"] {
+		t.Fatalf("register and replay: %v %v", saved, replay)
+	}
+	version := fmt.Sprintf("%q", fmt.Sprint(saved["caseVersion"]))
+	clerk("POST", path, first, version, "duplicate-reference", 409)
+	correction := outcomeRegisterCorrection(t, registerTestBody(81, happened, "voided"), saved["registerRevisionId"])
+	revised := clerk("POST", path, correction, version, "correction", 201)
+	clerk("POST", path, correction, fmt.Sprintf("%q", fmt.Sprint(revised["caseVersion"])), "stale-revision", 412)
+	var entries, revisions, currentCompleted int
+	err := admin.QueryRowContext(t.Context(), `SELECT
+		(SELECT count(*) FROM casebaton.operative_register_entry),
+		(SELECT count(*) FROM casebaton.operative_register_revision),
+		(SELECT count(*) FROM casebaton.operative_register_revision WHERE revision=2 AND disposition='completed')`,
+	).Scan(&entries, &revisions, &currentCompleted)
+	if err != nil || entries != 1 || revisions != 2 || currentCompleted != 0 {
+		t.Fatalf("register chain: %d entries %d revisions %d current completions: %v", entries, revisions, currentCompleted, err)
+	}
+	receipt := staffTestRequest(t, runtime, "clerk")("GET", "/command-receipt", "", "", "performed", "record_register_outcome")
+	if receipt.Code != 200 {
+		t.Fatalf("register receipt: %d %s", receipt.Code, receipt.Body)
+	}
+	fundingTestExec(t, admin, `UPDATE staff_grant SET revoked_at=clock_timestamp(),revoked_by=id(13) WHERE capability='record_register_outcome';`)
+	clerk("POST", path, first, initial, "performed", 403)
+	receipt = staffTestRequest(t, runtime, "clerk")("GET", "/command-receipt", "", "", "performed", "record_register_outcome")
+	if receipt.Code != 403 {
+		t.Fatalf("revoked register receipt: %d %s", receipt.Code, receipt.Body)
+	}
+}
+
+func financeTestBody(source int, ref, kind string, amount int, date string, original any) string {
+	link := ""
+	if original != nil {
+		link = fmt.Sprintf(`,"reversesPostingId":%q`, original)
+	}
+	return fmt.Sprintf(`{"kind":"finance","finance":{"sourceObservationId":%q,"postingRef":%q,"kind":%q,"currency":"ZAR","amountMinor":%d,"postedOn":%q,"settledOn":%q%s}}`,
+		fundingTestID(source), ref, kind, amount, date, date, link)
+}
+
+func TestOpeningFinanceReversalPostsOnce(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	happened := seedOutcomeCases(t, admin)
+	date := happened.UTC().Format("2006-01-02")
+	liaison := openingTestCall(t, runtime, "liaison")
+	path := "/cases/" + fundingTestID(40) + "/outcomes"
+	receipt := financeTestBody(84, "receipt-1", "collection", 12000, date, nil)
+	initial := outcomeCaseVersion(t, runtime, "liaison", fundingTestID(40))
+	openingTestCall(t, runtime, "clerk")("POST", path, receipt, initial, "finance-denied", 403)
+	saved := liaison("POST", path, receipt, initial, "receipt", 201)
+	rev := financeTestBody(85, "refund-1", "reversal", -12000, date, saved["postingId"])
+	version := fmt.Sprintf("%q", fmt.Sprint(saved["caseVersion"]))
+	reversed := liaison("POST", path, rev, version, "refund", 201)
+	replay := liaison("POST", path, rev, version, "refund", 201)
+	if reversed["commandId"] != replay["commandId"] || reversed["amountMinor"] != float64(-12000) {
+		t.Fatalf("reversal and replay: %v %v", reversed, replay)
+	}
+	next := fmt.Sprintf("%q", fmt.Sprint(reversed["caseVersion"]))
+	liaison("POST", path, rev, next, "duplicate-source-posting", 409)
+	liaison("POST", path, financeTestBody(83, "refund-2", "reversal", -1, date, saved["postingId"]), next, "over-refund", 422)
+	liaison("POST", "/cases/"+fundingTestID(41)+"/outcomes", receipt, initial, "other-case", 404)
+	var entries, signedTotal, original int
+	err := admin.QueryRowContext(t.Context(), "SELECT count(*),sum(amount_minor),max(amount_minor) FROM casebaton.finance_posting").Scan(&entries, &signedTotal, &original)
+	if err != nil || entries != 2 || signedTotal != 0 || original != 12000 {
+		t.Fatalf("ledger: %d entries signed %d original %d: %v", entries, signedTotal, original, err)
+	}
+}
+
+func TestOpeningSlotDispositionDoesNotRecordAnOperation(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	seedOutcomeCases(t, admin)
+	reconciliation := submittedMoveForReadback(t, admin, runtime)
+	booker := openingTestCall(t, runtime, "booker")
+	publishMoveDestination(t, admin, 50)
+	booker("POST", reconciliation, readbackBody(t, admin, "confirmed", "released", "booked", 862, 863), `"2"`, "confirmed", 201)
+	path := strings.TrimSuffix(reconciliation, "/reconciliations") + "/slot-dispositions"
+	body := fmt.Sprintf(`{"endpointKind":"origin","sourceObservationId":%q,"disposition":"idle"}`, fundingTestID(860))
+	booker("POST", path, body, `"2"`, "stale", 412)
+	saved := booker("POST", path, body, `"3"`, "idle", 201)
+	if saved["disposition"] != "idle" || saved["slotRevisionId"] == nil {
+		t.Fatalf("slot disposition: %v", saved)
+	}
+	var completed int
+	if err := admin.QueryRowContext(t.Context(), "SELECT count(*) FROM casebaton.operative_register_revision").Scan(&completed); err != nil || completed != 0 {
+		t.Fatalf("confirming a move and classifying its slot records %d operations: %v", completed, err)
+	}
+}
