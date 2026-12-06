@@ -17,6 +17,7 @@ VALUES (id(1),id(20),id(22),'SCHEME1',interval '24 hours');
 -- A new rehearsal can review candidates. Keep this example policy out of production migrations.
 INSERT INTO site_policy (facility_id,id,revision,effective_from,approved_by,rules)
 SELECT facility_id,fixture.id(26),2,now(),approved_by,rules || '{
+    "offerWindowMinutes": 30,
     "candidateReview": {
         "priorityOrder": ["urgent", "routine"],
         "requirements": [
@@ -29,7 +30,7 @@ SELECT facility_id,fixture.id(26),2,now(),approved_by,rules || '{
 FROM site_policy WHERE (facility_id,site_policy.id)=(id(1),id(20));
 INSERT INTO funding_authority (facility_id,policy_id,source_id,issuer,max_age)
 SELECT facility_id,id(26),source_id,issuer,max_age FROM funding_authority WHERE (facility_id,policy_id)=(id(1),id(20));
-UPDATE site_control SET policy_id=id(26) WHERE facility_id=id(1);
+UPDATE site_control SET policy_id=id(26),offers_enabled=true WHERE facility_id=id(1);
 
 -- The same source names the booking and the case. H1 issued the patient number.
 INSERT INTO source_entity (facility_id,id,epoch_id,entity_kind,issuer,external_key) VALUES
