@@ -29,10 +29,10 @@ export function Inbox({ role }: { role: Role }) {
     <>
       <PageHead title={`${greeting(state.clock)}, ${me.name.startsWith('Dr') ? `Dr ${me.name.split(' ').at(-1)}` : me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · {me.team ?? me.title} · {inboxCopy[role]}</>} />
       <Stats items={[
-        { label: 'Open requests', value: open.length },
-        { label: 'Due today', value: today, tone: today ? 'warn' : undefined },
+        { label: 'Open requests', value: open.length, note: role === 'practice' ? 'For your practice' : 'For your patients' },
+        { label: 'Due today', value: today, tone: today ? 'warn' : undefined, note: today ? 'Before the end of the day' : 'Nothing else due today' },
         { label: 'Overdue', value: overdue, tone: overdue ? 'risk' : undefined, note: overdue ? `Escalates to ${open[0]?.escalation.split(' · ')[0]}` : 'Nothing overdue' },
-        { label: 'Resolved', value: resolved, tone: resolved ? 'ok' : undefined },
+        { label: 'Resolved', value: resolved, tone: resolved ? 'ok' : undefined, note: 'Closed with evidence' },
       ]} />
       <Section title="Waiting for you" note="earliest due first">
         {open.length === 0 ? <Empty title="Your inbox is clear">New requests for your {role === 'practice' ? 'practice' : 'patients'} will appear here with a due time.</Empty>

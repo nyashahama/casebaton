@@ -12,7 +12,7 @@ import { ClinicalLists, Inbox, Patients, Resolved, TaskDetail } from './views/in
 import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Reconciliation, Requests } from './views/others';
 
 function view(role: Role, rest: string[]): ReactNode {
-  const [a, b, c] = rest;
+  const [a, b] = rest;
   if (a === 'cases' && b) return ['pharmacy', 'finance', 'admin'].includes(role) ? <Restricted role={role} /> : <CaseRecord key={b} id={b} role={role} />;
   if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return <MoveDetail key={b} id={b} role={role} />;
   if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
@@ -35,7 +35,6 @@ function view(role: Role, rest: string[]): ReactNode {
     finance: { '': () => <Reconciliation />, slots: () => <FormerSlots />, reports: () => <Reports audience="finance" /> },
     admin: { '': () => <Members />, audit: () => <Audit />, connectors: () => <Connectors /> },
   };
-  void c;
   const render = table[role][page];
   return render ? render() : <Empty icon="search" title="Page unavailable">This workspace has no page at this address.</Empty>;
 }
