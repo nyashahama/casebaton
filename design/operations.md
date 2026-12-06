@@ -53,3 +53,14 @@ Run a restore and reconciliation drill before live moves and periodically on the
 ## Operational ownership
 
 The hospital theatre lead owns the actual list, shift coverage, manual exceptions and patient communication. The practice and clinicians own their evidence and changes. The platform operator owns software, backups, incidents and connector isolation. The site information officer owns privacy governance and rights requests with the relevant responsible parties. The finance lead validates ledger definitions. Before a rollout the named people, deputies, contact routes, hours and escalation deadlines must be recorded in the site profile.
+
+## What a pilot site must supply
+
+The first [list and funding rehearsal](list-and-funding.md) uses fictional settings. The following choices belong to the participating facility. Record the named owner, value, evidence and review date in its site profile. A decision applies to the activities that depend on it.
+
+| Decision | Who supplies it | How the team checks it |
+| --- | --- | --- |
+| List source, session coverage and booking identity | Hospital list owner and integration lead | Trace two revisions of the same session, one replacement booking ID and one missing row on an authorised sample. Verify ordering, extraction times, cutoffs and who resolves ambiguity. Use the approved manual observation route if the source can only support that mode. |
+| Funding policy and staff grants | Facility funding lead, practice sponsor and site identity administrator | Identify which issuer can confirm cover, how long its evidence is current and who may record it. Configure the approved OIDC issuer, MFA and facility/case assignments. Rehearse a clerk viewing the status, a liaison recording evidence and a revoked liaison losing access. |
+| Hosting and retention for live readiness data | Platform operator and site information officer | Record the approved provider and region, support access and key owners for the database and backups. Assign retention and disposal per data class, including uploaded files and audit. Restore a backup in isolation and apply the approved holds and erasure records. |
+| Journal and recovery before issuing booking instructions or patient contact | Platform operator and theatre lead, with the information officer | Approve separate journal storage, access, retention and key ownership. Demonstrate that its markers and recovery generation survive database rollback. Rehearse a missing booking handoff and a patient call, fence old instructions, and measure data loss and time to safe service before enabling these actions. [Restore exercise](verification.md#acceptance-matrix-for-implementation-and-site-sign-off) |
