@@ -135,7 +135,7 @@ func listOpeningCandidates(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) 
 	var rows []byte
 	// Check that the policy and opening version still match while computing the page.
 	err = tx.QueryRowContext(r.Context(), openingCandidatesSQL, a.FacilityID, id, a.StaffID, result.PolicyID,
-		policy.PriorityOrder, requirements, openingVersion, rank, waiting, caseID, limit+1).
+		policy.PriorityOrder, requirements, openingVersion, nil, rank, waiting, caseID, limit+1).
 		Scan(&result.OpeningVersion, &result.UsableUntil, &result.ServiceDate, &result.HoldReason, &result.OffersEnabled, &result.DestinationObservationID, &rows)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reply{}, problem(http.StatusConflict, "candidate_context_changed")
