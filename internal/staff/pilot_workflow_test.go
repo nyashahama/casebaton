@@ -34,6 +34,24 @@ func TestOpeningPilotFromIntakeToRegister(t *testing.T) {
 	})
 	first := p.session("PILOT-EARLY", p.now().Add(15*time.Second).Truncate(time.Microsecond))
 	second := p.session("PILOT-LATE", first.end.Add(2*time.Second))
+	zone, err := time.LoadLocation("Africa/Johannesburg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cohort := p.post("supervisor", "/reports/cohorts", "pilot-cohort", "", 201, pilotFields{
+		"cohortKey": "pilot-two-sessions", "definitionRef": "hospital/comparable-lists",
+		"windowStart": first.start.In(zone).Format(time.DateOnly), "windowEndExclusive": second.end.In(zone).AddDate(0, 0, 1).Format(time.DateOnly),
+		"analysisCutoff": second.end,
+		"sessions": []pilotFields{
+			{"sessionId": first.id, "eligibility": "included", "reasonRef": "staffed-roster"},
+			{"sessionId": second.id, "eligibility": "included", "reasonRef": "staffed-roster"},
+		},
+		"cases": []pilotFields{
+			{"caseId": a.id, "eligibility": "included", "reasonRef": "original-list"},
+			{"caseId": b.id, "eligibility": "included", "reasonRef": "original-list"},
+			{"caseId": c.id, "eligibility": "included", "reasonRef": "waiting-list"},
+		},
+	})
 
 	t.Log("Publish the original lists, then correct and clinically confirm A's side")
 	p.publish(first, 1, ab.row("right", "booked"))
@@ -73,36 +91,42 @@ func TestOpeningPilotFromIntakeToRegister(t *testing.T) {
 	cMove := p.offerAndInstruct(c, late, nil, waiting["endpointId"])
 	cNew := p.linkBooking(c, "PILOT-C-FIRST", p.caseVersion(c))
 	p.publish(second, 3, bb.row("left", "cancelled"), cNew.row("left", "booked"))
-	p.confirmMove(cMove, nil, cNew)
+	cMove = p.confirmMove(cMove, nil, cNew)
 	p.assertOpening(late, "filled")
 
-	t.Log("Read the operation back from the register and close the destination outcome")
-	completedAt := first.start.Add(500 * time.Millisecond)
-	timer := time.NewTimer(time.Until(completedAt.Add(20 * time.Millisecond)))
+	t.Log("Report after the frozen window closes, then reconcile the late register entry for C")
+	timer := time.NewTimer(time.Until(second.end.Add(20 * time.Millisecond)))
 	defer timer.Stop()
 	select {
 	case <-timer.C:
 	case <-t.Context().Done():
 		t.Fatal(t.Context().Err())
 	}
-	path := "/cases/" + b.id + "/outcomes"
-	current := p.get("supervisor", path)
-	register := p.post("supervisor", path, "register-B", pilotVersion(current["caseVersion"]), 201,
-		pilotFields{"kind": "register", "register": pilotFields{
-			"sourceObservationId": p.witness("register", "operation-B"), "operationRef": "hospital/operation-B",
-			"sessionId": first.id, "procedureCode": "CATARACT", "side": "left", "happenedAt": completedAt,
-			"disposition": "completed", "bookingId": bNew.id, "moveId": bMove["moveId"],
-		}})
-	p.recordSlot(bMove, "destination", "completed", "registerRevisionId", register["registerRevisionId"])
-	row := p.row("supervisor", path, "register", "registerRevisionId", register["registerRevisionId"])
-	if row["bookingId"] != bNew.id || row["moveId"] != bMove["moveId"] || row["disposition"] != "completed" {
-		t.Fatalf("register readback lost the advanced booking: %v", row)
-	}
+	bRegister := p.recordOperation(first, bNew, bMove)
 	slots := "/moves/" + bMove["moveId"].(string) + "/slot-dispositions"
 	origin := p.row("supervisor", slots, "items", "endpointKind", "origin")
 	destination := p.row("supervisor", slots, "items", "endpointKind", "destination")
-	if origin["successorOpeningId"] != late["openingId"] || destination["registerRevisionId"] != register["registerRevisionId"] {
+	if origin["successorOpeningId"] != late["openingId"] || destination["registerRevisionId"] != bRegister {
 		t.Fatalf("move outcomes lost their source links: %v %v", origin, destination)
+	}
+	reportPath := "/reports/sessions?cohortId=" + cohort["cohortId"].(string)
+	run := p.post("supervisor", "/reports/sessions", "report-before-C", "", 201, pilotFields{
+		"cohortId": cohort["cohortId"], "sourceAsOf": p.now(),
+	})
+	const metric = "completed_operations_per_staffed_session"
+	if row := reportMetric(t, p.get("supervisor", reportPath), metric); row["suppressed"] != true {
+		t.Fatalf("the report must protect the single verified operation before C's register entry: %v", row)
+	}
+	p.recordOperation(second, cNew, cMove)
+	p.post("supervisor", "/reports/sessions", "report-after-C", "", 201, pilotFields{
+		"cohortId": cohort["cohortId"], "sourceAsOf": p.now(), "previousRunId": run["runId"],
+	})
+	current := reportMetric(t, p.get("supervisor", reportPath), metric)
+	if current["numerator"] != "2" || current["denominator"] != "2" || current["suppressed"] != false {
+		t.Fatalf("expected two register-confirmed operations in the two predeclared sessions: %v", current)
+	}
+	if previous := reportMetric(t, p.get("supervisor", reportPath+"&revision=1"), metric); previous["suppressed"] != true {
+		t.Fatalf("late register evidence changed the original report: %v", previous)
 	}
 }
 
@@ -160,7 +184,7 @@ func newPilotWorkflow(t *testing.T) *pilotWorkflow {
 			WHEN 12 THEN ARRAY['view_case','manage_task','record_release_follow_up','approve_opening',
 			                   'submit_booking_move','issue_booking_instruction','reconcile_booking_move']
 			WHEN 13 THEN ARRAY['view_case','manage_task','verify_clinical','verify_anaesthesia','verify_resources',
-			                   'record_register_outcome','record_slot_disposition']
+			                   'record_register_outcome','record_slot_disposition','manage_report_cohort','prepare_session_report','view_session_report']
 			END) capability;
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,practice_id,granted_by,valid_from)
 		VALUES (id(1),id(11),'manage_task','funding_liaison','practice',id(21),id(13),now()),
@@ -168,6 +192,7 @@ func newPilotWorkflow(t *testing.T) *pilotWorkflow {
 		       (id(1),id(11),'view_case','funding_liaison','practice',id(21),id(13),now());
 		INSERT INTO site_policy (facility_id,id,revision,effective_from,approved_by,rules)
 		VALUES (id(1),id(820),2,now(),id(13),'{"offerWindowMinutes":30,"fundingFreshnessHours":24,
+		    "reportingMinimumCellSize":2,"reportingSettlementLagDays":0,"reportingCurrency":"ZAR",
 		    "readinessIssuers":{"clinical":["theatre"],"anaesthesia":["theatre"],"resources":["theatre"]},
 		    "candidateReview":{"priorityOrder":["routine"],"requirements":[
 		        {"kind":"clinical","maxAgeHours":24},{"kind":"anaesthesia","maxAgeHours":24},{"kind":"resources","maxAgeHours":24}]}}');
@@ -479,7 +504,29 @@ func (p *pilotWorkflow) witness(kind, ref string) any {
 
 func (p *pilotWorkflow) recordSlot(move pilotFields, endpoint, disposition, evidenceKey string, evidence any) {
 	p.t.Helper()
-	p.post("supervisor", "/moves/"+move["moveId"].(string)+"/slot-dispositions", "slot-"+endpoint, pilotVersion(move["version"]), 201,
+	moveID := move["moveId"].(string)
+	key := "slot-" + moveID + "-" + endpoint
+	p.post("supervisor", "/moves/"+moveID+"/slot-dispositions", key, pilotVersion(move["version"]), 201,
 		pilotFields{"endpointKind": endpoint, "disposition": disposition, evidenceKey: evidence,
-			"sourceObservationId": p.witness("slot", "slot-"+endpoint)})
+			"sourceObservationId": p.witness("slot", key)})
+}
+
+func (p *pilotWorkflow) recordOperation(session pilotSession, booking pilotBooking, move pilotFields) any {
+	p.t.Helper()
+	key := "operation-" + booking.reference
+	path := "/cases/" + booking.patient.id + "/outcomes"
+	current := p.get("supervisor", path)
+	saved := p.post("supervisor", path, key, pilotVersion(current["caseVersion"]), 201,
+		pilotFields{"kind": "register", "register": pilotFields{
+			"sourceObservationId": p.witness("register", key), "operationRef": "hospital/" + key,
+			"sessionId": session.id, "procedureCode": "CATARACT", "side": "left", "happenedAt": session.start.Add(500 * time.Millisecond),
+			"disposition": "completed", "bookingId": booking.id, "moveId": move["moveId"],
+		}})
+	id := saved["registerRevisionId"]
+	p.recordSlot(move, "destination", "completed", "registerRevisionId", id)
+	row := p.row("supervisor", path, "register", "registerRevisionId", id)
+	if row["bookingId"] != booking.id || row["moveId"] != move["moveId"] || row["disposition"] != "completed" {
+		p.t.Fatalf("register readback lost the completed booking: %v", row)
+	}
+	return id
 }
