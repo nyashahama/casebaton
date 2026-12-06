@@ -10,6 +10,10 @@ import (
 func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
 	const prefix = "/v1/facilities/{facility}"
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/sessions", s.withStaff("theatre_session", registerIntakeSession))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases", s.withStaff("case", registerIntakeCase))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases/{case}/waiting-observations", s.withStaff("case", recordWaitingObservation))
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/cases/{case}/booking-identities", s.withStaff("booking", registerBookingIdentity))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/outcome-observations", s.withStaff("source_observation", recordOutcomeObservation))
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
@@ -63,6 +67,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		switch r.Header.Get("Command-Operation") {
+		case registerIntakeSessionOperation, registerIntakeCaseOperation, recordWaitingObservationOperation, registerBookingIdentityOperation:
+			return readIntakeReceipt(r, tx, a, r.Header.Get("Command-Operation"))
 		case importOperation:
 			return importReceipt(r, tx, a)
 		case fundingOperation:

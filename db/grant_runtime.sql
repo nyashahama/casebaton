@@ -35,6 +35,7 @@ GRANT EXECUTE ON FUNCTION lock_offer_context(uuid,uuid,uuid),
     has_other_current_booking(uuid,uuid,uuid) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION ensure_release_follow_up(uuid,uuid,uuid,boolean) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_outcome_source_epoch(uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION lock_intake_source(uuid,uuid,timestamptz) TO :"runtime_role";
 GRANT SELECT ON opening_review TO :"runtime_role";
 
 -- The service reads the site rules. A site administrator makes changes to them.
@@ -62,7 +63,7 @@ GRANT INSERT ON audit_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (state,problem_code,problem_record,problem_field) ON roster_import TO :"runtime_role";
 GRANT SELECT, INSERT (facility_id,id,case_id), UPDATE (current_observation_id) ON booking TO :"runtime_role";
 -- The list publisher sets published_import_id after it has checked the file.
-GRANT SELECT, INSERT (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot) ON theatre_session TO :"runtime_role";
+GRANT SELECT, INSERT (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot,registration_observation_id) ON theatre_session TO :"runtime_role";
 -- A worker can claim a job and finish it. It cannot rewrite the saved payload.
 GRANT SELECT, INSERT, UPDATE (state,available_at,lease_owner,lease_until) ON outbox_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (ended_at,outcome,result_ref) ON delivery_attempt TO :"runtime_role";
