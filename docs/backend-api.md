@@ -127,7 +127,9 @@ The supported decisions are `accepted` and `declined`. Each requires a reference
 
 Acceptance checks the same permission, observations and evidence again. It creates one prepared move under the list source owner and keeps the existing claims. Decline releases the claims. In both cases the original booking stays in place.
 
-A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version` and `commandId`. Acceptance also returns `moveId`. Recover the saved result with `Command-Operation: record_offer_response`. Refresh on `412 version_changed` or `409 offer_state_changed`. A fresh command against an expired offer returns `409 offer_expired`. A response referring to an outdated permission, slot or evidence returns `409 offer_no_longer_eligible` when accepting.
+A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version` and `commandId`. Acceptance also returns `moveId`. Recover the saved result with `Command-Operation: record_offer_response`. Refresh on `412 version_changed` or `409 offer_state_changed`. A fresh command against an expired offer returns `409 offer_expired`. Acceptance returns `409 offer_no_longer_eligible` if the offer's permission, slots or evidence have changed.
+
+The local staff process checks for unanswered offers on startup and every second. It marks each due offer expired, releases its claims and writes one audit event under the offer-expiry service identity. A response after the database deadline is rejected even if the worker has yet to save the expiry.
 
 ## Record the patient's reserve choice
 
