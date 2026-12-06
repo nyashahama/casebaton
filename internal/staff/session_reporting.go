@@ -12,7 +12,9 @@ import (
 
 const prepareSessionReportOperation = "prepare_session_report"
 const viewSessionReportOperation = "view_session_report"
-const sessionReportMethod = "session-report/v1"
+const sessionReportMethod = "session-report/v2"
+
+var readableSessionReportMethods = []string{"session-report/v1", sessionReportMethod}
 
 type sessionReportInput struct {
 	CohortID      string    `json:"cohortId"`
@@ -95,18 +97,21 @@ func saveSessionReport(r *http.Request, tx *sql.Tx, a Actor, policy sessionRepor
 		return result, err
 	}
 	var analysisCutoff, now time.Time
-	var previousID, previousMethod string
+	var previousID, previousFingerprint string
 	var previousSource *time.Time
 	var previousRevision int
 	err = tx.QueryRowContext(ctx, `
-		SELECT c.analysis_cutoff_at,clock_timestamp(),coalesce(r.id::text,''),coalesce(r.method_ref,''),
+		SELECT c.analysis_cutoff_at,clock_timestamp(),coalesce(r.id::text,''),coalesce(r.fingerprint,''),
 		       r.source_as_of,coalesce(r.revision,0)
 		FROM reporting_cohort c LEFT JOIN LATERAL (
-			SELECT id,revision,method_ref,source_as_of FROM report_run
+			SELECT id,revision,source_as_of,
+			       CASE WHEN (`+reportMethodNameSQL+`)=ANY($3::text[]) THEN split_part(method_ref,'/',4) END AS fingerprint
+			FROM report_run
 			WHERE (facility_id,cohort_id)=(c.facility_id,c.id)
 			ORDER BY revision DESC LIMIT 1
 		) r ON true WHERE (c.facility_id,c.id)=($1,$2)
-	`, a.FacilityID, input.CohortID).Scan(&analysisCutoff, &now, &previousID, &previousMethod, &previousSource, &previousRevision)
+	`, a.FacilityID, input.CohortID, readableSessionReportMethods).Scan(&analysisCutoff, &now, &previousID,
+		&previousFingerprint, &previousSource, &previousRevision)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, problem(http.StatusNotFound, "not_found")
 	}
@@ -123,7 +128,7 @@ func saveSessionReport(r *http.Request, tx *sql.Tx, a Actor, policy sessionRepor
 	var runID string
 	// The query checks the captured cohort and saves the run and measures under one source snapshot.
 	err = tx.QueryRowContext(ctx, saveSessionReportSQL, a.FacilityID, input.CohortID, input.SourceAsOf,
-		previousRevision+1, sessionReportMethod, policy.ID, a.StaffID, policy.Currency, *policy.Settlement, previousMethod).
+		previousRevision+1, sessionReportMethod, policy.ID, a.StaffID, policy.Currency, *policy.Settlement, previousFingerprint).
 		Scan(&runID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, problem(http.StatusConflict, "report_cohort_changed")
@@ -158,7 +163,7 @@ func getSessionReport(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	var result json.RawMessage
-	err = tx.QueryRowContext(r.Context(), sessionReportDetailSQL, a.FacilityID, cohortID, revision, policy.Minimum, sessionReportMethod, policy.ID).Scan(&result)
+	err = tx.QueryRowContext(r.Context(), sessionReportDetailSQL, a.FacilityID, cohortID, revision, policy.Minimum, readableSessionReportMethods, policy.ID).Scan(&result)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Reply{}, problem(http.StatusNotFound, "not_found")
 	}

@@ -1,5 +1,8 @@
 package staff
 
+// Stored references have the form session-report/vN/policy-id/cohort-fingerprint.
+const reportMethodNameSQL = `split_part(method_ref,'/',1) || '/' || split_part(method_ref,'/',2)`
+
 // Save the data and disclosure populations under one PostgreSQL snapshot.
 // The method reference keeps the approved policy and a fingerprint of cohort membership.
 const saveSessionReportSQL = `
@@ -27,7 +30,7 @@ const saveSessionReportSQL = `
 	), run AS (
 		INSERT INTO report_run (facility_id,cohort_id,revision,source_as_of,method_ref,prepared_by)
 		SELECT $1,$2,$4,$3,$5::text || '/' || $6::uuid::text || '/' || fingerprint,$7 FROM identity
-		WHERE $4=1 OR (left($10,length($5)+1)=$5 || '/' AND split_part($10,'/',4)=fingerprint)
+		WHERE $4=1 OR $10=fingerprint
 		RETURNING facility_id,id
 	), staffed AS (
 		SELECT * FROM cohort_sessions WHERE report_eligibility='included'
@@ -208,15 +211,15 @@ const saveSessionReportSQL = `
 
 const sessionReportDetailSQL = `
 	WITH chosen AS (
-		SELECT r.* FROM report_run r WHERE (r.facility_id,r.cohort_id)=($1,$2)
-		  AND ($3=0 OR r.revision=$3) AND left(r.method_ref,length($5)+1)=$5 || '/'
+		SELECT r.*, ` + reportMethodNameSQL + ` AS method FROM report_run r WHERE (r.facility_id,r.cohort_id)=($1,$2)
+		  AND ($3=0 OR r.revision=$3) AND (` + reportMethodNameSQL + `)=ANY($5::text[])
 		ORDER BY r.revision DESC LIMIT 1
 	)
 	SELECT jsonb_build_object(
 		'runId',r.id,'cohortId',c.id,'cohortKey',c.cohort_key,'definitionRef',c.definition_ref,
 		'windowStart',lower(c.inclusion_window),'windowEndExclusive',upper(c.inclusion_window),
 		'analysisCutoff',c.analysis_cutoff_at,'sourceAsOf',r.source_as_of,'revision',r.revision,
-		'method',$5,'policyId',p.id,'preparedAt',r.prepared_at,
+		'method',r.method,'policyId',p.id,'preparedAt',r.prepared_at,
 		'measures',m.rows
 	)
 	FROM chosen r JOIN reporting_cohort c ON (c.facility_id,c.id)=(r.facility_id,r.cohort_id)

@@ -3,6 +3,7 @@ package staff
 import (
 	"database/sql"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -65,6 +66,48 @@ func reportMetric(t *testing.T, report map[string]any, key string) map[string]an
 	}
 	t.Fatalf("metric %q missing: %v", key, report)
 	return nil
+}
+
+func TestOpeningSessionReportContinuesHistoricalMethod(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	seedOutcomeCases(t, admin)
+	seedSessionReport(t, admin)
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+		VALUES (id(1),id(10),'manage_report_cohort','test_report','facility',id(13),now())
+	`)
+	// Persist the v1 method reference and cohort fingerprint found in existing databases.
+	facility, cohort := fundingTestID(1), fundingTestID(880)
+	tx, err := beginFacility(t.Context(), runtime, facility)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var oldID string
+	err = tx.QueryRowContext(t.Context(), saveSessionReportSQL, facility, cohort, reportTestCutoff(t, admin),
+		1, "session-report/v1", fundingTestID(27), fundingTestID(10), "ZAR", 0, "").Scan(&oldID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+
+	clerk := openingTestCall(t, runtime, "clerk")
+	query := "/reports/sessions?cohortId=" + cohort
+	frozen := clerk("GET", query+"&revision=1", "", "", "", 200)
+	index := clerk("GET", "/reports/cohorts", "", "", "", 200)
+	if frozen["method"] != "session-report/v1" || index["cohorts"].([]any)[0].(map[string]any)["latestRunId"] != oldID {
+		t.Fatalf("previous report no longer discoverable with its method: %v %v", frozen, index)
+	}
+	clerk("POST", "/reports/sessions", postSessionReportBody(reportTestCutoff(t, admin), oldID), "", "after-upgrade", 201)
+	current := clerk("GET", query, "", "", "", 200)
+	if current["revision"] != float64(2) || current["method"] != "session-report/v2" {
+		t.Fatalf("new calculation did not identify its method: %v", current["method"])
+	}
+	if historic := clerk("GET", query+"&revision=1", "", "", "", 200); !reflect.DeepEqual(frozen, historic) {
+		t.Fatal("preparing the next revision changed the saved v1 report")
+	}
 }
 
 func TestOpeningSessionReportsFreezeCoverageAndSuppressSmallCells(t *testing.T) {
