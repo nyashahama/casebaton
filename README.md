@@ -40,9 +40,9 @@ To work directly with the database, run `make setup`, `make run` and `make test`
 5. Record the proposed move before touching the hospital booking. Keep local claims on the patient and affected intervals. If the outcome is uncertain, the claims persist until staff reconcile both ends against the hospital record.
 6. Link the final register, the patient’s former slot and the facility’s eventual collections. Compare completed operations in comparable staffed sessions and follow the effect on waiting patients.
 
-**Implementation status.** The PostgreSQL schema and Go migration command run locally. The schema tests take a synthetic case from list correction through a funding decision and a separate booking move through register and ledger reconciliation. The clerk and funding liaison can run the complete list-to-funding workflow locally with synthetic cases. Site access, clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. The first operational release covers adult elective cataracts and transfers within one facility.
+The local staff API supports list publication, readiness, offers, hospital readback, patient-contact records, register and finance reconciliation, reports and recovery. The synthetic rehearsal covers adult elective cataract cases at one facility. Site identity, clinical policy, live hospital and ledger connections, and financial return still require facility evidence. The integration guide lists the staff roles, queues, commands and receipts. [Backend API integration](docs/backend-api.md)
 
-**Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
+Go runs the staff API and background worker. PostgreSQL holds the workflow records. The rehearsal app uses React and TypeScript with TanStack Router. Vite builds its browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
 
 ## Maintain this package
 

@@ -12,6 +12,18 @@ Run `make test-api` to see the observed HTTP statuses for every route. It checks
 
 `GET /sources` returns source IDs, source references, active epoch IDs and keys, and the scheduled sessions in the caller's source scope. Session entries include the UUID and source reference, dates, room and provider references. Use the source UUID in source-review paths and the session UUID in report cohorts. The default session window runs from 14 days ago through 60 days ahead in facility time. Send both `from` and `through` as dates to pick another window of up to 366 days.
 
+## Pick up work from another staff member
+
+Each queue returns `items` and `nextCursor`. Use `limit` from 1 to 100 (default 50). Pass the returned cursor as `cursor` to continue. Staff can start a new session and find their work without another person's receipt.
+
+| Request | Rows and order | What to open next |
+| --- | --- | --- |
+| `GET /openings` | Staffed openings before their cutoff, earliest cutoff first. Requires `review_opening_candidates` or `approve_opening`. Each row includes `openingId`, `sessionId`, `state`, `version`, `startsAt` and `usableUntil`. | Review candidates at `/openings/{openingId}/candidates`, or inspect capacity at `/openings/{openingId}` with the approval grant. |
+| `GET /offers` | Open, unexpired offers for cases the caller may view, earliest expiry first. Requires `create_offer` or `record_offer_response`. | Use `offerId` at `/offers/{offerId}`. The row includes `caseId`, `openingId`, `state`, `version` and `expiresAt`. |
+| `GET /moves` | Outstanding booking or patient-contact work for cases the caller may view, oldest move first. Booking requires `submit_booking_move` or `reconcile_booking_move`. Contact requires `authorise_patient_contact` or `record_patient_contact`. | For `work: "booking"`, open `/moves/{moveId}`. For `work: "patient_contact"`, open `/moves/{moveId}/patient-contact`. Each row includes `moveId`, `caseId`, `openingId`, `state` and `version`. |
+
+The contact queue includes confirmed moves until staff record delivery or cancellation and settle any outstanding callback. Read the detail before acting. The command checks the current grants, version and hospital evidence.
+
 ## Review missing and conflicting source records
 
 A source owner or deputy with a `review_source_identity` grant for the source can read `GET /sources/{sourceId}/issues?limit=50`. The source ID is the local UUID. The queue returns `items` and `nextCursor`. Each item has `issueId`, `sessionId`, `importId`, `bookingId`, `reason`, `ownerStaffId`, `openedAt`, `resolvedAt`, `record`, `field` and `version`. A null booking ID means the issue covers the entire session. Pass `nextCursor` as `cursor` for the next page. The limit is 1 to 100.
@@ -56,8 +68,11 @@ Send `POST /tasks/{taskId}/actions` and put its quoted version in `If-Match`. Ta
 | Acknowledge and begin an open task | `{"action":"acknowledge","reason":"reviewed the assigned work"}` |
 | Assign to another staff member | `{"action":"handover","ownerStaffId":"00000000-0000-4000-8000-000000000012","reason":"named cover"}` |
 | Route to the escalation owner | `{"action":"escalate","reason":"source response overdue"}` |
+| Close a displaced patient's follow-up, or the follow-up for a withdrawn or superseded move | `{"action":"resolve","reason":"hospital-follow-up/FU-62"}` |
 
-A `200` returns `commandId`, `taskId`, `caseId`, `version`, `state`, `ownerStaffId`, `evidenceId` and `action`. Handover and escalation reopen the task with its new owner. All three actions preserve existing evidence. A stale `If-Match` returns `412 version_changed`. The receipt operation is `record_task_action`.
+A `200` returns `commandId`, `taskId`, `caseId`, `version`, `state`, `ownerStaffId`, `evidenceId` and `action`. Handover and escalation reopen the task with its new owner. For `resolve`, give the reference to the witnessed hospital follow-up in `reason`. Funding, clinical readiness, move readback and official contact require their own evidence commands. A stale `If-Match` returns `412 version_changed`. The receipt operation is `record_task_action`.
+
+The inbox and task detail show an expired or superseded approval as open, even between worker runs. `evidenceId` can identify the earlier proof while staff obtain a new one. A booking time change moves a readiness deadline that was set to the booking start. A room or session change also reopens a verified equipment check.
 
 ## Record clinical, anaesthesia or resource evidence
 
@@ -93,7 +108,9 @@ A `200` returns `commandId`, `caseId`, `caseVersion`, `kind`, `evidenceId`, `tas
 {"bookingObservationId":"00000000-0000-4000-8000-000000000260"}
 ```
 
-A `201` returns `commandId`, `taskId`, `ownerStaffId`, `state`, `bookingId`, `bookingObservationId` and `disposition`. The source owner gets the task and the deputy is the escalation owner. The task stays attached to the booking across subsequent reviews. Receipt operation is `record_release_follow_up`.
+A published cancellation or deferral assigns one follow-up to the source owner, with the deputy as escalation owner. Booker confirmation returns that task. A `201` includes `commandId`, `taskId`, `ownerStaffId`, `state`, `bookingId`, `bookingObservationId` and `disposition`. Its receipt operation is `record_release_follow_up`. Repeated observations preserve a completed follow-up. A new release after reinstatement reopens it. Staff can still verify capacity after the displaced patient's follow-up is complete.
+
+Release also withdraws funding, clinical, anaesthesia and resource work tied to that booking. Reinstatement reopens work that the release withdrew. Earlier evidence and task revisions remain available. Opening-specific work keeps its own state.
 
 Expect `412 version_changed` if the observation has been replaced, `422 booking_unreleased` if the booking was not cancelled or deferred, and `422 release_needs_review` if source freshness, procedure or side needs review. The command records follow-up. Capacity needs a separate decision.
 
@@ -119,7 +136,7 @@ Expect `409 capacity_occupied` for overlapping room or surgeon time, `422 capaci
 
 Send `POST /openings/{openingId}/withdrawals` with the ETag from the current opening in `If-Match` and a reason such as `{"reason":"emergency took the room"}`. This requires `withdraw_opening` at facility scope. The synthetic `booker` account has this grant.
 
-The `201` receipt returns `commandId`, `openingId`, `state`, `version`, `offersClosed` and `movesToReview`. Open offers close and release their claims. Existing moves keep their claims until staff establish the outcome. A nonzero `movesToReview` prompts a hospital readback before another approval or offer for that interval. Receipt operation is `withdraw_opening`.
+The `201` receipt returns `commandId`, `openingId`, `state`, `version`, `offersClosed` and `movesToReview`. Open offers close. Prepared moves withdraw and receive a follow-up task. Both release their claims. Submitted, unknown and conflicting moves keep their claims and receive a timed review for their reconciliation owner. `movesToReview` counts those moves requiring hospital readback. If the hospital later confirms a move into withdrawn capacity, the service assigns a callback and suppresses the official confirmation. Receipt operation is `withdraw_opening`.
 
 Expect `428 version_required` for a missing version, `412 version_changed` for an older version and `409 opening_not_staffed` when the current state cannot be withdrawn.
 
@@ -263,6 +280,8 @@ Record `unknown` after a lost reply or unavailable source and `conflict` when th
 
 A supervisor with `supervise_booking_move` can settle an unresolved move as `superseded` by including `finalArrangement` with the final booked or waiting endpoint. The result suppresses the old confirmation and links patient and displaced-case follow-up.
 
+A terminal readback must agree with all current bookings for the operative case. A second booked place inconsistent with the stated outcome returns `409 move_readback_does_not_match` and retains the claims. Staff can record `conflict` and route the discrepancy to its owner. A conflicting booking published after confirmation suppresses an official contact request with reason `booking_conflict` and assigns a callback.
+
 A `201` returns `moveId`, `caseId`, `operationKey`, `state`, `version`, `reconciliationId` and `commandId`, plus the task and its deadline when follow-up is due. Use `Command-Operation: reconcile_booking_move` to recover the receipt. Refresh on `412 version_changed`. A missing or mismatched observation must be checked against the hospital record again.
 
 To withdraw before submission, send `POST /moves/{moveId}/withdrawals` with the move version, an idempotency key and a `reason`. Staff with `withdraw_prepared_move` and case access can close the prepared move, release the claims and assign follow-up. Recover it using `Command-Operation: withdraw_prepared_move`. Submitted moves go through hospital readback.
@@ -344,8 +363,9 @@ Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Ma
 
 - For an operative-register entry, send `kind: "register"` and a `register` object with `sourceObservationId`, `operationRef`, `sessionId`, `procedureCode`, `side`, `happenedAt` and `disposition`. Use `completed`, `cancelled`, `deferred` or `voided`. The completion must fall in its stated session. `bookingId` and `moveId` are optional corroborating links. The command returns `registerEntryId` and `registerRevisionId`. A correction adds a new source observation and `previousRevisionId` to the same operation reference. A reviewed case-link correction also sends `previousCaseId` and `caseCorrectionRef` and requires current access and command grants for both cases.
 - For a finance entry, send `kind: "finance"` and a `finance` object with `sourceObservationId`, `postingRef`, `kind`, `currency`, integer `amountMinor` and date `postedOn`. `settledOn` is optional. Collections and costs use positive amounts. A `reversal` uses a negative amount and `reversesPostingId` from the same case, ledger and currency. Its amount cannot exceed the outstanding balance. A reversal keeps the original posting and gets a separate `postingId`.
+- When the ledger later settles a collection or its reversal, send `{"kind":"finance_settlement","financeSettlement":{"postingId":"…","sourceObservationId":"…","settledOn":"2027-01-14"}}`. Use the current case version, the existing `record_finance_posting` grant and a distinct finance observation from the same ledger. The date must fall between posting and observation. The response adds `settlementId`. Case outcome detail returns `settledOn`, `settlementId` and `settlementSourceObservationId` alongside the original posting.
 
-A `201` returns the record IDs, `caseVersion` and `commandId`. Recover it with `Command-Operation: record_register_outcome` or `record_finance_posting`. Use a fresh key for a new command. A duplicate source record under a new key returns `409`. A stale case or register revision returns `412`.
+A `201` returns the record IDs, `caseVersion` and `commandId`. Use the receipt operation `record_register_outcome`, `record_finance_posting` or `record_finance_settlement` for the corresponding command. Use a fresh key for a new command. A duplicate source record under a new key returns `409`. A stale case or register revision returns `412`.
 
 ## Record a move slot's disposition
 
@@ -365,8 +385,10 @@ The report includes the frozen cohort key, definition, date window, analysis cut
 
 - The completion measures count current operative-register outcomes as of the source cutoff. They include eligible zero-completion sessions in the denominator and report per staffed session and per staffed hour.
 - Wait measures separate completed and still-waiting cases at the analysis cutoff. The numerator is total days and the denominator is cases with dates. Missing dates are counted separately.
-- Data quality records cases without a register outcome, unresolved move slots and facility-wide register or finance records that still lack links. The facility-wide unresolved counts cover existing discrepancy records visible at the source cutoff. They cannot detect unobserved register rows or ledger lines that no reviewer or source process has recorded. Records with no case link cannot be assigned to a cohort.
-- Finance measures report settled collections and posted costs separately in the approved currency and use signed reversals against the original posting category. The policy controls the maturity lag in calendar days after the analysis cutoff. Immature postings and other currencies appear in coverage counts.
+- Data quality records cases without a register outcome, unresolved move slots and facility-wide register or finance references still awaiting a link. The facility counts distinct references by kind and source epoch across witnessed records and recorded discrepancies. A completed slot can link to the current register entry for a replacement patient outside the cohort. The completion measure still uses cohort membership.
+- Finance measures report settled collections and posted costs separately in the approved currency. A collection reversal reduces the total once both it and its original collection have settled. Settlement must be recorded and witnessed by the run's source cutoff. The policy controls the maturity lag in calendar days after the analysis cutoff. Immature postings and other currencies appear in coverage counts.
+
+New runs identify these calculations as `session-report/v2`. Previously saved `session-report/v1` revisions retain their method and stored measures. A new run can continue the same frozen cohort from its last v1 revision.
 
 The active site policy must define `reportingMinimumCellSize`, `reportingCurrency` and `reportingSettlementLagDays`. New synthetic rehearsals include policy values and supervisor grants. Report preparation needs a defined cohort.
 

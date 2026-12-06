@@ -16,6 +16,10 @@ That distinction runs through the schema. Each facility owns its people, cases, 
 
 An accepted upload keeps the original CSV bytes so the worker can resume after a restart. Staff reads and writes hold the grant that authorised the request until the transaction ends. [List uploads](migrations/006_list_uploads.sql) · [Staff authority](migrations/007_staff_authority.sql) · [Funding review](migrations/008_funding_review.sql)
 
+Terminal move reconciliation checks every current booking for the operative case. Assigned work evaluates expiring proof when staff read it. Booking releases reconcile earlier follow-up tasks and suspend readiness work on the released booking. Apply the migrations and runtime grants when updating the API and worker together. [Move readback](migrations/014_move_arrangement.sql) · [Task state](migrations/015_effective_task_state.sql) · [Released booking work](migrations/017_released_booking_work.sql)
+
+A collection or reversal may settle after the ledger first records it. The database appends a dated settlement witness and keeps the original posting. Reports can reproduce what staff knew at an earlier cutoff. [Finance settlement](migrations/016_finance_settlement.sql)
+
 ## Trace one decision
 
 1. **Publish the list.** A clerk stages a complete session or an ordered delta in `roster_import`. Its booking observations stay off the current list until the file passes publication checks. Publication advances the session pointer and the affected bookings in one transaction. A rejected file keeps its outcome and the previous list stays visible. A missing booking opens a `source_issue` for the source owner.
