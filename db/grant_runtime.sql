@@ -47,7 +47,11 @@ GRANT SELECT, INSERT, UPDATE ON operative_case, case_assignment, work_task, sour
     booking_move, offer_person_claim, offer_resource_claim, outcome_discrepancy TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (revoked_at) ON staff_session TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (released_by,released_at,release_ref) ON offer_pause TO :"runtime_role";
-GRANT SELECT, INSERT, UPDATE (object_ref,revoked_at) ON restricted_export TO :"runtime_role";
+GRANT SELECT, INSERT, UPDATE (object_ref,revoked_at,revocation_reason) ON restricted_export TO :"runtime_role";
+GRANT SELECT ON retention_rule TO :"runtime_role";
+-- Recovery records are scoped to the current site. Keep the common point and effect keys fixed.
+GRANT SELECT, INSERT, UPDATE (released_by,released_at,source_review_ref) ON recovery_gate TO :"runtime_role";
+GRANT SELECT, INSERT, UPDATE (version,disposition_ref,reconciled_at) ON recovery_review TO :"runtime_role";
 -- The app writes audit events. Reading them takes a separate role.
 GRANT INSERT ON audit_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (state,problem_code,problem_record,problem_field) ON roster_import TO :"runtime_role";

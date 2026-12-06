@@ -120,6 +120,9 @@ func lockOfferCase(ctx context.Context, tx *sql.Tx, a Actor, caseID string) erro
 }
 
 func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, version int64, input offerInput) (siteCommandResult, error) {
+	if err := requireEffectsOpen(a); err != nil {
+		return siteCommandResult{}, err
+	}
 	var found bool
 	if err := tx.QueryRowContext(ctx, "SELECT lock_offer_context($1,$2,$3)", openingID, input.CaseID, input.OriginObservationID).Scan(&found); err != nil {
 		return siteCommandResult{}, err
@@ -236,7 +239,11 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 }
 
 func readOfferReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) (Reply, error) {
-	reply, err := readSiteCommandReceipt(r, tx, a, operation)
+	return readScopedCaseReceipt(r, tx, a, operation, operation)
+}
+
+func readScopedCaseReceipt(r *http.Request, tx *sql.Tx, a Actor, operation, grant string) (Reply, error) {
+	reply, err := readSiteCommandReceiptWithGrant(r, tx, a, operation, grant)
 	if err != nil {
 		return Reply{}, err
 	}

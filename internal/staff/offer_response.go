@@ -164,6 +164,9 @@ func recordOfferResponse(ctx context.Context, tx *sql.Tx, a Actor, offer offerRe
 
 	var ownerID string
 	if input.Decision == "accepted" {
+		if err := requireEffectsOpen(a); err != nil {
+			return siteCommandResult{}, err
+		}
 		var err error
 		ownerID, err = recheckOffer(ctx, tx, a, offer)
 		if err != nil {
