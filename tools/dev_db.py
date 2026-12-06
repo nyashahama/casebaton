@@ -129,23 +129,27 @@ class Cluster:
         )
 
 
+def local_cluster(bin_dir):
+    # Use 24 hex characters to keep the socket path short and tied to this checkout.
+    checkout = hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:24]
+    socket = Path("/tmp") / f"casebaton-{os.getuid()}-{checkout}"
+    return Cluster(bin_dir, STATE, socket)
+
+
 def persistent(action, bin_dir):
     if action == "stop" and not STATE.exists():
         return
     private_directory(STATE)
-    # Use 24 hex characters to keep the socket path short and tied to this checkout.
-    checkout = hashlib.sha256(os.fsencode(ROOT)).hexdigest()[:24]
-    socket = Path("/tmp") / f"casebaton-{os.getuid()}-{checkout}"
-    cluster = Cluster(bin_dir, STATE, socket)
+    cluster = local_cluster(bin_dir)
     with (STATE / "postgres.lock").open("a") as lock:
         # Keep two commands from starting or stopping this cluster at the same time.
         fcntl.flock(lock, fcntl.LOCK_EX)
         if action == "stop":
             cluster.stop()
             # Remove the socket directory after shutdown. Keep the database files.
-            if socket.exists():
-                private_directory(socket)
-                socket.rmdir()
+            if cluster.socket.exists():
+                private_directory(cluster.socket)
+                cluster.socket.rmdir()
             return
         if action == "run":
             cluster.start()

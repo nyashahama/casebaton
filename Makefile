@@ -9,7 +9,7 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: setup build run sql app-sql stop test
+.PHONY: setup build run sql app-sql stop test test-staff-browser staff staff-accounts staff-samples
 
 # Check system tools before installing the pinned dependencies.
 setup:
@@ -18,13 +18,29 @@ setup:
 	.venv/bin/python -m pip install --disable-pip-version-check --require-hashes --only-binary=:all: -r requirements-dev.txt
 	go mod download
 	go mod verify
+	npm --prefix staffweb ci --ignore-scripts --no-audit --no-fund
 
 # Stamp the Git commit in worktrees too. Add -dirty when the checkout has local changes.
-build:
+build: staffweb/dist/index.html
 	@revision=$$(git rev-parse --verify HEAD) && dirty=$$(git status --porcelain) && \
 	if [ -n "$$dirty" ]; then revision="$$revision-dirty"; fi && \
 	CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false \
 		-ldflags="-X main.revision=$$revision" -o bin/casebaton-migrate ./cmd/casebaton-migrate
+	CGO_ENABLED=0 go build -tags staffui -mod=readonly -trimpath -buildvcs=false -o bin/casebaton-staff ./cmd/casebaton-staff
+
+# Produce the staff files before Go embeds them. Vite gives each asset a content hash.
+staffweb/dist/index.html: $(wildcard staffweb/src/*) staffweb/index.html staffweb/package-lock.json staffweb/vite.config.js staffweb/tsconfig.json
+	npm --prefix staffweb run build
+
+# Keep the web process in the foreground. Ctrl+C stops the rehearsal.
+staff: run
+	$(PYTHON) tools/staff_rehearsal.py serve
+
+staff-accounts: run
+	$(PYTHON) tools/staff_rehearsal.py accounts
+
+staff-samples: run
+	$(PYTHON) tools/staff_rehearsal.py samples
 
 # Rebuild before applying the SQL embedded in the binary.
 run: build
@@ -40,9 +56,14 @@ stop:
 
 # Build the migration binary for the schema checks and use fresh test clusters.
 test: build
-	go vet -mod=readonly ./...
+	go vet -tags staffui -mod=readonly ./...
+	npm --prefix staffweb test
 	$(PYTHON) tools/dev_db.py test-migrator
 	$(PYTHON) tools/check_schema.py
+	$(PYTHON) tools/check_staff.py
 	$(PYTHON) tools/check_claims.py
 	$(PYTHON) tools/check_protocol.py
 	$(PYTHON) tools/render_handbook.py --check
+
+test-staff-browser: build
+	$(PYTHON) tools/check_staff.py --browser

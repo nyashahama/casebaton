@@ -1,0 +1,115 @@
+"""Prepare synthetic staff accounts and theatre lists for the local browser rehearsal."""
+
+import argparse
+import csv
+from datetime import UTC, datetime, timedelta
+import fcntl
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import sys
+from zoneinfo import ZoneInfo
+
+from dev_db import APP_USER, MIGRATION_OWNER, ROOT, STATE, local_cluster, postgres_bin, private_directory
+
+DATABASE = "casebaton_rehearsal"
+FACILITY = "00000000-0000-4000-8000-000000000001"
+
+
+def prepare(cluster):
+    # Keep the sample records in a different database from an engineer's own work.
+    found = cluster.psql("postgres", "-Atqc",
+                         "SELECT 1 FROM pg_database WHERE datname='casebaton_rehearsal'",
+                         capture_output=True, text=True).stdout
+    if not found:
+        cluster.psql("postgres", "-qc", f"CREATE DATABASE {DATABASE} OWNER {MIGRATION_OWNER}")
+    subprocess.run([ROOT / "bin/casebaton-migrate", "up"],
+                   env=cluster.environment(DATABASE, MIGRATION_OWNER), check=True)
+    cluster.psql(DATABASE, "-q", "-v", f"runtime_role={APP_USER}", "-f", ROOT / "db/grant_runtime.sql",
+                 user=MIGRATION_OWNER, stdout=subprocess.DEVNULL)
+    # Both seed files commit together. A second run keeps staff work and sessions.
+    seed = """BEGIN;
+SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
+\\if :needs_seed
+""" + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\nCOMMIT;"
+    cluster.psql(DATABASE, "-q", input=seed, text=True, stdout=subprocess.DEVNULL)
+
+
+def write_accounts(path):
+    # Only this OS user can read these random passwords. A restart keeps the same accounts.
+    if not path.exists():
+        data = {name: secrets.token_urlsafe(20) for name in ("clerk", "liaison")}
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f)
+
+
+def write_samples(cluster, folder, first):
+    # Revisions in a set share the same slot. Only the bad end time and new surgeon differ.
+    query = f"""BEGIN; SET LOCAL app.facility='{FACILITY}';
+        SELECT lower(slot),upper(slot) FROM casebaton.theatre_session WHERE session_ref='S11'; COMMIT;"""
+    row = cluster.psql(DATABASE, "-qAtc", query, capture_output=True, text=True).stdout.strip()
+    local = ZoneInfo("Africa/Johannesburg")
+    start, end = [datetime.fromisoformat(value).astimezone(local) for value in row.split("|")]
+    now = datetime.now(UTC).replace(microsecond=0)
+    for step in range(3):
+        revision = first + step
+        dest = folder / f"revision-{revision}"
+        dest.mkdir()
+        roster = io.StringIO(newline="")
+        writer = csv.writer(roster, lineterminator="\n")
+        writer.writerow(["bookingId","caseId","patientIssuer","patientId","roomId","surgeonId",
+                         "startsAt","endsAt","procedure","side","state"])
+        finish = start if step == 1 else start + timedelta(minutes=40)
+        writer.writerow(["B440","C731","H1","P4","R1","DR5" if step == 2 else "DR4",
+                         start.isoformat(),finish.isoformat(),"CATARACT","left","booked"])
+        raw = roster.getvalue().encode()
+        (dest / "roster.csv").write_bytes(raw)
+        manifest = {"schemaVersion": 1, "kind": "full", "facilityId": "F1", "source": "theatre",
+                    "epoch": "E1", "sessionId": "S11", "fileId": f"S11-{revision}", "revision": revision,
+                    "windowStart": start.isoformat(), "windowEnd": end.isoformat(),
+                    "extractedAt": (now - timedelta(minutes=2-step)).isoformat(),
+                    "rowCount": 1, "sha256": hashlib.sha256(raw).hexdigest()}
+        (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("serve","accounts","samples"))
+    args = parser.parse_args()
+    cluster = local_cluster(postgres_bin())
+    if not cluster.running():
+        raise SystemExit("Start the private database with make run.")
+    private_directory(STATE)
+    accounts = STATE / "staff-accounts.json"
+    samples = STATE / "staff-lists"
+    with (STATE / "staff-setup.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        prepare(cluster)
+        write_accounts(accounts)
+        private_directory(samples)
+        used = sorted(int(p.name[9:]) for p in samples.glob("revision-*") if p.name[9:].isdigit())
+        if not used or args.action == "samples":
+            write_samples(cluster, samples, max(used, default=6) + 1)
+    if args.action == "accounts":
+        for name, password in json.loads(accounts.read_text()).items():
+            print(f"{name}  {password}")
+        return
+    print(f"Upload files are in {samples}", flush=True)
+    if args.action == "serve":
+        # Replace this process so Ctrl+C reaches the web server and its worker.
+        exe = str(ROOT / "bin/casebaton-staff")
+        port = os.environ.get("STAFF_PORT", "8090")
+        os.execve(exe, [exe, "-accounts", str(accounts), "-listen", f"127.0.0.1:{port}"],
+                  cluster.environment(DATABASE, APP_USER))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        sys.exit(f"Cannot prepare staff rehearsal: {error}")

@@ -1,0 +1,154 @@
+package staff
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log"
+	"net"
+	"net/http"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// LocalSite names the synthetic site. Passwords are generated for this checkout.
+type LocalSite struct {
+	FacilityID, FacilityCode, SessionRef string
+	Accounts                             map[string]string
+}
+
+type server struct {
+	db        *sql.DB
+	site      LocalSite
+	mux       *http.ServeMux
+	protected http.Handler
+}
+
+// newServer installs sign-in and the staff files before the workflow routes are added.
+func newServer(db *sql.DB, site LocalSite, assets fs.FS) *server {
+	s := &server{db: db, site: site, mux: http.NewServeMux()}
+	s.mux.HandleFunc("POST /v1/login", s.login)
+	s.mux.HandleFunc("GET /v1/session", s.withStaff(s.session))
+	s.mux.HandleFunc("POST /v1/logout", s.withStaff(s.logout))
+	s.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) { sendError(w, problem(404, "not_found"), r.Pattern) })
+	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			w.Header().Set("Allow", "GET, HEAD")
+			http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
+			return
+		}
+		filename := strings.TrimPrefix(r.URL.Path, "/")
+		if strings.HasPrefix(filename, "assets/") || path.Ext(filename) != "" {
+			http.FileServerFS(assets).ServeHTTP(w, r)
+			return
+		}
+		// A bookmarked case still starts with the same staff page.
+		index, err := fs.ReadFile(assets, "index.html")
+		if err != nil {
+			http.Error(w, "Staff build is missing.", 503)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		if r.Method != "HEAD" {
+			_, _ = w.Write(index)
+		}
+	})
+	s.protected = http.NewCrossOriginProtection().Handler(s.mux)
+	return s
+}
+
+func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	// Only accept loopback host names. A local password must never reach an outside host.
+	host := r.Host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip := net.ParseIP(strings.Trim(host, "[]"))
+	if host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		sendError(w, problem(403, "local_host_required"), "")
+		return
+	}
+	s.protected.ServeHTTP(w, r)
+}
+
+func writeReply(w http.ResponseWriter, reply Reply) {
+	for key, values := range reply.Header {
+		for _, v := range values {
+			w.Header().Add(key, v)
+		}
+	}
+	if reply.Status == 0 {
+		reply.Status = http.StatusOK
+	}
+	if reply.Body != nil {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	}
+	w.WriteHeader(reply.Status)
+	if reply.Body != nil {
+		_ = json.NewEncoder(w).Encode(reply.Body)
+	}
+}
+
+func sendError(w http.ResponseWriter, err error, route string) {
+	var e requestError
+	if !errors.As(err, &e) {
+		// SQLSTATE helps locate a failed query without logging its values or a patient ID.
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) {
+			log.Printf("staff request %s failed with SQLSTATE %s", route, pg.Code)
+		} else if !errors.Is(err, context.Canceled) {
+			log.Printf("staff request %s failed (%T)", route, err)
+		}
+		e = requestError{500, "request_failed"}
+	}
+	writeReply(w, Reply{Status: e.status, Body: map[string]string{"code": e.code}})
+}
+
+// withStaff checks the signed-in identity, runs the command and commits before replying.
+func (s *server) withStaff(next endpoint) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		cookie, err := r.Cookie(cookieName)
+		if err != nil || len(cookie.Value) < 20 || len(cookie.Value) > 100 {
+			sendError(w, problem(401, "sign_in_required"), r.Pattern)
+			return
+		}
+		if f := r.PathValue("facility"); f != "" && f != s.site.FacilityCode {
+			sendError(w, problem(404, "not_found"), r.Pattern)
+			return
+		}
+		if r.Method == "POST" {
+			r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
+		if err != nil {
+			sendError(w, err, r.Pattern)
+			return
+		}
+		defer tx.Rollback()
+		actor, err := s.actor(ctx, tx, cookie.Value, r)
+		if err != nil {
+			sendError(w, err, r.Pattern)
+			return
+		}
+		reply, err := next(r.WithContext(ctx), tx, actor)
+		if err == nil {
+			err = tx.Commit()
+		}
+		if err != nil {
+			sendError(w, err, r.Pattern)
+			return
+		}
+		writeReply(w, reply)
+	}
+}

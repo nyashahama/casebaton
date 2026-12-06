@@ -49,7 +49,7 @@ def main():
             # Load one set of made-up staff, patients, and bookings.
             cluster.psql(database, "-q", "-f", tests / "fixture.sql", stdout=subprocess.DEVNULL)
             cluster.psql(database, "-qc", "GRANT USAGE ON SCHEMA fixture TO casebaton_test_runtime")
-            for name in ("access", "lists_and_funding", "register_corrections", "operations", "booking_and_outcomes"):
+            for name in ("access", "staff_access", "lists_and_funding", "register_corrections", "operations", "booking_and_outcomes"):
                 cluster.psql(database, "-q", "-f", tests / f"{name}.sql", stdout=subprocess.DEVNULL)
                 print(f"PASS {name}", flush=True)
             check_races(cluster, database)

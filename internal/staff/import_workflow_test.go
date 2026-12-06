@@ -1,0 +1,200 @@
+package staff
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	_ "github.com/jackc/pgx/v5/stdlib"
+)
+
+// Run against a fresh runtime-role database with the staff import fixture loaded.
+func TestImportWorkflow(t *testing.T) {
+	dsn := os.Getenv("CASEBATON_IMPORT_TEST_DSN")
+	if dsn == "" {
+		t.Skip("set CASEBATON_IMPORT_TEST_DSN for the disposable PostgreSQL fixture")
+	}
+	db, err := sql.Open("pgx", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	a := Actor{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1",
+		StaffID: "00000000-0000-4000-8000-000000000010"}
+	initial, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var start, end time.Time
+	err = initial.QueryRowContext(ctx, "SELECT lower(slot),upper(slot) FROM theatre_session WHERE session_ref='S11'").Scan(&start, &end)
+	initial.Rollback()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	call := func(action func(*http.Request, *sql.Tx, Actor) (Reply, error), r *http.Request) (Reply, error) {
+		t.Helper()
+		tx, err := beginFacility(ctx, db, a.FacilityID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tx.Rollback()
+		reply, err := action(r.WithContext(ctx), tx, a)
+		if err != nil {
+			return Reply{}, err
+		}
+		return reply, tx.Commit()
+	}
+	checkStatus := func(id, state, problem string, publication int64) {
+		t.Helper()
+		r := httptest.NewRequest("GET", "/v1/facilities/F1/imports/"+id, nil)
+		r.SetPathValue("import", id)
+		reply, err := call(importStatus, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := reply.Body.(importBatch)
+		if got.State != state || (publication != 0 && (got.PublishedRevision == nil || *got.PublishedRevision != publication)) ||
+			(problem == "" && got.Problem != nil) || (problem != "" && (got.Problem == nil || got.Problem.Code != problem)) {
+			t.Fatalf("status %+v, problem %+v", got, got.Problem)
+		}
+		if problem == "invalid_interval" && (got.Problem.Record != 2 || got.Problem.Field != "endsAt") {
+			t.Fatalf("expected a safe error at record 2, endsAt: %+v", got.Problem)
+		}
+	}
+	extract := time.Now().UTC().Add(-time.Hour).Truncate(time.Second)
+	makeRequest := func(rev int, surgeon, key string, invalidInterval bool) *http.Request {
+		rowEnd := start.Add(40 * time.Minute)
+		if invalidInterval {
+			rowEnd = start
+		}
+		roster := strings.Join(importCSVHeader, ",") + "\n" + fmt.Sprintf(
+			"B440,C731,H1,P4,R1,%s,%s,%s,CATARACT,left,booked\n", surgeon,
+			start.Format(time.RFC3339), rowEnd.Format(time.RFC3339))
+		manifest := fmt.Sprintf(`{"schemaVersion":1,"kind":"full","facilityId":"F1","source":"theatre","epoch":"E1","sessionId":"S11",
+			"fileId":"S11-%d","revision":%d,"windowStart":%q,"windowEnd":%q,"extractedAt":%q,"rowCount":1,"sha256":"%x"}`,
+			rev, rev, start.Format(time.RFC3339), end.Format(time.RFC3339), extract.Format(time.RFC3339), sha256.Sum256([]byte(roster)))
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("manifest", manifest); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.WriteField("roster", roster); err != nil {
+			t.Fatal(err)
+		}
+		if err := writer.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", "/v1/facilities/F1/imports", &body)
+		r.Header.Set("Content-Type", writer.FormDataContentType())
+		r.Header.Set("Idempotency-Key", key)
+		return r
+	}
+	submit := func(rev int, surgeon, key string, invalidInterval bool) importReply {
+		t.Helper()
+		reply, err := call(importList, makeRequest(rev, surgeon, key, invalidInterval))
+		if err != nil || reply.Status != http.StatusAccepted {
+			t.Fatalf("acceptance: %+v %v", reply, err)
+		}
+		return reply.Body.(importReply)
+	}
+	runWorker := func() {
+		t.Helper()
+		if worked, err := ProcessNextImport(ctx, db, a.FacilityID); !worked || err != nil {
+			t.Fatalf("worker: %t %v", worked, err)
+		}
+	}
+
+	first := submit(7, "DR4", "test-import-7", false)
+	checkStatus(first.ImportID, "received", "", 0)
+	if replay := submit(7, "DR4", "test-import-7", false); replay != first {
+		t.Fatalf("same key changed the receipt: %+v", replay)
+	}
+	if replay := submit(7, "DR4", "test-import-7-replay", false); replay.ImportID != first.ImportID || replay.CommandID == first.CommandID {
+		t.Fatalf("new key for same file did not get its own command: %+v", replay)
+	}
+	r := httptest.NewRequest("GET", "/v1/facilities/F1/command-receipt", nil)
+	r.Header.Set("Command-Operation", "import_list")
+	r.Header.Set("Idempotency-Key", "test-import-7")
+	if receipt, err := call(importReceipt, r); err != nil || receipt.Body != first {
+		t.Fatalf("receipt lookup: %+v %v", receipt, err)
+	}
+	// Interrupt a worker waiting for the session lock. The saved file must still be ready.
+	blocker, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer blocker.Rollback()
+	if _, err := blocker.ExecContext(ctx, `
+		SELECT lock_import_session($1, '00000000-0000-4000-8000-000000000050')
+	`, a.FacilityID); err != nil {
+		t.Fatal(err)
+	}
+	workerCtx, stop := context.WithTimeout(ctx, 150*time.Millisecond)
+	worked, workerErr := ProcessNextImport(workerCtx, db, a.FacilityID)
+	stop()
+	if worked || workerErr == nil {
+		t.Fatalf("interrupted worker: %t %v", worked, workerErr)
+	}
+	if err := blocker.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	checkStatus(first.ImportID, "received", "", 0)
+	runWorker()
+	checkStatus(first.ImportID, "published", "", 7)
+
+	invalid := submit(8, "DR4", "test-import-8", true)
+	runWorker()
+	checkStatus(invalid.ImportID, "rejected", "invalid_interval", 7)
+	verify, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var scopedHold bool
+	err = verify.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT FROM source_issue WHERE import_id = $1 AND resolved_at IS NULL
+		 AND booking_id = '00000000-0000-4000-8000-000000000060')
+	`, invalid.ImportID).Scan(&scopedHold)
+	verify.Rollback()
+	if err != nil || !scopedHold {
+		t.Fatalf("bad booking needs a scoped hold: %t %v", scopedHold, err)
+	}
+	fixed := submit(9, "DR5", "test-import-9", false)
+	runWorker()
+	checkStatus(invalid.ImportID, "rejected", "invalid_interval", 9)
+	checkStatus(fixed.ImportID, "published", "", 9)
+
+	older := submit(6, "DR4", "test-import-6", false)
+	runWorker()
+	checkStatus(older.ImportID, "rejected", "older_revision", 9)
+	conflict := submit(9, "DR4", "test-import-conflict", false)
+	checkStatus(conflict.ImportID, "rejected", "source_conflict", 9)
+	if _, err := call(importList, makeRequest(9, "DR4", "test-import-9", false)); err == nil || err.Error() != "key_reused" {
+		t.Fatalf("changed payload under same key: %v", err)
+	}
+
+	tx, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	var count int
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*) FROM work_task WHERE booking_id = '00000000-0000-4000-8000-000000000060'
+		 AND requirement_kind = 'funding'
+	`).Scan(&count); err != nil || count != 1 {
+		t.Fatalf("expected one funding task, got %d: %v", count, err)
+	}
+}
