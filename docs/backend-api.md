@@ -154,6 +154,38 @@ A fresh `201` with `instructionStatus: issued` includes `instruction` with the c
 
 For the synthetic rehearsal, provision an existing mode-`0700` directory outside `.casebaton`, with a mode-`0600` file named `generation` containing `1`. Point `CASEBATON_BOOKING_JOURNAL` at its absolute path when starting `make staff`. Keep the directory across database restores and process restarts. Use the same directory for every process serving the rehearsal. A missing journal or a mismatched generation gives verify-only guidance. The local directory proves restart and rollback behaviour in the rehearsal. A hospital deployment needs the independent journal and controlled recovery process described in [the booking protocol](../design/booking-protocol.md#who-is-allowed-to-execute-the-handoff).
 
+## Reconcile the hospital result
+
+Send `POST /moves/{moveId}/reconciliations` with the current `If-Match` value and an `Idempotency-Key`. The reviewer needs `reconcile_booking_move` at facility scope and current case access.
+
+```json
+{
+  "outcome": "not_applied",
+  "finalityRef": "hospital/definitive-refusal",
+  "origin": {
+    "disposition": "booked",
+    "bookingObservationId": "00000000-0000-4000-8000-000000000071",
+    "reference": "hospital/original-booking-verified",
+    "observedAt": "2027-01-08T10:05:00Z"
+  },
+  "destination": {
+    "disposition": "vacant",
+    "reference": "hospital/destination-verified",
+    "observedAt": "2027-01-08T10:06:00Z"
+  }
+}
+```
+
+Record `unknown` after a lost reply or unavailable source and `conflict` when the records disagree. Both can include the checks that are available. They keep the claims and create a review task under the move's owner. `GET /moves/{moveId}` includes the task, review time and the case's published booking observations for staff readback.
+
+`confirmed`, `not_applied` and `superseded` require evidence from both endpoints after submission and a reference to the hospital's final decision for this move. The hospital list must publish the referenced booking observations before reconciliation. Booked or released endpoints require their `bookingObservationId`. For a waiting-list origin confirmed as placed, send `disposition: placed` and `noDuplicateBooking: true` with its source check. Only after validating both endpoints does CaseBaton release the claims.
+
+A supervisor with `supervise_booking_move` can settle an unresolved move as `superseded` by including `finalArrangement` with the final booked or waiting endpoint. The result suppresses the old confirmation and links patient and displaced-case follow-up.
+
+A `201` returns `moveId`, `caseId`, `operationKey`, `state`, `version`, `reconciliationId` and `commandId`, plus the task and its deadline when follow-up is due. Use `Command-Operation: reconcile_booking_move` to recover the receipt. Refresh on `412 version_changed`. A missing or mismatched observation must be checked against the hospital record again.
+
+To withdraw before submission, send `POST /moves/{moveId}/withdrawals` with the move version, an idempotency key and a `reason`. Staff with `withdraw_prepared_move` and case access can close the prepared move, release the claims and assign follow-up. Recover it using `Command-Operation: withdraw_prepared_move`. Submitted moves go through hospital readback.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
