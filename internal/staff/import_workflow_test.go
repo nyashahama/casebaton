@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"mime/multipart"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -44,28 +46,40 @@ func TestImportWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	call := func(action func(*http.Request, *sql.Tx, Actor) (Reply, error), r *http.Request) (Reply, error) {
-		t.Helper()
-		tx, err := beginFacility(ctx, db, a.FacilityID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer tx.Rollback()
-		reply, err := action(r.WithContext(ctx), tx, a)
-		if err != nil {
-			return Reply{}, err
-		}
-		return reply, tx.Commit()
+	site := LocalSite{FacilityID: a.FacilityID, FacilityCode: a.FacilityCode, SessionRef: "S11",
+		Accounts: map[string]string{"clerk": "import-test"}}
+	send := staffHTTPTestClient(t, Handler(db, site, fstest.MapFS{}))
+	login := httptest.NewRequest("POST", "http://localhost/v1/login",
+		strings.NewReader(`{"username":"clerk","password":"import-test"}`))
+	login.Header.Set("Content-Type", "application/json")
+	signed := send(login)
+	if signed.Code != 200 || len(signed.Result().Cookies()) != 1 {
+		t.Fatalf("import clerk sign-in returned %d: %s", signed.Code, signed.Body)
+	}
+	cookie := signed.Result().Cookies()[0]
+	call := func(r *http.Request) *httptest.ResponseRecorder {
+		r.Host = "localhost"
+		r.AddCookie(cookie)
+		r.Header.Set("X-CSRF-Token", csrfToken(cookie.Value))
+		return send(r)
+	}
+	session := call(httptest.NewRequest("GET", "/v1/session", nil))
+	var sessionFacts struct {
+		CSRFToken string `json:"csrfToken"`
+		CanImport bool   `json:"canImport"`
+	}
+	if err := json.Unmarshal(session.Body.Bytes(), &sessionFacts); err != nil ||
+		session.Code != 200 || !sessionFacts.CanImport || sessionFacts.CSRFToken != csrfToken(cookie.Value) {
+		t.Fatalf("import clerk session returned %d: %v", session.Code, err)
 	}
 	checkStatus := func(id, state, problem string, publication int64) {
 		t.Helper()
 		r := httptest.NewRequest("GET", "/v1/facilities/F1/imports/"+id, nil)
-		r.SetPathValue("import", id)
-		reply, err := call(importStatus, r)
-		if err != nil {
-			t.Fatal(err)
+		reply := call(r)
+		var got importBatch
+		if err := json.Unmarshal(reply.Body.Bytes(), &got); err != nil || reply.Code != 200 {
+			t.Fatalf("read import returned %d: %v", reply.Code, err)
 		}
-		got := reply.Body.(importBatch)
 		if got.State != state || (publication != 0 && (got.PublishedRevision == nil || *got.PublishedRevision != publication)) ||
 			(problem == "" && got.Problem != nil) || (problem != "" && (got.Problem == nil || got.Problem.Code != problem)) {
 			t.Fatalf("status %+v, problem %+v", got, got.Problem)
@@ -104,11 +118,12 @@ func TestImportWorkflow(t *testing.T) {
 	}
 	submit := func(rev int, surgeon, key string, invalidInterval bool) importReply {
 		t.Helper()
-		reply, err := call(importList, makeRequest(rev, surgeon, key, invalidInterval))
-		if err != nil || reply.Status != http.StatusAccepted {
-			t.Fatalf("acceptance: %+v %v", reply, err)
+		reply := call(makeRequest(rev, surgeon, key, invalidInterval))
+		var result importReply
+		if err := json.Unmarshal(reply.Body.Bytes(), &result); err != nil || reply.Code != http.StatusAccepted {
+			t.Fatalf("upload returned %d: %s", reply.Code, reply.Body)
 		}
-		return reply.Body.(importReply)
+		return result
 	}
 	runWorker := func() {
 		t.Helper()
@@ -128,8 +143,10 @@ func TestImportWorkflow(t *testing.T) {
 	r := httptest.NewRequest("GET", "/v1/facilities/F1/command-receipt", nil)
 	r.Header.Set("Command-Operation", "import_list")
 	r.Header.Set("Idempotency-Key", "test-import-7")
-	if receipt, err := call(importReceipt, r); err != nil || receipt.Body != first {
-		t.Fatalf("receipt lookup: %+v %v", receipt, err)
+	receipt := call(r)
+	var receiptBody importReply
+	if err := json.Unmarshal(receipt.Body.Bytes(), &receiptBody); err != nil || receipt.Code != 200 || receiptBody != first {
+		t.Fatalf("import receipt returned %d: %s", receipt.Code, receipt.Body)
 	}
 	// Interrupt a worker waiting for the session lock. The saved file must still be ready.
 	blocker, err := beginFacility(ctx, db, a.FacilityID)
@@ -194,8 +211,8 @@ func TestImportWorkflow(t *testing.T) {
 	checkStatus(older.ImportID, "rejected", "older_revision", 9)
 	conflict := submit(9, "DR4", "test-import-conflict", false)
 	checkStatus(conflict.ImportID, "rejected", "source_conflict", 9)
-	if _, err := call(importList, makeRequest(9, "DR4", "test-import-9", false)); err == nil || err.Error() != "key_reused" {
-		t.Fatalf("changed payload under same key: %v", err)
+	if reply := call(makeRequest(9, "DR4", "test-import-9", false)); reply.Code != 409 || !strings.Contains(reply.Body.String(), "key_reused") {
+		t.Fatalf("changed payload under same key returned %d: %s", reply.Code, reply.Body)
 	}
 
 	tx, err := beginFacility(ctx, db, a.FacilityID)
@@ -209,5 +226,11 @@ func TestImportWorkflow(t *testing.T) {
 		 AND requirement_kind = 'funding'
 	`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("expected one funding task, got %d: %v", count, err)
+	}
+	if logout := call(httptest.NewRequest("POST", "/v1/logout", nil)); logout.Code != 204 {
+		t.Fatalf("logout returned %d: %s", logout.Code, logout.Body)
+	}
+	if after := call(httptest.NewRequest("GET", "/v1/session", nil)); after.Code != 401 {
+		t.Fatalf("revoked session returned %d: %s", after.Code, after.Body)
 	}
 }

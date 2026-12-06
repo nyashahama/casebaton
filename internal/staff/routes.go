@@ -10,11 +10,13 @@ import (
 func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
 	const prefix = "/v1/facilities/{facility}"
+	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/outcome-observations", s.withStaff("source_observation", recordOutcomeObservation))
 	s.mux.HandleFunc("POST "+prefix+"/imports", s.withStaff("roster_import", importList))
 	s.mux.HandleFunc("GET "+prefix+"/imports/{import}", s.withStaff("roster_import", importStatus))
 	s.mux.HandleFunc("GET "+prefix+"/tasks", s.withStaff("work_task", listAssignedTasks))
 	s.mux.HandleFunc("GET "+prefix+"/tasks/{task}", s.withStaff("work_task", taskDetail))
 	s.mux.HandleFunc("POST "+prefix+"/tasks/{task}/actions", s.withStaff("work_task", recordTaskAction))
+	s.mux.HandleFunc("GET "+prefix+"/sources", s.withStaff("source_directory", sourceDirectory))
 	s.mux.HandleFunc("GET "+prefix+"/sources/{source}/issues", s.withStaff("source_issue", listSourceIssues))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/issues/{issue}/actions", s.withStaff("source_issue", recordSourceIssueAction))
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/identity-links/lookup", s.withStaff("identity_link_revision", sourceIdentityLink))
@@ -27,6 +29,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}", s.withStaff("case", caseDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/evidence", s.withStaff("case", recordCaseEvidence))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/outcomes", s.withStaff("case", postCaseOutcome))
+	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/outcomes", s.withStaff("case", getCaseOutcomes))
 	s.mux.HandleFunc("POST "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("work_task", recordReleaseFollowUp))
 	s.mux.HandleFunc("GET "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("booking", releaseFollowUpDetail))
 	s.mux.HandleFunc("POST "+prefix+"/openings", s.withStaff("opening", approveOpening))
@@ -41,6 +44,7 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", s.issueMoveInstruction))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/reconciliations", s.withStaff("booking_move", reconcileMove))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/slot-dispositions", s.withStaff("booking_move", recordSlotDisposition))
+	s.mux.HandleFunc("GET "+prefix+"/moves/{move}/slot-dispositions", s.withStaff("booking_move", getSlotDispositions))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/withdrawals", s.withStaff("booking_move", withdrawPreparedMove))
 	s.mux.HandleFunc("GET "+prefix+"/recovery", s.withStaff("recovery", recoveryDetail))
 	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews", s.withStaff("recovery", s.scanRecovery))
@@ -66,6 +70,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return taskReceipt(r, tx, a)
 		case sourceIssueOperation, identityReplacementOperation:
 			return sourceReviewReceipt(r, tx, a, r.Header.Get("Command-Operation"))
+		case recordOutcomeObservationOperation:
+			return readOutcomeObservationReceipt(r, tx, a)
 		case manageReportCohortOperation:
 			return readSiteCommandReceipt(r, tx, a, manageReportCohortOperation)
 		case prepareSessionReportOperation:

@@ -57,3 +57,12 @@ WHERE NOT EXISTS (
     SELECT FROM staff_grant g
     WHERE (g.facility_id,g.staff_id,g.capability,g.source_id)=(id(1),id(actor),'review_source_identity',id(22))
 );
+
+INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,source_id,granted_by,valid_from)
+SELECT id(1),id(g.staff_number),'record_outcome_observation',g.role_code,'source',id(22),id(13),now()
+FROM (VALUES (11,'finance_reviewer'),(13,'register_reviewer')) g(staff_number,role_code)
+WHERE NOT EXISTS (
+    SELECT FROM staff_grant existing
+    WHERE (existing.facility_id,existing.staff_id,existing.capability,existing.source_id)=
+          (id(1),id(g.staff_number),'record_outcome_observation',id(22))
+);

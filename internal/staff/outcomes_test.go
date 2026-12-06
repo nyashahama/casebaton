@@ -16,6 +16,10 @@ func seedOutcomeCases(t *testing.T, admin *sql.DB) time.Time {
 		SELECT id(1),id(who),cap,'test_outcomes','facility',id(13),now()
 		FROM (VALUES (10,'record_register_outcome'),(10,'record_slot_disposition'),
 		            (11,'record_finance_posting'),(12,'record_slot_disposition'),(12,'view_case')) AS grants(who,cap);
+		INSERT INTO source_observation (facility_id,id,epoch_id,observation_kind,source_locator,observed_at,observed_by)
+		SELECT id(1),id(n),id(23),kind,'outcome-fixture-' || n,now()-interval '1 hour',id(12)
+		FROM (VALUES (180,'outcome_register'),(181,'outcome_register'),(182,'outcome_register'),
+		             (183,'outcome_finance'),(184,'outcome_finance'),(185,'outcome_finance'),(186,'outcome_slot')) AS evidence(n,kind);
 		INSERT INTO theatre_session (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot)
 		VALUES (id(1),id(53),id(22),'past-1',id(110),id(112),tstzrange(now()-interval '2 days 1 hour',now()-interval '2 days','[)'));
 	`)
@@ -59,7 +63,7 @@ func TestOpeningRegisterOutcomeAppendsReviewedRevisions(t *testing.T) {
 	happened := seedOutcomeCases(t, admin)
 	clerk := openingTestCall(t, runtime, "clerk")
 	path := "/cases/" + fundingTestID(40) + "/outcomes"
-	first := registerTestBody(80, happened, "completed")
+	first := registerTestBody(180, happened, "completed")
 	initial := outcomeCaseVersion(t, runtime, "clerk", fundingTestID(40))
 	clerk("POST", path, first, "", "requires-version", 428)
 	clerk("POST", path, first, `"1"`, "stale", 412)
@@ -71,8 +75,13 @@ func TestOpeningRegisterOutcomeAppendsReviewedRevisions(t *testing.T) {
 	}
 	version := fmt.Sprintf("%q", fmt.Sprint(saved["caseVersion"]))
 	clerk("POST", path, first, version, "duplicate-reference", 409)
-	correction := outcomeRegisterCorrection(t, registerTestBody(81, happened, "voided"), saved["registerRevisionId"])
+	correction := outcomeRegisterCorrection(t, registerTestBody(181, happened, "voided"), saved["registerRevisionId"])
 	revised := clerk("POST", path, correction, version, "correction", 201)
+	current := clerk("GET", path, "", "", "", 200)
+	register := current["register"].([]any)
+	if len(register) != 1 || register[0].(map[string]any)["registerRevisionId"] != revised["registerRevisionId"] || current["finance"] != nil {
+		t.Fatalf("register view returned the wrong revision or crossed roles: %v", current)
+	}
 	clerk("POST", path, correction, fmt.Sprintf("%q", fmt.Sprint(revised["caseVersion"])), "stale-revision", 412)
 	var entries, revisions, currentCompleted int
 	err := admin.QueryRowContext(t.Context(), `SELECT
@@ -110,20 +119,24 @@ func TestOpeningFinanceReversalPostsOnce(t *testing.T) {
 	date := happened.UTC().Format("2006-01-02")
 	liaison := openingTestCall(t, runtime, "liaison")
 	path := "/cases/" + fundingTestID(40) + "/outcomes"
-	receipt := financeTestBody(84, "receipt-1", "collection", 12000, date, nil)
+	receipt := financeTestBody(184, "receipt-1", "collection", 12000, date, nil)
 	initial := outcomeCaseVersion(t, runtime, "liaison", fundingTestID(40))
 	openingTestCall(t, runtime, "clerk")("POST", path, receipt, initial, "finance-denied", 403)
 	saved := liaison("POST", path, receipt, initial, "receipt", 201)
-	rev := financeTestBody(85, "refund-1", "reversal", -12000, date, saved["postingId"])
+	rev := financeTestBody(185, "refund-1", "reversal", -12000, date, saved["postingId"])
 	version := fmt.Sprintf("%q", fmt.Sprint(saved["caseVersion"]))
 	reversed := liaison("POST", path, rev, version, "refund", 201)
+	current := liaison("GET", path, "", "", "", 200)
+	if len(current["finance"].([]any)) != 2 || current["register"] != nil {
+		t.Fatalf("ledger view lost a posting or crossed roles: %v", current)
+	}
 	replay := liaison("POST", path, rev, version, "refund", 201)
 	if reversed["commandId"] != replay["commandId"] || reversed["amountMinor"] != float64(-12000) {
 		t.Fatalf("reversal and replay: %v %v", reversed, replay)
 	}
 	next := fmt.Sprintf("%q", fmt.Sprint(reversed["caseVersion"]))
 	liaison("POST", path, rev, next, "duplicate-source-posting", 409)
-	liaison("POST", path, financeTestBody(83, "refund-2", "reversal", -1, date, saved["postingId"]), next, "over-refund", 422)
+	liaison("POST", path, financeTestBody(183, "refund-2", "reversal", -1, date, saved["postingId"]), next, "over-refund", 422)
 	liaison("POST", "/cases/"+fundingTestID(41)+"/outcomes", receipt, initial, "other-case", 404)
 	var entries, signedTotal, original int
 	err := admin.QueryRowContext(t.Context(), "SELECT count(*),sum(amount_minor),max(amount_minor) FROM casebaton.finance_posting").Scan(&entries, &signedTotal, &original)
@@ -140,9 +153,14 @@ func TestOpeningSlotDispositionDoesNotRecordAnOperation(t *testing.T) {
 	publishMoveDestination(t, admin, 50)
 	booker("POST", reconciliation, readbackBody(t, admin, "confirmed", "released", "booked", 862, 863), `"2"`, "confirmed", 201)
 	path := strings.TrimSuffix(reconciliation, "/reconciliations") + "/slot-dispositions"
-	body := fmt.Sprintf(`{"endpointKind":"origin","sourceObservationId":%q,"disposition":"idle"}`, fundingTestID(860))
+	body := fmt.Sprintf(`{"endpointKind":"origin","sourceObservationId":%q,"disposition":"idle"}`, fundingTestID(186))
 	booker("POST", path, body, `"2"`, "stale", 412)
 	saved := booker("POST", path, body, `"3"`, "idle", 201)
+	current := booker("GET", path, "", "", "", 200)
+	slots := current["items"].([]any)
+	if len(slots) != 1 || slots[0].(map[string]any)["slotRevisionId"] != saved["slotRevisionId"] {
+		t.Fatalf("slot view lost the current revision: %v", current)
+	}
 	if saved["disposition"] != "idle" || saved["slotRevisionId"] == nil {
 		t.Fatalf("slot disposition: %v", saved)
 	}

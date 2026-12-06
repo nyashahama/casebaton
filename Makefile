@@ -9,7 +9,7 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: setup build run sql app-sql stop test test-staff-browser staff staff-accounts staff-samples
+.PHONY: setup build run sql app-sql stop test test-api test-staff-browser staff staff-accounts staff-samples
 
 # Check system tools before installing the pinned dependencies.
 setup:
@@ -67,3 +67,6 @@ test: build
 
 test-staff-browser: build
 	$(PYTHON) tools/check_staff.py --browser
+
+test-api: build
+	$(PYTHON) tools/check_staff.py --contracts
