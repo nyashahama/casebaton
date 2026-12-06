@@ -119,3 +119,99 @@ export function errorMessage(error: unknown) {
   }
   return 'The staff service could not complete the request. Try again.'
 }
+
+type FundingScope = {
+  facilityId: string
+  planId: string
+  providerId: string
+  procedure: string
+  side: string
+  validFrom: string
+  validThrough: string
+}
+
+export type FundingSubmission = {
+  kind: 'funding'
+  bookingId: string
+  status: 'approved'
+  issuer: string
+  sourceRef: string
+  observedAt: string
+  scope: FundingScope
+}
+
+type FundingEvidence = Omit<FundingSubmission, 'kind' | 'bookingId' | 'status'> & {
+  status: string
+  evidenceId: string
+}
+
+export type BookingCase = {
+  caseId: string
+  caseLabel?: string
+  caseVersion: number
+  bookingId: string
+  bookingDate: string
+  startsAt: string
+  planId: string
+  providerId: string
+  procedure: string
+  side: string
+  taskId: string | null
+  taskState: string | null
+  fundingStatus: string
+  holdReason: string | null
+  permittedActions: string[]
+  evidence: FundingEvidence[]
+}
+
+type FundingReceipt = {
+  commandId: string
+  caseId: string
+  caseVersion: number
+  evidenceId: string
+  taskId: string
+  taskState: string
+  fundingStatus: string
+  caseUrl: string
+}
+
+export async function getBookingCase(path: string, signal?: AbortSignal) {
+  const response = await request(path, { signal })
+  return { data: await response.json() as BookingCase, etag: response.headers.get('ETag') }
+}
+
+export function saveFunding(
+  session: MutationSession,
+  caseId: string,
+  etag: string,
+  key: string,
+  body: FundingSubmission,
+  fetcher = fetch,
+) {
+  return json<FundingReceipt>(facilityPath(session, `/cases/${encodeURIComponent(caseId)}/evidence`), {
+    method: 'POST',
+    headers: new Headers({
+      'If-Match': etag,
+      'Idempotency-Key': key,
+      'X-CSRF-Token': session.csrfToken,
+      'Content-Type': 'application/json',
+    }),
+    body: JSON.stringify(body),
+  }, fetcher)
+}
+
+export async function recoverFunding(
+  session: MutationSession,
+  caseId: string,
+  etag: string,
+  key: string,
+  body: FundingSubmission,
+  fetcher = fetch,
+) {
+  try {
+    return await commandReceipt<FundingReceipt>(session, 'record_case_evidence', key, fetcher)
+  } catch (error) {
+    if (!(error instanceof RequestError) || error.status !== 404) throw error
+    return saveFunding(session, caseId, etag, key, body, fetcher)
+  }
+}

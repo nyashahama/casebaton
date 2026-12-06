@@ -33,8 +33,8 @@ type server struct {
 func newServer(db *sql.DB, site LocalSite, assets fs.FS) *server {
 	s := &server{db: db, site: site, mux: http.NewServeMux()}
 	s.mux.HandleFunc("POST /v1/login", s.login)
-	s.mux.HandleFunc("GET /v1/session", s.withStaff(s.session))
-	s.mux.HandleFunc("POST /v1/logout", s.withStaff(s.logout))
+	s.mux.HandleFunc("GET /v1/session", s.withStaff("", s.session))
+	s.mux.HandleFunc("POST /v1/logout", s.withStaff("", s.logout))
 	s.mux.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) { sendError(w, problem(404, "not_found"), r.Pattern) })
 	s.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -114,15 +114,11 @@ func sendError(w http.ResponseWriter, err error, route string) {
 }
 
 // withStaff checks the signed-in identity, runs the command and commits before replying.
-func (s *server) withStaff(next endpoint) http.HandlerFunc {
+func (s *server) withStaff(kind string, next endpoint) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(cookieName)
 		if err != nil || len(cookie.Value) < 20 || len(cookie.Value) > 100 {
 			sendError(w, problem(401, "sign_in_required"), r.Pattern)
-			return
-		}
-		if f := r.PathValue("facility"); f != "" && f != s.site.FacilityCode {
-			sendError(w, problem(404, "not_found"), r.Pattern)
 			return
 		}
 		if r.Method == "POST" {
@@ -130,6 +126,7 @@ func (s *server) withStaff(next endpoint) http.HandlerFunc {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
+		r = r.WithContext(ctx)
 		tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
 		if err != nil {
 			sendError(w, err, r.Pattern)
@@ -137,15 +134,26 @@ func (s *server) withStaff(next endpoint) http.HandlerFunc {
 		}
 		defer tx.Rollback()
 		actor, err := s.actor(ctx, tx, cookie.Value, r)
+		if err == nil && kind != "" && r.PathValue("facility") != actor.FacilityCode {
+			err = problem(http.StatusNotFound, "not_found")
+		}
+		var reply Reply
+		if err == nil {
+			reply, err = next(r, tx, actor)
+		}
 		if err != nil {
+			_ = tx.Rollback()
+			var denied requestError
+			if actor.StaffID != "" && kind != "" && errors.As(err, &denied) &&
+				(denied.status == http.StatusForbidden || denied.status == http.StatusNotFound) {
+				if auditErr := s.auditDenied(r, actor, kind, denied.status); auditErr != nil {
+					err = auditErr
+				}
+			}
 			sendError(w, err, r.Pattern)
 			return
 		}
-		reply, err := next(r.WithContext(ctx), tx, actor)
-		if err == nil {
-			err = tx.Commit()
-		}
-		if err != nil {
+		if err := tx.Commit(); err != nil {
 			sendError(w, err, r.Pattern)
 			return
 		}

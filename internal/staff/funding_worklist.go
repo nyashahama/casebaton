@@ -106,6 +106,9 @@ func worklist(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		next := base64.RawURLEncoding.EncodeToString(payload)
 		result.NextCursor = &next
 	}
+	if err := auditAccess(r, tx, a, "worklist", "allowed"); err != nil {
+		return Reply{}, err
+	}
 	return Reply{Status: http.StatusOK, Body: result}, nil
 }
 

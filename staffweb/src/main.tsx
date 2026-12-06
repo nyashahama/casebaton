@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { createRootRoute, createRoute, createRouter, RouterProvider, Navigate, Link } from '@tanstack/react-router'
 import { PageHeading, StaffShell } from './auth'
+import { FundingPage } from './funding'
 import { UploadPage } from './upload'
 import { WorklistPage } from './worklist'
 import './styles.css'
@@ -23,7 +24,19 @@ const upload = createRoute({
   }),
   component: () => <UploadPage importId={upload.useSearch().importId} />,
 })
-const router = createRouter({ routeTree: root.addChildren([index, worklist, upload]) })
+const detail = createRoute({
+  getParentRoute: () => root,
+  path: '/staff/cases/$caseId',
+  validateSearch: (search: Record<string, unknown>): { bookingId?: string } => ({
+    bookingId: typeof search.bookingId === 'string' ? search.bookingId : undefined,
+  }),
+  component: () => {
+    const { caseId } = detail.useParams()
+    const { bookingId } = detail.useSearch()
+    return <FundingPage key={JSON.stringify([caseId, bookingId])} caseId={caseId} bookingId={bookingId} />
+  },
+})
+const router = createRouter({ routeTree: root.addChildren([index, worklist, upload, detail]) })
 
 declare module '@tanstack/react-router' {
   interface Register { router: typeof router }

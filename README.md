@@ -27,7 +27,7 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 
 ## Run the staff worklist
 
-Run `make setup` and `make staff` to open the clerk’s worklist. A clerk can submit a list, find a bad row and publish a corrected file. The rehearsal guide gives the two sign-ins and sample files. [Run the clerk’s rehearsal](DEVELOPMENT.md#run-the-clerks-rehearsal)
+Run `make setup` and `make staff` to open the clerk’s worklist. A clerk can publish a corrected theatre list. An assigned funding liaison can review the new surgeon and record the cover for that booking. The rehearsal guide gives the two sign-ins and sample files. [Run the staff rehearsal](DEVELOPMENT.md#run-the-staff-rehearsal)
 
 To work directly with the database, run `make setup`, `make run` and `make test`. Open `make sql` to inspect the same schema the release binary installs. The guides show how to set up a workstation, who owns each module, and which records to follow when a theatre list changes. [Developer workflow](DEVELOPMENT.md) · [Database schema](db/README.md)
 
@@ -40,7 +40,7 @@ To work directly with the database, run `make setup`, `make run` and `make test`
 5. Record the proposed move before touching the hospital booking. Keep local claims on the patient and affected intervals. If the outcome is uncertain, the claims persist until staff reconcile both ends against the hospital record.
 6. Link the final register, the patient’s former slot and the facility’s eventual collections. Compare completed operations in comparable staffed sessions and follow the effect on waiting patients.
 
-**Implementation status.** The PostgreSQL schema and Go migration command run locally. The schema tests take a synthetic case from list correction through a funding decision and a separate booking move through register and ledger reconciliation. The clerk’s upload and worklist run locally with synthetic cases. Site access, clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. The first operational release covers adult elective cataracts and transfers within one facility.
+**Implementation status.** The PostgreSQL schema and Go migration command run locally. The schema tests take a synthetic case from list correction through a funding decision and a separate booking move through register and ledger reconciliation. The clerk and funding liaison can run the complete list-to-funding workflow locally with synthetic cases. Site access, clinical rules, operational capacity, legal assignments and financial return still need facility-specific evidence. The first operational release covers adult elective cataracts and transfers within one facility.
 
 **Proposed stack.** Go runs the staff API and background worker. PostgreSQL holds the workflow records. The staff app uses React and TypeScript with TanStack Router. Vite builds the browser assets and the Go web process serves them. [Stack decision](design/decisions.md#staff-application-stack)
 
