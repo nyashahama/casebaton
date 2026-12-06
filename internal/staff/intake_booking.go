@@ -163,7 +163,7 @@ func (w intakeWrite) recordWaitingObservation(ctx context.Context, tx *sql.Tx, c
 		      SELECT FROM booking_endpoint old JOIN source_observation source
 		          ON (source.facility_id,source.id)=(old.facility_id,old.source_observation_id)
 		      WHERE (old.facility_id,old.case_id)=($1,$2) AND old.disposition IN ('waiting','placed')
-		        AND source.observed_at>=proof.observed_at
+		        AND source.observation_kind <> 'move_check' AND source.observed_at>=proof.observed_at
 		  )
 		RETURNING id
 	`, w.actor.FacilityID, caseID, ref, w.actor.StaffID, w.proof).Scan(&endpoint)
