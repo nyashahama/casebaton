@@ -14,11 +14,13 @@ import (
 
 const registerOutcomeOperation = "record_register_outcome"
 const financePostingOperation = "record_finance_posting"
+const financeSettlementOperation = "record_finance_settlement"
 
 type caseOutcomeInput struct {
-	Kind     string                `json:"kind"`
-	Register *registerOutcomeInput `json:"register,omitempty"`
-	Finance  *financePostingInput  `json:"finance,omitempty"`
+	Kind              string                  `json:"kind"`
+	Register          *registerOutcomeInput   `json:"register,omitempty"`
+	Finance           *financePostingInput    `json:"finance,omitempty"`
+	FinanceSettlement *financeSettlementInput `json:"financeSettlement,omitempty"`
 }
 
 type registerOutcomeInput struct {
@@ -117,13 +119,15 @@ func postCaseOutcome(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := readCommandBody(r, &input); err != nil {
 		return Reply{}, err
 	}
-	var operation, objectKind, previousCaseID string
+	var operation, capability, objectKind, previousCaseID string
 	switch {
-	case input.Kind == "register" && input.Register != nil && input.Finance == nil && input.Register.valid():
-		operation, objectKind = registerOutcomeOperation, "operative_register_revision"
+	case input.Kind == "register" && input.Register != nil && input.Finance == nil && input.FinanceSettlement == nil && input.Register.valid():
+		operation, capability, objectKind = registerOutcomeOperation, registerOutcomeOperation, "operative_register_revision"
 		previousCaseID = input.Register.PreviousCaseID
-	case input.Kind == "finance" && input.Finance != nil && input.Register == nil && input.Finance.valid():
-		operation, objectKind = financePostingOperation, "finance_posting"
+	case input.Kind == "finance" && input.Finance != nil && input.Register == nil && input.FinanceSettlement == nil && input.Finance.valid():
+		operation, capability, objectKind = financePostingOperation, financePostingOperation, "finance_posting"
+	case input.Kind == "finance_settlement" && input.FinanceSettlement != nil && input.Register == nil && input.Finance == nil && input.FinanceSettlement.valid():
+		operation, capability, objectKind = financeSettlementOperation, financePostingOperation, "finance_settlement"
 	default:
 		return Reply{}, problem(http.StatusUnprocessableEntity, "invalid_outcome")
 	}
@@ -138,7 +142,7 @@ func postCaseOutcome(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	// Lock in case-ID order for reviewed corrections that transfer the case link.
 	var current int64
 	for _, id := range caseIDs {
-		if err := requireCase(ctx, tx, a, operation, id); err != nil {
+		if err := requireCase(ctx, tx, a, capability, id); err != nil {
 			return Reply{}, err
 		}
 		var version int64
@@ -148,7 +152,7 @@ func postCaseOutcome(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if err != nil {
 			return Reply{}, err
 		}
-		if err := requireCase(ctx, tx, a, operation, id); err != nil {
+		if err := requireCase(ctx, tx, a, capability, id); err != nil {
 			return Reply{}, err
 		}
 		if id == caseID {
@@ -170,10 +174,13 @@ func postCaseOutcome(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		}
 		var result siteCommandResult
 		var err error
-		if input.Register != nil {
+		switch operation {
+		case registerOutcomeOperation:
 			result, err = appendRegisterOutcome(r, tx, a, caseID, *input.Register)
-		} else {
+		case financePostingOperation:
 			result, err = appendFinancePosting(r, tx, a, caseID, *input.Finance)
+		case financeSettlementOperation:
+			result, err = appendFinanceSettlement(r, tx, a, caseID, *input.FinanceSettlement)
 		}
 		if err != nil {
 			return siteCommandResult{}, err
@@ -208,8 +215,12 @@ func caseOutcomeReceipt(r *http.Request, tx *sql.Tx, a Actor, operation string) 
 		caseIDs = append(caseIDs, saved.PreviousCaseID)
 		sort.Strings(caseIDs)
 	}
+	capability := operation
+	if operation == financeSettlementOperation {
+		capability = financePostingOperation
+	}
 	for _, id := range caseIDs {
-		if err := holdFundingCaseAccess(r.Context(), tx, a, operation, id); err != nil {
+		if err := holdFundingCaseAccess(r.Context(), tx, a, capability, id); err != nil {
 			return Reply{}, err
 		}
 	}

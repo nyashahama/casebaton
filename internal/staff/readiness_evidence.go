@@ -277,7 +277,8 @@ func applyReadinessEvidence(r *http.Request, tx *sql.Tx, a Actor, caseID string,
 	if err != nil {
 		return siteCommandResult{}, err
 	}
-	err = tx.QueryRowContext(ctx, "UPDATE operative_case SET version=version+1 WHERE (facility_id,id)=($1,$2) RETURNING version",
+	// Inserting the evidence already advanced the case through admit_evidence().
+	err = tx.QueryRowContext(ctx, "SELECT version FROM operative_case WHERE (facility_id,id)=($1,$2)",
 		a.FacilityID, caseID).Scan(&version)
 	return siteCommandResult{target: caseID + "/" + input.Kind, auditRef: evidence, body: map[string]any{
 		"caseId": caseID, "caseVersion": version, "kind": input.Kind, "evidenceId": evidence,

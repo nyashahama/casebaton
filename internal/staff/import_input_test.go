@@ -53,6 +53,8 @@ func TestImportCSVReportsSafeErrorAndRecord(t *testing.T) {
 		record                    int
 	}{
 		{name: "valid", roster: validImportCSV},
+		{name: "explicit deferral", roster: strings.Replace(validImportCSV, "booked", "deferred", 1)},
+		{name: "completion needs the register", roster: strings.Replace(validImportCSV, "booked", "completed", 1), code: "invalid_state", field: "state", record: 2},
 		{name: "raw CRLF accepted", roster: strings.ReplaceAll(validImportCSV, "\n", "\r\n")},
 		{name: "end equals start", roster: strings.Replace(validImportCSV, "08:40", "08:00", 1), code: "invalid_interval", field: "endsAt", record: 2},
 		{name: "exact header", roster: strings.Replace(validImportCSV, "bookingId", "BookingId", 1), code: "invalid_header", record: 1},

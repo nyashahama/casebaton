@@ -253,7 +253,7 @@ func sourceIdentityLink(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err != nil {
 		return Reply{}, err
 	}
-	if err := auditAccess(r, tx, a, "identity_link_revision", "allowed"); err != nil {
+	if err := auditRecordAccess(r, tx, a, "identity_link_revision", id, "allowed"); err != nil {
 		return Reply{}, err
 	}
 	return Reply{Body: map[string]any{"entityId": id, "targetId": target, "revision": revision, "state": state}}, nil

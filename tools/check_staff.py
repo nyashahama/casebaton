@@ -40,6 +40,7 @@ def database_tests(cluster, route_log=None):
         if route_log is not None:
             env["CASEBATON_HTTP_ROUTE_LOG"] = str(route_log)
         subprocess.run(["go","test","-count=1","-run",f"^{name}$","./internal/staff"],cwd=ROOT,env=env,check=True)
+        cluster.psql("postgres", "-qc", f"DROP DATABASE {database}")
 
 
 def api_routes():

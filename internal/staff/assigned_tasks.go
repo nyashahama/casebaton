@@ -30,10 +30,10 @@ type assignedTask struct {
 	EvidenceID        *string   `json:"evidenceId"`
 }
 
-const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,t.state,
+const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
 	t.owner_staff_id,t.owner_role,t.escalation_owner_id,t.due_at,t.evidence_id`
 
-// Read limits are shared by the two queues. Each cursor uses a timestamp and the row ID as a tie breaker.
+// Each queue uses its ordering timestamp and row ID as the cursor.
 func assignedPage(r *http.Request) (int, any, any, error) {
 	limit := 50
 	if value := r.URL.Query().Get("limit"); value != "" {
@@ -79,7 +79,7 @@ func listAssignedTasks(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	}
 	rows, err := tx.QueryContext(r.Context(), `
 		SELECT `+taskFields+` FROM work_task t WHERE t.facility_id=$1
-		  AND t.state IN ('open','in_progress','awaiting_evidence')
+		  AND effective_task_state(t) IN ('open','in_progress','awaiting_evidence')
 		  AND ($3::timestamptz IS NULL OR (t.due_at,t.id)>($3,$4::uuid))
 		  AND `+taskAssignedSQL+`
 		  AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)
@@ -212,6 +212,13 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, ve
 			return siteCommandResult{}, problem(409, "task_already_acknowledged")
 		}
 		state = "in_progress"
+	case "resolve":
+		releaseFollowUp := item.Context == "booking" && (item.Kind == "displacement_follow_up" || item.Kind == "patient_follow_up")
+		moveFollowUp := item.Context == "opening" && (item.Kind == "move_follow_up" || item.Kind == "move_withdrawal_follow_up")
+		if !releaseFollowUp && !moveFollowUp {
+			return siteCommandResult{}, problem(422, "task_requires_workflow_evidence")
+		}
+		state = "resolved"
 	case "handover":
 		owner = strings.ToLower(input.OwnerStaffID)
 	case "escalate":
@@ -222,7 +229,7 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a Actor, id, caseID string, ve
 	default:
 		return siteCommandResult{}, problem(422, "invalid_task_action")
 	}
-	if input.Action != "acknowledge" {
+	if input.Action == "handover" || input.Action == "escalate" {
 		assignee := Actor{FacilityID: a.FacilityID, StaffID: owner}
 		if owner == a.StaffID {
 			return siteCommandResult{}, problem(422, "invalid_task_owner")

@@ -26,11 +26,14 @@ GRANT EXECUTE ON FUNCTION require_site_action(uuid,text,text) TO :"runtime_role"
 GRANT EXECUTE ON FUNCTION staff_allowed(uuid,text,text,uuid), lock_import_session(uuid,uuid),
     lock_import_links(uuid,uuid,text,jsonb) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION source_reviewer_allowed(uuid,uuid), lock_source_identity(uuid,uuid,uuid), lock_readiness_source(text), has_task_role(uuid,text,uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION effective_task_state(work_task) TO :"runtime_role";
 GRANT SELECT, INSERT ON roster_upload TO :"runtime_role";
 -- Hold the current booking, site policy and source settings during a funding decision.
 GRANT EXECUTE ON FUNCTION lock_funding_list(uuid,uuid,text) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_opening_funding(uuid,text) TO :"runtime_role";
-GRANT EXECUTE ON FUNCTION lock_offer_context(uuid,uuid,uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION lock_offer_context(uuid,uuid,uuid),
+    has_other_current_booking(uuid,uuid,uuid) TO :"runtime_role";
+GRANT EXECUTE ON FUNCTION ensure_release_follow_up(uuid,uuid,uuid,boolean) TO :"runtime_role";
 GRANT EXECUTE ON FUNCTION lock_outcome_source_epoch(uuid) TO :"runtime_role";
 GRANT SELECT ON opening_review TO :"runtime_role";
 
@@ -44,7 +47,7 @@ GRANT SELECT, INSERT ON person, source_entity, identity_link_revision, source_ob
     move_reconciliation, contact_hold, contact_hold_release, contact_attempt, contact_outcome,
     operative_register_entry, operative_register_revision, case_displacement, slot_disposition,
     reporting_cohort, reporting_cohort_session, reporting_cohort_case, report_run, report_measure, finance_posting, command_receipt,
-    inbox_event TO :"runtime_role";
+    finance_settlement, inbox_event TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE ON operative_case, case_assignment, work_task, source_issue, opening, offer,
     booking_move, offer_person_claim, offer_resource_claim, outcome_discrepancy TO :"runtime_role";
 GRANT SELECT, INSERT, UPDATE (revoked_at) ON staff_session TO :"runtime_role";

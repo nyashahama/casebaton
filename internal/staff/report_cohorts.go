@@ -130,7 +130,7 @@ func listReportCohorts(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, problem(http.StatusBadRequest, "invalid_report_cohort_cursor")
 	}
 	var page json.RawMessage
-	if err := tx.QueryRowContext(r.Context(), listReportCohortsSQL, a.FacilityID, after, sessionReportMethod).Scan(&page); err != nil {
+	if err := tx.QueryRowContext(r.Context(), listReportCohortsSQL, a.FacilityID, after, readableSessionReportMethods).Scan(&page); err != nil {
 		return Reply{}, err
 	}
 	if err := auditAccess(r, tx, a, "reporting_cohort", "allowed"); err != nil {
@@ -176,7 +176,7 @@ const listReportCohortsSQL = `
 		LEFT JOIN reporting_cohort cursor ON (cursor.facility_id,cursor.id)=(c.facility_id,nullif($2,'')::uuid)
 		LEFT JOIN LATERAL (
 			SELECT id,revision,source_as_of FROM report_run
-			WHERE (facility_id,cohort_id)=(c.facility_id,c.id) AND left(method_ref,length($3)+1)=$3 || '/'
+			WHERE (facility_id,cohort_id)=(c.facility_id,c.id) AND (` + reportMethodNameSQL + `)=ANY($3::text[])
 			ORDER BY revision DESC LIMIT 1
 		) r ON true
 		WHERE c.facility_id=$1 AND ($2='' OR (c.defined_at,c.id)<(cursor.defined_at,cursor.id))

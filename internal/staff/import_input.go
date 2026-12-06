@@ -249,7 +249,9 @@ func parseImportRows(raw []byte, manifest importManifest) ([]importRow, *importP
 		if fields[9] != "left" && fields[9] != "right" {
 			return nil, &importProblem{Code: "invalid_side", Record: record, Field: "side", candidate: &row}
 		}
-		if fields[10] != "booked" && fields[10] != "cancelled" {
+		switch fields[10] {
+		case "booked", "cancelled", "deferred":
+		default:
 			return nil, &importProblem{Code: "invalid_state", Record: record, Field: "state", candidate: &row}
 		}
 		row.Start, row.End = start, end

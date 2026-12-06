@@ -21,6 +21,7 @@ CHAPTERS = [
     ("architecture", "design/architecture.md", "System architecture"),
     ("records", "design/records.md", "Records and invariants"),
     ("interfaces", "design/interfaces.md", "Interfaces and contracts"),
+    ("backend-api", "docs/backend-api.md", "Backend API integration"),
     ("access-safety", "design/access-safety.md", "Access and clinical safety"),
     ("operations", "design/operations.md", "Deployment and operations"),
     ("evaluation", "design/evaluation.md", "Evaluation and delivery"),

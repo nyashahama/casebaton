@@ -17,7 +17,7 @@ func TestOpeningWorkflow(t *testing.T) {
 	fundingTestExec(t, admin, `
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 		SELECT id(1),id(12),capability,'theatre_lead','facility',id(13),now()
-		FROM unnest(ARRAY['record_release_follow_up','approve_opening','withdraw_opening']) capability;
+		FROM unnest(ARRAY['record_release_follow_up','approve_opening','withdraw_opening','manage_task','view_case']) capability;
 	`)
 	handler := Handler(runtime, LocalSite{
 		FacilityID: fundingTestID(1), FacilityCode: "F1",
@@ -97,6 +97,10 @@ func TestOpeningWorkflow(t *testing.T) {
 	}
 
 	// A second staff decision confirms the capacity and names the supporting record.
+	taskPath := "/tasks/" + followUp["taskId"].(string)
+	task := call("GET", taskPath, "", "", "", leadCookie, leadCSRF, 200)
+	call("POST", taskPath+"/actions", `{"action":"resolve","reason":"hospital-follow-up/FU-28"}`,
+		"completed-follow-up", "", leadCookie, leadCSRF, 200, fmt.Sprintf(`"%.0f"`, task["version"]))
 	observed := time.Now().UTC().Add(-time.Minute).Format(time.RFC3339)
 	cutoff := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
 	openingBody := fmt.Sprintf(`{"followUpTaskId":%q,"bookingObservationId":%q,"resourceCheckRef":"resources-50","observedAt":%q,"usableUntil":%q}`,

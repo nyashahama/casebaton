@@ -7,59 +7,53 @@ import (
 	"strings"
 )
 
+// Prefer the specific record when the route has one, then its parent for collection reads.
+var auditPathKeys = map[string][]string{
+	"case":                   {"case"},
+	"roster_import":          {"import"},
+	"opening":                {"opening"},
+	"offer":                  {"offer"},
+	"case_export":            {"export"},
+	"booking_move":           {"move"},
+	"contact_attempt":        {"move"},
+	"contact_outcome":        {"attempt"},
+	"booking":                {"booking"},
+	"work_task":              {"task", "booking"},
+	"source_observation":     {"source"},
+	"source_issue":           {"issue", "source"},
+	"identity_link_revision": {"entity", "source"},
+	"recovery":               {"review"},
+}
+
 // Record the staff member and the record they opened. Keep form values out of the audit.
 func auditAccess(r *http.Request, tx *sql.Tx, a Actor, kind, outcome string) error {
-	action := "read"
-	if r.Method == http.MethodPost {
-		action = "submit"
-	}
 	ref := kind
 	switch {
 	case r.PathValue("facility") != a.FacilityCode:
 		ref = "other_facility"
-	case kind == "case" || kind == "roster_import":
-		id := r.PathValue("case")
-		if kind == "roster_import" {
-			id = r.PathValue("import")
-		}
-		if fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "opening":
-		if id := r.PathValue("opening"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "offer":
-		if id := r.PathValue("offer"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "case_export":
-		if id := r.PathValue("export"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "booking_move" || kind == "contact_attempt":
-		if id := r.PathValue("move"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "contact_outcome":
-		if id := r.PathValue("attempt"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
-	case kind == "booking":
-		if id := r.PathValue("booking"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
 	case kind == "command_receipt":
 		// Staff can choose a receipt key. A digest links attempts without storing their text.
 		ref = hex.EncodeToString(digest(r.Header.Get("Idempotency-Key")))
-	case kind == "source_observation":
-		if id := r.PathValue("source"); fundingUUID.MatchString(id) {
-			ref = strings.ToLower(id)
-		}
 	case kind == "session_report":
 		ref = sessionReportAuditRef(r)
 	case kind == "worklist":
 		ref = hex.EncodeToString(digest(r.URL.Query().Get("sessionId")))
+	default:
+		for _, key := range auditPathKeys[kind] {
+			if id := r.PathValue(key); fundingUUID.MatchString(id) {
+				ref = strings.ToLower(id)
+				break
+			}
+		}
+	}
+	return auditRecordAccess(r, tx, a, kind, ref, outcome)
+}
+
+func auditRecordAccess(r *http.Request, tx *sql.Tx, a Actor, kind, ref, outcome string) error {
+	action := "read"
+	lookup := kind == "identity_link_revision" && r.PathValue("entity") == ""
+	if r.Method == http.MethodPost && kind != "command_receipt" && !lookup {
+		action = "submit"
 	}
 	_, err := tx.ExecContext(r.Context(), `
 		INSERT INTO audit_event (facility_id,principal_id,purpose,action,object_kind,object_ref,outcome,correlation_id)

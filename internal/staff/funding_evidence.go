@@ -88,6 +88,9 @@ func recordEvidence(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		if prior.CaseID != caseID || versionErr != nil || prior.Version != expected || !validBody || !bytes.Equal(prior.Digest, digest[:]) {
 			return Reply{}, problem(409, "key_reused")
 		}
+		if err := auditAccess(r, tx, a, "command_receipt", "allowed"); err != nil {
+			return Reply{}, err
+		}
 		return Reply{Status: http.StatusOK, Body: prior.Result}, nil
 	}
 	if versionErr != nil {

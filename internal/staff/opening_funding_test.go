@@ -147,3 +147,86 @@ func TestOpeningFundingSeparatesMondayFromWednesday(t *testing.T) {
 		t.Fatalf("withdrawn opening remained funded: %v", unavailable)
 	}
 }
+
+func TestOpeningReleasedBookingSuspendsItsReadinessTasks(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	seedCandidateOpening(t, admin)
+	liaison := openingTestCall(t, runtime, "liaison")
+	path := "/cases/" + fundingTestID(41)
+	bookingPath := path + "?bookingId=" + fundingTestID(61)
+	openingPath := path + "?openingId=" + fundingTestID(805)
+	observed := time.Now().UTC().Add(-time.Minute).Truncate(time.Minute).Format(time.RFC3339)
+	saveProof := func(url, replacement, key string) map[string]any {
+		t.Helper()
+		current := liaison("GET", url, "", "", "", 200)
+		body := fundingTestProof(t, current["bookingDate"].(string), observed, key)
+		body = strings.Replace(body, `"bookingId":"`+fundingTestID(60)+`"`, replacement, 1)
+		saved := liaison("POST", path+"/evidence", body, fmt.Sprintf(`"%.0f"`, current["caseVersion"]), key, 200)
+		if saved["fundingStatus"] != "verified" {
+			t.Fatalf("expected a verified funding task: %v", saved)
+		}
+		return saved
+	}
+	booking := saveProof(bookingPath, fmt.Sprintf(`"bookingId":%q`, fundingTestID(61)), "booking-funding")
+	opening := saveProof(openingPath, fmt.Sprintf(`"openingId":%q,"openingVersion":1`, fundingTestID(805)), "opening-funding")
+	publish := func(observation int, state string) {
+		t.Helper()
+		fundingTestExec(t, admin, fmt.Sprintf(`
+			INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,source_observation_id,room_id,
+			    surgeon_id,slot,listed_procedure,listed_side,disposition)
+			SELECT facility_id,fixture.id(%d),booking_id,case_id,session_id,source_observation_id,room_id,
+			       surgeon_id,slot,listed_procedure,listed_side,'%s'
+			FROM booking_observation WHERE booking_observation.id=id(71);
+			UPDATE booking SET current_observation_id=id(%d) WHERE booking.id=id(61);
+		`, observation, state, observation))
+	}
+	state := func(taskID any) (string, *string) {
+		t.Helper()
+		var status string
+		var evidence *string
+		if err := admin.QueryRowContext(t.Context(), "SELECT state,evidence_id FROM casebaton.work_task WHERE id=$1", taskID).Scan(&status, &evidence); err != nil {
+			t.Fatal(err)
+		}
+		return status, evidence
+	}
+	fundingTestExec(t, admin, `
+		INSERT INTO work_task (facility_id,id,case_id,booking_id,requirement_kind,context_kind,owner_staff_id,due_at,state)
+		VALUES (id(1),id(875),id(41),id(61),'clinical','booking',id(13),slot_start(2),'in_progress')
+	`)
+	publish(870, "cancelled")
+	if status, _ := state(fundingTestID(875)); status != "withdrawn" {
+		t.Errorf("released booking still has a clinical task in state %s", status)
+	}
+	if status, proof := state(booking["taskId"]); status != "withdrawn" || proof == nil {
+		t.Fatalf("released booking funding = %s, historical proof = %v", status, proof)
+	}
+	queue := liaison("GET", "/worklist?sessionId=S13", "", "", "", 200)
+	if items, ok := queue["items"].([]any); !ok || len(items) != 0 {
+		t.Fatalf("released booking still needs verification on the worklist: %v", queue)
+	}
+	if status, proof := state(opening["taskId"]); status != "resolved" || proof == nil {
+		t.Fatalf("separate opening funding changed to %s, proof = %v", status, proof)
+	}
+	publish(871, "cancelled")
+	publish(872, "booked")
+	if status, _ := state(fundingTestID(875)); status != "open" {
+		t.Errorf("reinstated booking clinical task = %s", status)
+	}
+	if status, proof := state(booking["taskId"]); status != "open" || proof != nil {
+		t.Fatalf("reinstated booking funding = %s, current proof = %v", status, proof)
+	}
+	var states string
+	err := admin.QueryRowContext(t.Context(), "SELECT string_agg(state,',' ORDER BY version) FROM casebaton.task_revision WHERE task_id=$1", booking["taskId"]).Scan(&states)
+	if err != nil || states != "open,resolved,withdrawn,open" {
+		t.Fatalf("funding task history = %q: %v", states, err)
+	}
+	fundingTestExec(t, admin, `
+		UPDATE work_task SET state='withdrawn',reason='review withdrawn by liaison',changed_by=id(11)
+		WHERE (facility_id,booking_id,requirement_kind)=(id(1),id(61),'funding');
+	`)
+	publish(873, "deferred")
+	publish(874, "booked")
+	if status, _ := state(booking["taskId"]); status != "withdrawn" {
+		t.Fatalf("reinstatement updated a manually withdrawn task: %s", status)
+	}
+}
