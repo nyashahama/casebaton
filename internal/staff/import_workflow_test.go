@@ -270,12 +270,15 @@ func TestImportWorkflow(t *testing.T) {
 	if err != nil || count != 1 || deputy != fundingTestID(13) || version != 1 {
 		t.Fatalf("release must have one task with the deputy as escalation owner: %d %s %d %v", count, deputy, version, err)
 	}
-	// Record a witnessed closure directly. The staff action route has no closure command for release tasks.
-	if _, err := tasks.ExecContext(ctx, "UPDATE work_task SET state='resolved',reason='patient follow-up complete' WHERE id=$1", taskID); err != nil {
+	if err := tasks.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	if err := tasks.Commit(); err != nil {
-		t.Fatal(err)
+	taskPath := "/tasks/" + taskID.(string) + "/actions"
+	closeBody := `{"action":"resolve","reason":"hospital-follow-up/FU-62"}`
+	closed := booker("POST", taskPath, closeBody, `"1"`, "witnessed-follow-up", 200)
+	recovered := booker("POST", taskPath, closeBody, `"1"`, "witnessed-follow-up", 200)
+	if closed["state"] != "resolved" || recovered["commandId"] != closed["commandId"] {
+		t.Fatalf("failed to record and recover patient follow-up: %v %v", closed, recovered)
 	}
 
 	same := submit(11, "DR5", "same-release-new-file", false, "cancelled")
@@ -287,10 +290,10 @@ func TestImportWorkflow(t *testing.T) {
 	reinstated := submit(12, "DR5", "reinstate-booking", false)
 	runWorker()
 	checkStatus(reinstated.ImportID, "published", "", 12)
-	latest := submit(13, "DR5", "cancel-reinstated-booking", false, "cancelled")
+	latest := submit(13, "DR5", "defer-reinstated-booking", false, "deferred")
 	runWorker()
 	checkStatus(latest.ImportID, "published", "", 13)
-	if _, later := confirmRelease("confirm-later-release"); later["taskId"] != taskID || later["state"] != "open" {
+	if _, later := confirmRelease("confirm-later-release"); later["taskId"] != taskID || later["state"] != "open" || later["disposition"] != "deferred" {
 		t.Fatalf("a later release must reopen the same task: %v", later)
 	}
 	history, err := beginFacility(ctx, db, a.FacilityID)

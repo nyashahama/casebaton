@@ -2,6 +2,7 @@ package staff
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -75,6 +76,18 @@ func TestOpeningWithdrawalClosesUnsubmittedMove(t *testing.T) {
 		t.Fatalf("unsubmitted move needs withdrawal and an owned follow-up: %v", detail)
 	}
 	assertMoveClaims(t, admin, 0, 0)
+	fundingTestExec(t, admin, `
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+		VALUES (id(1),id(12),'manage_task','theatre_lead','facility',id(13),now())
+	`)
+	booker := openingTestCall(t, runtime, "booker")
+	taskPath := "/tasks/" + detail["followUpTaskId"].(string)
+	task := booker("GET", taskPath, "", "", "", 200)
+	closed := booker("POST", taskPath+"/actions", `{"action":"resolve","reason":"hospital-follow-up/FU-57"}`,
+		fmt.Sprintf(`"%.0f"`, task["version"]), "withdrawal-followed-up", 200)
+	if closed["state"] != "resolved" {
+		t.Fatalf("withdrawal follow-up still outstanding: %v", closed)
+	}
 }
 
 func TestOpeningWithdrawalKeepsSubmittedMoveUnderReview(t *testing.T) {

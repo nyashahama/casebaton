@@ -44,6 +44,7 @@ func TestOpeningAssignedWork(t *testing.T) {
 	checkAuditAccess(t, admin, 11, "read", "work_task", fundingTestID(100), "allowed")
 	checkAuditAccess(t, admin, 10, "read", "work_task", fundingTestID(100), "unavailable")
 	path := taskPath + "/actions"
+	liaison("POST", path, `{"action":"resolve","reason":"phone review"}`, version, "cannot-clear-funding", 422)
 	ack := `{"action":"acknowledge","reason":"reviewed the assigned work"}`
 	clerk("POST", path, ack, version, "unassigned", 404)
 	saved := liaison("POST", path, ack, version, "ack", 200)

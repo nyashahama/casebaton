@@ -81,7 +81,7 @@ func insertOpening(r *http.Request, tx *sql.Tx, a Actor, input openingApproval) 
 	err := tx.QueryRowContext(ctx, `
 		SELECT booking_id FROM work_task
 		WHERE (facility_id,id)=($1,$2) AND requirement_kind IN ('displacement_follow_up','patient_follow_up')
-		  AND context_kind='booking' AND state IN ('open','in_progress','awaiting_evidence')
+		  AND context_kind='booking' AND state<>'withdrawn'
 	`, a.FacilityID, input.TaskID).Scan(&bookingID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return siteCommandResult{}, problem(http.StatusNotFound, "follow_up_unavailable")
@@ -95,7 +95,7 @@ func insertOpening(r *http.Request, tx *sql.Tx, a Actor, input openingApproval) 
 	}
 	// Guard the task after locking the session and case. A withdrawn task can't support the opening.
 	err = tx.QueryRowContext(ctx, `
-		SELECT id FROM work_task WHERE (facility_id,id)=($1,$2) AND state IN ('open','in_progress','awaiting_evidence') FOR SHARE
+		SELECT id FROM work_task WHERE (facility_id,id)=($1,$2) AND state<>'withdrawn' FOR SHARE
 	`, a.FacilityID, input.TaskID).Scan(&input.TaskID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return siteCommandResult{}, problem(http.StatusConflict, "follow_up_changed")

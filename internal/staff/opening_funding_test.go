@@ -148,7 +148,7 @@ func TestOpeningFundingSeparatesMondayFromWednesday(t *testing.T) {
 	}
 }
 
-func TestOpeningReleasedBookingSuspendsOnlyItsFunding(t *testing.T) {
+func TestOpeningReleasedBookingSuspendsItsReadinessTasks(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
 	seedCandidateOpening(t, admin)
 	liaison := openingTestCall(t, runtime, "liaison")
@@ -189,7 +189,14 @@ func TestOpeningReleasedBookingSuspendsOnlyItsFunding(t *testing.T) {
 		}
 		return status, evidence
 	}
+	fundingTestExec(t, admin, `
+		INSERT INTO work_task (facility_id,id,case_id,booking_id,requirement_kind,context_kind,owner_staff_id,due_at,state)
+		VALUES (id(1),id(875),id(41),id(61),'clinical','booking',id(13),slot_start(2),'in_progress')
+	`)
 	publish(870, "cancelled")
+	if status, _ := state(fundingTestID(875)); status != "withdrawn" {
+		t.Errorf("released booking still has a clinical task in state %s", status)
+	}
 	if status, proof := state(booking["taskId"]); status != "withdrawn" || proof == nil {
 		t.Fatalf("released booking funding = %s, historical proof = %v", status, proof)
 	}
@@ -202,6 +209,9 @@ func TestOpeningReleasedBookingSuspendsOnlyItsFunding(t *testing.T) {
 	}
 	publish(871, "cancelled")
 	publish(872, "booked")
+	if status, _ := state(fundingTestID(875)); status != "open" {
+		t.Errorf("reinstated booking clinical task = %s", status)
+	}
 	if status, proof := state(booking["taskId"]); status != "open" || proof != nil {
 		t.Fatalf("reinstated booking funding = %s, current proof = %v", status, proof)
 	}

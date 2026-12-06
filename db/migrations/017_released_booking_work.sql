@@ -1,51 +1,5 @@
 SET LOCAL search_path = casebaton, public;
 
--- The old importer and release command used different kinds for the same booking work.
--- Archive the active duplicate, but retain both IDs and earlier revisions.
-ALTER TABLE work_task NO FORCE ROW LEVEL SECURITY;
-DO $$
-DECLARE
-    site uuid;
-BEGIN
-    FOR site IN SELECT DISTINCT facility_id FROM work_task WHERE context_kind='booking'
-    LOOP
-        PERFORM set_config('app.facility',site::text,true);
-
-        UPDATE work_task legacy SET state='withdrawn',changed_by=NULL,reason='duplicate release follow-up'
-        WHERE legacy.facility_id=site AND legacy.context_kind='booking'
-          AND legacy.requirement_kind='patient_follow_up'
-          AND legacy.state IN ('open','in_progress','awaiting_evidence')
-          AND EXISTS (
-              SELECT FROM work_task current
-              WHERE (current.facility_id,current.booking_id)=(legacy.facility_id,legacy.booking_id)
-                AND current.requirement_kind='displacement_follow_up' AND current.context_kind='booking'
-          );
-
-        -- Old imports gave both responsibilities to the source owner. Keep any manual handover.
-        UPDATE work_task legacy SET escalation_owner_id=src.deputy_id
-        FROM booking b
-        JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
-        JOIN source_observation proof ON (proof.facility_id,proof.id)=(o.facility_id,o.source_observation_id)
-        JOIN source_epoch ep ON (ep.facility_id,ep.id)=(proof.facility_id,proof.epoch_id)
-        JOIN source_system src ON (src.facility_id,src.id)=(ep.facility_id,ep.source_id)
-        JOIN task_revision first ON first.facility_id=b.facility_id AND first.version=1
-        WHERE (legacy.facility_id,legacy.booking_id,legacy.id)=(b.facility_id,b.id,first.task_id)
-          AND legacy.facility_id=site AND legacy.requirement_kind='patient_follow_up'
-          AND legacy.state IN ('open','in_progress','awaiting_evidence')
-          AND legacy.escalation_owner_id=first.owner_staff_id
-          AND legacy.escalation_owner_id IS DISTINCT FROM src.deputy_id;
-
-        UPDATE work_task t SET state='withdrawn',changed_by=NULL,reason='booking_released'
-        FROM booking b
-        JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
-        WHERE (t.facility_id,t.booking_id)=(b.facility_id,b.id) AND t.facility_id=site
-          AND t.requirement_kind='funding' AND t.state<>'withdrawn'
-          AND o.disposition IN ('cancelled','deferred');
-    END LOOP;
-END
-$$;
-ALTER TABLE work_task FORCE ROW LEVEL SECURITY;
-
 CREATE FUNCTION ensure_release_follow_up(facility_key uuid, observation_key uuid, actor uuid, new_release boolean)
 RETURNS work_task LANGUAGE plpgsql SET search_path = pg_catalog, casebaton, pg_temp AS $$
 DECLARE
@@ -87,6 +41,61 @@ END;
 $$;
 REVOKE ALL ON FUNCTION ensure_release_follow_up(uuid,uuid,uuid,boolean) FROM PUBLIC;
 
+-- The old importer and release command used different kinds for the same booking work.
+-- Archive the active duplicate, but retain both IDs and earlier revisions.
+-- Only the owner needs to enumerate facilities. All patient and task rows retain forced RLS.
+ALTER TABLE facility NO FORCE ROW LEVEL SECURITY;
+DO $$
+DECLARE
+    site uuid;
+BEGIN
+    FOR site IN SELECT id FROM facility
+    LOOP
+        PERFORM set_config('app.facility',site::text,true);
+
+        PERFORM ensure_release_follow_up(site,o.id,proof.observed_by,false)
+        FROM booking b
+        JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
+        JOIN source_observation proof ON (proof.facility_id,proof.id)=(o.facility_id,o.source_observation_id)
+        WHERE b.facility_id=site AND o.disposition IN ('cancelled','deferred')
+          AND NOT EXISTS (SELECT FROM work_task t WHERE (t.facility_id,t.booking_id)=(b.facility_id,b.id)
+              AND t.requirement_kind IN ('displacement_follow_up','patient_follow_up'));
+
+        UPDATE work_task legacy SET state='withdrawn',changed_by=NULL,reason='duplicate release follow-up'
+        WHERE legacy.facility_id=site AND legacy.context_kind='booking'
+          AND legacy.requirement_kind='patient_follow_up'
+          AND legacy.state IN ('open','in_progress','awaiting_evidence')
+          AND EXISTS (
+              SELECT FROM work_task current
+              WHERE (current.facility_id,current.booking_id)=(legacy.facility_id,legacy.booking_id)
+                AND current.requirement_kind='displacement_follow_up' AND current.context_kind='booking'
+          );
+
+        -- Old imports gave both responsibilities to the source owner. Keep any manual handover.
+        UPDATE work_task legacy SET escalation_owner_id=src.deputy_id
+        FROM booking b
+        JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
+        JOIN source_observation proof ON (proof.facility_id,proof.id)=(o.facility_id,o.source_observation_id)
+        JOIN source_epoch ep ON (ep.facility_id,ep.id)=(proof.facility_id,proof.epoch_id)
+        JOIN source_system src ON (src.facility_id,src.id)=(ep.facility_id,ep.source_id)
+        JOIN task_revision first ON first.facility_id=b.facility_id AND first.version=1
+        WHERE (legacy.facility_id,legacy.booking_id,legacy.id)=(b.facility_id,b.id,first.task_id)
+          AND legacy.facility_id=site AND legacy.requirement_kind='patient_follow_up'
+          AND legacy.state IN ('open','in_progress','awaiting_evidence')
+          AND legacy.escalation_owner_id=first.owner_staff_id
+          AND legacy.escalation_owner_id IS DISTINCT FROM src.deputy_id;
+
+        UPDATE work_task t SET state='withdrawn',changed_by=NULL,reason='booking_released'
+        FROM booking b
+        JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
+        WHERE (t.facility_id,t.booking_id)=(b.facility_id,b.id) AND t.facility_id=site
+          AND t.requirement_kind IN ('funding','clinical','anaesthesia','resources') AND t.state<>'withdrawn'
+          AND o.disposition IN ('cancelled','deferred');
+    END LOOP;
+END
+$$;
+ALTER TABLE facility FORCE ROW LEVEL SECURITY;
+
 CREATE FUNCTION apply_released_booking_work() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, casebaton, pg_temp AS $$
 DECLARE
@@ -105,18 +114,20 @@ BEGIN
     IF after_state IN ('cancelled','deferred') THEN
         PERFORM ensure_release_follow_up(NEW.facility_id,NEW.current_observation_id,observed_by,before_state='booked');
         UPDATE work_task SET state='withdrawn',changed_by=NULL,reason='booking_released'
-        WHERE (facility_id,booking_id,requirement_kind)=(NEW.facility_id,NEW.id,'funding')
+        WHERE (facility_id,booking_id)=(NEW.facility_id,NEW.id)
+          AND requirement_kind IN ('funding','clinical','anaesthesia','resources')
           AND state<>'withdrawn';
     ELSIF after_state='booked' AND before_state IN ('cancelled','deferred') THEN
         UPDATE work_task SET state='open',evidence_id=NULL,due_at=after_due,reason='booking_reinstated'
-        WHERE (facility_id,booking_id,requirement_kind)=(NEW.facility_id,NEW.id,'funding')
+        WHERE (facility_id,booking_id)=(NEW.facility_id,NEW.id)
+          AND requirement_kind IN ('funding','clinical','anaesthesia','resources')
           AND state='withdrawn' AND reason='booking_released' AND changed_by IS NULL;
     END IF;
     RETURN NULL;
 END;
 $$;
 
--- Suspend released booking work before the existing funding evidence recheck runs.
+-- Suspend released booking work before the funding and clinical evidence rechecks run.
 CREATE TRIGGER booking_release_work AFTER UPDATE OF current_observation_id ON booking
 FOR EACH ROW WHEN (OLD.current_observation_id IS DISTINCT FROM NEW.current_observation_id)
 EXECUTE FUNCTION apply_released_booking_work();
