@@ -84,7 +84,7 @@ type offerCandidate struct {
 	higherPriority    bool
 }
 
-func readOfferCandidate(ctx context.Context, tx *sql.Tx, a Actor, openingID string, version int64, caseID, policyID string, policy candidatePolicy) (offerCandidate, error) {
+func readOfferCandidate(ctx context.Context, tx *sql.Tx, a Actor, openingID string, version int64, caseID, policyID string, policy candidatePolicy, exceptOfferID any) (offerCandidate, error) {
 	var c offerCandidate
 	requirements, err := json.Marshal(policy.Requirements)
 	if err != nil {
@@ -92,7 +92,7 @@ func readOfferCandidate(ctx context.Context, tx *sql.Tx, a Actor, openingID stri
 	}
 	var blockers, proof []byte
 	err = tx.QueryRowContext(ctx, offerCandidateSQL, a.FacilityID, openingID, nil, policyID, policy.PriorityOrder,
-		requirements, version, caseID).Scan(&c.caseVersion, &c.personID, &c.permissionID, &c.permissionVersion,
+		requirements, version, exceptOfferID, caseID).Scan(&c.caseVersion, &c.personID, &c.permissionID, &c.permissionVersion,
 		&c.bookingID, &c.originID, &c.destinationID, &blockers, &proof, &c.higherPriority)
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, problem(http.StatusUnprocessableEntity, "candidate_not_eligible")
@@ -161,7 +161,7 @@ func insertOffer(ctx context.Context, tx *sql.Tx, a Actor, openingID string, ver
 		return siteCommandResult{}, problem(http.StatusUnprocessableEntity, "offer_window_required")
 	}
 
-	candidate, err := readOfferCandidate(ctx, tx, a, openingID, version, input.CaseID, policyID, policy)
+	candidate, err := readOfferCandidate(ctx, tx, a, openingID, version, input.CaseID, policyID, policy, nil)
 	if err != nil {
 		return siteCommandResult{}, err
 	}

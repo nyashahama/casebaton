@@ -22,6 +22,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/openings/{opening}/candidates", s.withStaff("opening", listOpeningCandidates))
 	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/offers", s.withStaff("opening", createOffer))
 	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/withdrawals", s.withStaff("opening", withdrawOpening))
+	s.mux.HandleFunc("GET "+prefix+"/offers/{offer}", s.withStaff("offer", offerDetail))
+	s.mux.HandleFunc("POST "+prefix+"/offers/{offer}/responses", s.withStaff("offer", respondOffer))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", reservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -40,6 +42,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return reserveReceipt(r, tx, a)
 		case createOfferOperation:
 			return readOfferReceipt(r, tx, a, createOfferOperation)
+		case respondOfferOperation:
+			return readOfferReceipt(r, tx, a, respondOfferOperation)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}

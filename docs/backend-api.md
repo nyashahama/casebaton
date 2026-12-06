@@ -111,6 +111,26 @@ The command requires `create_offer`, case access, and a site with offers enabled
 
 A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version`, `expiresAt` and `commandId`. Recover it with `Command-Operation: create_offer`. Refresh on `412 version_changed`, `409 higher_priority_candidate` or `409 resource_claimed`. A same-key retry replays the receipt. The offer is a local reservation and the hospital booking stays in place.
 
+## Record an offer response
+
+Use `GET /offers/{offerId}` for its saved state, expiry and version. Send the returned `ETag` as `If-Match` with `POST /offers/{offerId}/responses` and an `Idempotency-Key`. Reading requires either `create_offer` or `record_offer_response` at facility scope. Recording requires `record_offer_response`. Both also require current case access.
+
+```json
+{
+  "decision": "accepted",
+  "respondentRef": "patient-verified",
+  "authorityRef": "hospital-identity-check"
+}
+```
+
+The supported decisions are `accepted` and `declined`. Each requires a reference to the hospital's checks of who responded and their authority. The references stay in the database. Store the response even when the person declines.
+
+Acceptance checks the same permission, observations and evidence again. It creates one prepared move under the list source owner and keeps the existing claims. Decline releases the claims. In both cases the original booking stays in place.
+
+A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version` and `commandId`. Acceptance also returns `moveId`. Recover the saved result with `Command-Operation: record_offer_response`. Refresh on `412 version_changed` or `409 offer_state_changed`. A fresh command against an expired offer returns `409 offer_expired`. Acceptance returns `409 offer_no_longer_eligible` if the offer's permission, slots or evidence have changed.
+
+The local staff process checks for unanswered offers on startup and every second. It marks each due offer expired, releases its claims and writes one audit event under the offer-expiry service identity. A response after the database deadline is rejected even if the worker has yet to save the expiry.
+
 ## Record the patient's reserve choice
 
 Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.

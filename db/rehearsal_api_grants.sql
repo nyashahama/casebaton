@@ -3,12 +3,18 @@
 SET LOCAL search_path = casebaton, fixture, public;
 SET LOCAL app.facility = '00000000-0000-4000-8000-000000000001';
 
+-- Give expiry its own audit identity. This account cannot sign in as staff.
+INSERT INTO staff (facility_id,issuer,subject,principal_kind)
+VALUES (id(1),'urn:casebaton:service','offer-expiry','service')
+ON CONFLICT (facility_id,issuer,subject) DO NOTHING;
+
 INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 SELECT id(1),id(g.staff_number),g.capability,g.role_code,'facility',id(13),now()
 FROM (VALUES
     (10,'record_reserve_permission','theatre_clerk'),
     (10,'review_opening_candidates','theatre_clerk'),
     (10,'create_offer','theatre_clerk'),
+    (10,'record_offer_response','theatre_clerk'),
     (12,'record_release_follow_up','theatre_lead'),
     (12,'approve_opening','theatre_lead'),
     (12,'withdraw_opening','theatre_lead'),

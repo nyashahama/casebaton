@@ -68,6 +68,9 @@ func run() error {
 	// The worker resumes imports saved by an earlier run of this process.
 	done := make(chan struct{})
 	go func() { defer close(done); work(ctx, db, site.FacilityID) }()
+	// Offer deadlines keep running when an import takes a long time.
+	expiryDone := make(chan struct{})
+	go func() { defer close(expiryDone); expireOffers(ctx, db, site.FacilityID) }()
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -78,6 +81,7 @@ func run() error {
 	err = srv.Serve(listener)
 	stop()
 	<-done
+	<-expiryDone
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
@@ -116,6 +120,24 @@ func work(ctx context.Context, db *sql.DB, site string) {
 		case <-ctx.Done():
 			return
 		case <-time.After(delay):
+		}
+	}
+}
+
+func expireOffers(ctx context.Context, db *sql.DB, site string) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for ctx.Err() == nil {
+		sweep, cancel := context.WithTimeout(ctx, 5*time.Second)
+		_, err := staff.ExpireDueOffers(sweep, db, site)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			log.Printf("offer expiry worker will retry (%T)", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
 		}
 	}
 }

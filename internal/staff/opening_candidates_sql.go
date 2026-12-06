@@ -37,9 +37,9 @@ WITH target AS MATERIALIZED (
                       AND (p.case_id=c.id OR p.session_id IN (o.session_id,origin.session_id))) THEN 'offers_paused' END,
             CASE WHEN has_contact_hold(c.facility_id,c.id) THEN 'contact_hold' END,
             CASE WHEN EXISTS (SELECT FROM offer_person_claim claim WHERE (claim.facility_id,claim.person_id)=(c.facility_id,c.person_id)
-                      AND claim.released_at IS NULL) THEN 'patient_claimed' END,
+                      AND claim.released_at IS NULL AND claim.offer_id IS DISTINCT FROM $8::uuid) THEN 'patient_claimed' END,
             CASE WHEN EXISTS (SELECT FROM offer_resource_claim claim WHERE claim.facility_id=c.facility_id
-                      AND claim.released_at IS NULL AND (
+                      AND claim.released_at IS NULL AND claim.offer_id IS DISTINCT FROM $8::uuid AND (
                           (claim.slot && o.slot AND ((claim.resource_kind='room' AND claim.resource_id=o.room_id)
                            OR (claim.resource_kind='surgeon' AND claim.resource_id=o.surgeon_id)))
                           OR (claim.slot && origin.slot AND ((claim.resource_kind='room' AND claim.resource_id=origin.room_id)
@@ -112,8 +112,8 @@ WITH target AS MATERIALIZED (
 const openingCandidatesSQL = openingEligibilitySQL + `
 , page AS (
     SELECT * FROM reviewed
-    WHERE $8::integer IS NULL OR (tier,waiting_since,id)>($8,$9::timestamptz,$10::uuid)
-    ORDER BY tier,waiting_since,id LIMIT $11
+    WHERE $9::integer IS NULL OR (tier,waiting_since,id)>($9,$10::timestamptz,$11::uuid)
+    ORDER BY tier,waiting_since,id LIMIT $12
 )
 SELECT o.version,o.usable_until,o.service_date::text,o.hold_reason,o.offers_enabled,o.observation_id,
        coalesce((SELECT jsonb_agg(jsonb_build_object(
@@ -135,5 +135,5 @@ SELECT c.version,c.person_id,c.permission_id,c.permission_version,c.booking_id,c
              AND cardinality(higher.blockers)=0
        )
 FROM reviewed c JOIN target o ON o.facility_id=c.facility_id
-WHERE c.id=$8
+WHERE c.id=$9
 `
