@@ -31,3 +31,23 @@ Expect `412 version_changed` if the observation has been replaced, `422 booking_
 A `201` returns `commandId`, `openingId`, `releaseId`, `sessionId`, `followUpTaskId`, `state`, `version` and `usableUntil`. The first version is `1` and the state is `staffed`. Receipt operation is `approve_opening`. Use `GET /openings/{openingId}` with the same grant for current state and the version ETag.
 
 Expect `409 capacity_occupied` for overlapping room or surgeon time, `422 capacity_needs_review` for a held source or an invalid capacity observation, and `422 invalid_cutoff` for a cutoff outside the allowed time.
+
+## Record the patient's reserve choice
+
+Use `GET /cases/{caseId}/reserve-permissions` for the current decision and case version. It returns `not_recorded` when no choice exists. Send the returned `ETag` in `If-Match` on `POST /cases/{caseId}/reserve-permissions`. Both routes require `record_reserve_permission` at facility scope and current access to the case.
+
+```json
+{
+  "decision": "opted_in",
+  "respondentRef": "patient-verified",
+  "authorityRef": "choice-check-7",
+  "channel": "phone",
+  "verifiedChannelRef": "hospital-channel-checked",
+  "preferredFrom": "2027-01-11",
+  "preferredThrough": "2027-02-11"
+}
+```
+
+Both preference dates are optional. When supplied, give both endpoints in the facility calendar. The supported channels are `phone`, `in_person` and `approved_message`. `restrictionsRef` can identify further preferences in the hospital record. The source references stay in the database.
+
+To record a withdrawal, send `decision: "withdrawn"`, `respondentRef` and `authorityRef`. The original booking stays in place. A `201` returns `commandId`, `caseId`, `caseVersion`, `permissionId`, `permissionVersion` and `decision`. Receipt operation is `record_reserve_permission`. Expect `428 version_required` when the version is missing, `412 version_changed` when it has advanced and `422 permission_evidence_required` when a required check is missing.
