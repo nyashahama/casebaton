@@ -23,13 +23,13 @@ func TestOpeningWorkflow(t *testing.T) {
 		FacilityID: fundingTestID(1), FacilityCode: "F1",
 		Accounts: map[string]string{"booker": "local-test", "clerk": "local-test"},
 	}, fstest.MapFS{})
+	send := staffHTTPTestClient(t, handler)
 	signIn := func(name string) (*http.Cookie, string) {
 		t.Helper()
 		login := httptest.NewRequest("POST", "http://localhost/v1/login",
 			strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"local-test"}`, name)))
 		login.Header.Set("Content-Type", "application/json")
-		reply := httptest.NewRecorder()
-		handler.ServeHTTP(reply, login)
+		reply := send(login)
 		if reply.Code != 200 || len(reply.Result().Cookies()) != 1 {
 			t.Fatalf("sign in as %s: %d", name, reply.Code)
 		}
@@ -49,8 +49,7 @@ func TestOpeningWorkflow(t *testing.T) {
 			request.Header.Set("If-Match", match[0])
 		}
 		request.AddCookie(cookie)
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
+		response := send(request)
 		if response.Code != status {
 			t.Fatalf("%s %s got %d, want %d. %s", method, path, response.Code, status, response.Body)
 		}
@@ -121,8 +120,7 @@ func TestOpeningWorkflow(t *testing.T) {
 			request.Header.Set("X-CSRF-Token", leadCSRF)
 			request.Header.Set("Idempotency-Key", key)
 			request.AddCookie(leadCookie)
-			response := httptest.NewRecorder()
-			handler.ServeHTTP(response, request)
+			response := send(request)
 			results <- attempt{key, response}
 		}()
 	}

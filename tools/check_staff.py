@@ -2,23 +2,27 @@
 
 import argparse
 import contextlib
+import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from dev_db import APP_USER, MIGRATION_OWNER, ROOT, Cluster, postgres_bin
 from staff_rehearsal import DATABASE, prepare, write_accounts, write_samples
 
 
-def database_tests(cluster):
+def database_tests(cluster, route_log=None):
     # The import and funding tests write different scenarios. Each starts on its own copy.
     cluster.psql("postgres", "-qc", f"CREATE DATABASE import_check TEMPLATE {DATABASE}")
     env = cluster.environment("import_check", APP_USER)
     env["CASEBATON_IMPORT_TEST_DSN"] = f"host={cluster.socket} port=5432 dbname=import_check user={APP_USER}"
+    if route_log is not None:
+        env["CASEBATON_HTTP_ROUTE_LOG"] = str(route_log)
     subprocess.run(["go","test","-count=1","-run","^TestImport","./internal/staff"], env=env, cwd=ROOT, check=True)
 
     cluster.psql("postgres", "-qc", "CREATE ROLE casebaton_test_runtime LOGIN")
@@ -33,7 +37,56 @@ def database_tests(cluster):
         database = f"funding_check_{i}"
         cluster.psql("postgres","-qc",f"CREATE DATABASE {database} TEMPLATE funding_template")
         env = {**cluster.environment(database), "CASEBATON_FUNDING_TEST":"1"}
+        if route_log is not None:
+            env["CASEBATON_HTTP_ROUTE_LOG"] = str(route_log)
         subprocess.run(["go","test","-count=1","-run",f"^{name}$","./internal/staff"],cwd=ROOT,env=env,check=True)
+
+
+def api_routes():
+    staff = ROOT / "internal/staff"
+    routes = (staff / "routes.go").read_text()
+    prefix = re.search(r'const prefix = "([^"]+)"', routes).group(1)
+    patterns = {(method, prefix + suffix) for method, suffix in re.findall(
+        r'\.HandleFunc\("([A-Z]+) "\s*\+\s*prefix\s*\+\s*"([^"]+)"', routes)}
+    patterns.update(re.findall(r'\.HandleFunc\("([A-Z]+) (/v1/[^"]+)"', (staff / "server.go").read_text()))
+    return patterns
+
+
+def check_http_routes(route_log, patterns):
+    """Compare successful requests with the API routes declared by the server."""
+    statuses = {}
+    for line in route_log.read_text().splitlines():
+        route, code = line.split("\t")
+        method, template = route.split(" ", 1)
+        statuses.setdefault((method, template), set()).add(int(code))
+    missing = patterns - {route for route, codes in statuses.items() if any(200 <= code < 300 for code in codes)}
+    unlisted = statuses.keys() - patterns
+    for method, template in sorted(patterns):
+        observed = ", ".join(str(code) for code in sorted(statuses.get((method, template), ())))
+        print(f"{method} {template}  {observed or 'no response observed'}")
+    if missing or unlisted:
+        raise SystemExit(f"Endpoint proof incomplete. Missing success: {sorted(missing)}. Unlisted: {sorted(unlisted)}.")
+    print(f"PASS loopback HTTP contracts covered all {len(patterns)} API methods and routes.")
+
+
+def check_signed_out_routes(origin, patterns):
+    """Use the real server process to check the access boundary of every API route."""
+    for method, template in sorted(patterns):
+        route = re.sub(r"\{[^}]+\}", "00000000-0000-4000-8000-000000000000", template.replace("{facility}", "F1"))
+        data = b"{}"
+        code = "sign_in_required"
+        if route == "/v1/login":
+            data = b'{"username":"clerk","password":"wrong-test-password"}'
+            code = "invalid_login"
+        req = Request(origin + route, data=data if method == "POST" else None, method=method,
+                      headers={"Content-Type": "application/json"})
+        try:
+            with urlopen(req, timeout=5) as response:
+                raise AssertionError(f"Signed-out {method} {template} returned {response.status}")
+        except HTTPError as err:
+            if err.code != 401 or json.load(err) != {"code": code} or err.headers["Cache-Control"] != "no-store":
+                raise AssertionError(f"Signed-out {method} {template} returned an unexpected error") from err
+    print(f"PASS running staff binary protected all {len(patterns)} API methods and routes.")
 
 
 @contextlib.contextmanager
@@ -53,7 +106,9 @@ def staff_process(cluster, accounts):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--browser",action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--browser",action="store_true")
+    mode.add_argument("--contracts",action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(dir="/tmp",prefix="cb-staff-") as tmp:
         state = Path(tmp)
@@ -64,7 +119,15 @@ def main():
                 cluster.psql("postgres","-qc",f"CREATE ROLE {role} LOGIN")
             prepare(cluster)
             if not args.browser:
-                database_tests(cluster)
+                route_log = state / "api-routes.log" if args.contracts else None
+                database_tests(cluster, route_log)
+                if route_log is not None:
+                    patterns = api_routes()
+                    check_http_routes(route_log, patterns)
+                    accounts = state / "accounts.json"
+                    write_accounts(accounts)
+                    with staff_process(cluster, accounts) as origin:
+                        check_signed_out_routes(origin, patterns)
                 return
             accounts = state/"accounts.json"
             write_accounts(accounts)

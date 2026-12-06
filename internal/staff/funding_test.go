@@ -2,9 +2,7 @@ package staff
 
 import (
 	"database/sql"
-	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"os"
 	"testing"
 
@@ -16,36 +14,13 @@ func fundingTestID(n int) string {
 	return fmt.Sprintf("00000000-0000-4000-8000-%012d", n)
 }
 
-func testWorklist(t *testing.T, db *sql.DB, actor Actor, query string) map[string]any {
-	t.Helper()
-	req := httptest.NewRequest("GET", "/worklist?"+query, nil)
-	tx, err := beginFacility(t.Context(), db, actor.FacilityID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	reply, err := worklist(req, tx, actor)
-	if err != nil || reply.Status != 200 {
-		t.Fatalf("worklist: %v %v", reply, err)
-	}
-	data, err := json.Marshal(reply.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	return decoded
-}
-
 func TestFundingWorklist(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
-	clerk := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(10)}
-	liaison := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
-	args := "sessionId=S11&taskState=unresolved&limit=1"
+	clerk := openingTestCall(t, runtime, "clerk")
+	liaison := openingTestCall(t, runtime, "liaison")
+	path := "/worklist?sessionId=S11&taskState=unresolved&limit=1"
 
-	before := testWorklist(t, runtime, clerk, args)
+	before := clerk("GET", path, "", "", "", 200)
 	if before["publishedRevision"] != nil || before["publishedRowCount"] != nil || before["sourceObservedAt"] != nil {
 		t.Fatalf("unpublished list: %v", before)
 	}
@@ -65,15 +40,15 @@ func TestFundingWorklist(t *testing.T) {
 		       tstzrange(slot_start(0),slot_start(0)+interval '40 minutes','[)'),'CATARACT','left','booked';
 		UPDATE booking SET current_observation_id=id(201) WHERE (facility_id,id)=(id(1),id(61));
 	`)
-	all := testWorklist(t, runtime, clerk, args)
+	all := clerk("GET", path, "", "", "", 200)
 	if all["publishedRevision"] != float64(7) || all["publishedRowCount"] != float64(0) || all["nextCursor"] == nil {
 		t.Fatalf("whole-session worklist: %v", all)
 	}
-	second := testWorklist(t, runtime, clerk, args+"&cursor="+all["nextCursor"].(string))
+	second := clerk("GET", path+"&cursor="+all["nextCursor"].(string), "", "", "", 200)
 	if len(second["items"].([]any)) != 1 || second["nextCursor"] != nil {
 		t.Fatalf("second worklist page: %v", second)
 	}
-	some := testWorklist(t, runtime, liaison, args)
+	some := liaison("GET", path, "", "", "", 200)
 	if some["publishedRowCount"] != nil || some["publishedRevision"] != float64(7) || some["nextCursor"] != nil {
 		t.Fatalf("restricted worklist leaked scope: %v", some)
 	}

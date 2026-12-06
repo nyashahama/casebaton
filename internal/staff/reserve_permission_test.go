@@ -16,11 +16,11 @@ func TestReservePermissionWorkflow(t *testing.T) {
 	`)
 	handler := Handler(runtime, LocalSite{FacilityID: fundingTestID(1), FacilityCode: "F1",
 		Accounts: map[string]string{"clerk": "local-only"}}, fstest.MapFS{})
+	sendRequest := staffHTTPTestClient(t, handler)
 	login := httptest.NewRequest("POST", "http://localhost/v1/login",
 		strings.NewReader(`{"username":"clerk","password":"local-only"}`))
 	login.Header.Set("Content-Type", "application/json")
-	auth := httptest.NewRecorder()
-	handler.ServeHTTP(auth, login)
+	auth := sendRequest(login)
 	if auth.Code != 200 || len(auth.Result().Cookies()) != 1 {
 		t.Fatalf("sign in: %d", auth.Code)
 	}
@@ -36,9 +36,7 @@ func TestReservePermissionWorkflow(t *testing.T) {
 			req.Header.Set("If-Match", match)
 		}
 		req.AddCookie(cookie)
-		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, req)
-		return response
+		return sendRequest(req)
 	}
 	call := func(method, url, body, key, match string, status int) (map[string]any, string) {
 		t.Helper()

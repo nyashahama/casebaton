@@ -49,11 +49,10 @@ func staffTestRequest(t *testing.T, db *sql.DB, actor string) staffTestSender {
 
 func staffTestRequestForSite(t *testing.T, db *sql.DB, actor string, site LocalSite) staffTestSender {
 	t.Helper()
-	h := Handler(db, site, fstest.MapFS{})
+	send := staffHTTPTestClient(t, Handler(db, site, fstest.MapFS{}))
 	login := httptest.NewRequest("POST", "http://localhost/v1/login", strings.NewReader(fmt.Sprintf(`{"username":%q,"password":"fixture-only"}`, actor)))
 	login.Header.Set("Content-Type", "application/json")
-	signed := httptest.NewRecorder()
-	h.ServeHTTP(signed, login)
+	signed := send(login)
 	if signed.Code != 200 || len(signed.Result().Cookies()) != 1 {
 		t.Fatalf("sign in as %s: %s", actor, signed.Body)
 	}
@@ -67,9 +66,7 @@ func staffTestRequestForSite(t *testing.T, db *sql.DB, actor string, site LocalS
 		req.Header.Set("Idempotency-Key", key)
 		req.Header.Set("Command-Operation", operation)
 		req.AddCookie(cookie)
-		out := httptest.NewRecorder()
-		h.ServeHTTP(out, req)
-		return out
+		return send(req)
 	}
 }
 
