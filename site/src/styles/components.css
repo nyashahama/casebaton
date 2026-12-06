@@ -32,7 +32,7 @@
 .btn-ghost { color: var(--ink-2); padding-inline: 4px; }
 .btn-ghost:hover { color: var(--ink); }
 
-.link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-4); text-underline-offset: 3px; transition: text-decoration-color 0.2s; }
+.link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-deco); text-underline-offset: 3px; transition: text-decoration-color 0.2s; }
 .link:hover { text-decoration-color: var(--ink); }
 
 /* ---------- Pills and dots ---------- */
@@ -50,7 +50,7 @@
 .pill-risk { background: var(--risk-wash); color: var(--risk); }
 .pill-plain { background: var(--surface); color: var(--ink-3); }
 
-.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--ink-4); }
+.dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--ink-deco); }
 .dot-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--ok-wash); }
 .dot-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-wash); }
 .dot-info { background: var(--info); box-shadow: 0 0 0 3px var(--info-wash); }
@@ -170,6 +170,6 @@
 .final-inner { display: grid; justify-items: center; gap: 16px; }
 .final-mark { position: relative; margin-bottom: 20px; color: #fff; }
 .final-mark svg { position: relative; -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent 92%); mask-image: linear-gradient(to bottom, #000 30%, transparent 92%); }
-.final-mark::before { content: ''; position: absolute; inset: -40%; background: radial-gradient(closest-side, rgb(255 190 140 / 0.16), transparent); filter: blur(20px); }
+.final-mark::before { content: ''; position: absolute; inset: -40%; background: radial-gradient(closest-side, rgb(47 197 179 / 0.14), transparent); filter: blur(20px); }
 .final-body { max-width: 44ch; }
 .final-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }

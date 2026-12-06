@@ -103,7 +103,7 @@ export function Walkthrough({ steps }: { steps: Step[] }) {
 export type Feature = { icon: IconName; title: string; body: string; tint: string; visual: ReactNode; href: string };
 
 export function Carousel({ items }: { items: Feature[] }) {
-  const track = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLUListElement>(null);
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
 
@@ -133,17 +133,19 @@ export function Carousel({ items }: { items: Feature[] }) {
 
   return (
     <div className="carousel">
-      <div className="carousel-track" ref={track} role="list">
+      <ul className="carousel-track" ref={track} aria-label="Product features">
         {items.map((item) => (
-          <a key={item.title} className="feat" href={item.href} role="listitem" style={{ '--tint': item.tint } as CSSProperties}>
-            <div className="feat-visual" aria-hidden="true">{item.visual}</div>
-            <div className="feat-text">
-              <p className="feat-title"><Icon name={item.icon} size={14} />{item.title}</p>
-              <p className="feat-body">{item.body}</p>
-            </div>
-          </a>
+          <li key={item.title} className="carousel-item">
+            <a className="feat" href={item.href} style={{ '--tint': item.tint } as CSSProperties}>
+              <div className="feat-visual" aria-hidden="true">{item.visual}</div>
+              <div className="feat-text">
+                <p className="feat-title"><Icon name={item.icon} size={14} />{item.title}</p>
+                <p className="feat-body">{item.body}</p>
+              </div>
+            </a>
+          </li>
         ))}
-      </div>
+      </ul>
       <div className="carousel-controls">
         <button type="button" className="carousel-btn" onClick={() => go(-1)} aria-label="Previous features" disabled={page === 0}>
           <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>

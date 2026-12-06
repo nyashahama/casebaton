@@ -1,12 +1,10 @@
 import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
-import { Carousel, Marquee, ScrollWords, Walkthrough, type Feature, type Step } from '../components/Motion';
+import { Carousel, ScrollWords, Walkthrough, type Feature, type Step } from '../components/Motion';
+import { list, offerStates } from '../content/states';
+import { AppFrame, MoveScreen } from '../screens/Screens';
 import { Button, Checks, delay, Dot, Faq, Head, Mark, Pill, type FaqItem } from '../components/ui';
 
-const roles = [
-  'Theatre clerks', 'Theatre managers', 'Hospital bookers', 'Practice coordinators',
-  'Funding liaisons', 'Surgeons', 'Anaesthesia teams', 'Pharmacy and stock', 'Finance reviewers',
-];
 
 const moments = [
   { time: 'Friday, 14:10', title: 'The opening slips away', body: 'A case falls off Monday’s list. The release arrives by phone, nobody confirms the room and team are still staffed, and the time goes unused.' },
@@ -74,7 +72,7 @@ const features: Feature[] = [
   {
     icon: 'handoff', title: 'One offer at a time', href: '/product/#offers', tint: '#4e3f5c',
     body: 'One clerk, one offer, one patient. Nobody is double-booked into a slot.',
-    visual: <div className="mini mini-states">{['Open', 'Accepted', 'Declined', 'Expired'].map((s, i) => <span key={s} className={i === 1 ? 'is-on' : ''}>{s}</span>)}</div>,
+    visual: <div className="mini mini-states">{list(offerStates).map((s) => <span key={s.id} className={s.id === 'accepted' ? 'is-on' : ''}>{s.label}</span>)}</div>,
   },
   {
     icon: 'shield', title: 'Dual-end verification', href: '/product/#verify', tint: '#2f5257',
@@ -114,29 +112,66 @@ export default function Home() {
   return (
     <Page>
       {/* Hero */}
-      <section className="hero" aria-labelledby="hero-title">
-        <div className="hero-art" aria-hidden="true">
-          <img src="/art/dawn.webp" srcSet="/art/dawn-small.webp 1280w, /art/dawn.webp 2560w" sizes="100vw" alt="" fetchPriority="high" />
+      <section className="hero hero-theatre" aria-labelledby="hero-title">
+        <div className="theatre-light" aria-hidden="true">
+          <svg className="theatre-lamp" viewBox="0 0 220 96" width="220" height="96">
+            <defs>
+              <radialGradient id="lamp-face" cx="50%" cy="45%" r="55%">
+                <stop offset="0" stopColor="#f6fcfb" />
+                <stop offset="0.6" stopColor="#d5ece8" />
+                <stop offset="1" stopColor="#8fb7b1" />
+              </radialGradient>
+              <linearGradient id="lamp-body" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="#2a302f" />
+                <stop offset="1" stopColor="#141817" />
+              </linearGradient>
+            </defs>
+            {/* arm from the ceiling, with a joint above the dish */}
+            <path d="M110 0 V30" stroke="#3a4140" strokeWidth="4" strokeLinecap="round" />
+            <circle cx="110" cy="32" r="5" fill="#444b4a" />
+            <path d="M110 36 V46" stroke="#3a4140" strokeWidth="3" />
+            {/* dish: body, rim, lit face */}
+            <ellipse cx="110" cy="62" rx="98" ry="26" fill="url(#lamp-body)" />
+            <ellipse cx="110" cy="66" rx="90" ry="21" fill="#0d100f" />
+            <ellipse cx="110" cy="67" rx="84" ry="18" fill="url(#lamp-face)" />
+            {/* LED cells in two rings, seen in perspective */}
+            {Array.from({ length: 14 }, (_, i) => {
+              const a = (i / 14) * Math.PI * 2;
+              return <circle key={`o${i}`} cx={110 + Math.cos(a) * 68} cy={67 + Math.sin(a) * 13.5} r="3" fill="#fff" opacity="0.9" />;
+            })}
+            {Array.from({ length: 8 }, (_, i) => {
+              const a = (i / 8) * Math.PI * 2 + 0.4;
+              return <circle key={`i${i}`} cx={110 + Math.cos(a) * 30} cy={67 + Math.sin(a) * 6} r="2.6" fill="#fff" opacity="0.95" />;
+            })}
+            {/* sterile handle at the centre */}
+            <ellipse cx="110" cy="67" rx="11" ry="4.5" fill="#1d2221" />
+            <ellipse cx="110" cy="66" rx="6" ry="2.4" fill="#39403e" />
+          </svg>
+          <div className="theatre-cone" />
         </div>
         <div className="hero-content wrap">
-          <a className="hero-note" href="/notes/the-hospital-owns-the-booking/" data-reveal>
+          <a className="hero-note rise" href="/notes/the-hospital-owns-the-booking/">
             <span className="hero-note-tag">Field note</span>
             <span>Why the hospital owns the booking</span>
             <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </a>
-          <h1 id="hero-title" className="hero-title" data-reveal style={delay(80)}>
-            Fill the opening.<br />Protect the booking.
+          <h1 id="hero-title" className="hero-title rise" style={delay(80)}>
+            Fill the opening.<br /><span className="dim">Protect the booking.</span>
           </h1>
-          <p className="hero-lede" data-reveal style={delay(160)}>
-            When a theatre slot opens at short notice, CaseBaton shows who is ready to take it, what the hospital has confirmed, and who calls the patient next.
+          <p className="hero-lede rise" style={delay(160)}>
+            When a slot on an elective cataract list opens at short notice, CaseBaton shows who is ready to take it, what the hospital has confirmed, and who calls the patient next.
           </p>
-          <div className="hero-actions" data-reveal style={delay(240)}>
+          <div className="hero-actions rise" style={delay(240)}>
+            <Button href="/contact/" variant="light">Book a walkthrough</Button>
             <Button href="/#how-it-works" variant="glass">See how it works</Button>
-            <Button href="/contact/">Book a walkthrough</Button>
           </div>
         </div>
-        <div className="hero-foot wrap-wide">
-          <Marquee label="One shared record for everyone on the theatre list" items={roles} />
+        <div className="hero-stage wrap rise" style={delay(320)}>
+          <div className="hero-frame">
+            <AppFrame active="move" label="CaseBaton move screen: both places held while the hospital reply is missing. Fictional case data.">
+              <MoveScreen />
+            </AppFrame>
+          </div>
         </div>
       </section>
 
@@ -165,7 +200,7 @@ export default function Home() {
           <Head
             id="walk-title"
             align="split"
-            title={<>See the list. <span className="dim">Know who’s next.</span></>}
+            title={<>One opening. Four handoffs. <span className="dim">An owner at every one.</span></>}
             lede="Follow one fictional booking through each handoff: the theatre lead, the booker who changes the hospital record, and the coordinator who calls the patient."
           />
           <Walkthrough steps={steps} />
@@ -175,7 +210,7 @@ export default function Home() {
       {/* Features */}
       <section className="section-tight" aria-labelledby="features-title">
         <div className="wrap">
-          <Head id="features-title" title={<>Everything the list needs.<br /><span className="dim">Nothing it doesn’t.</span></>} />
+          <Head id="features-title" title={<>Six tools, one record.<br /><span className="dim">Each one closes a handoff.</span></>} />
         </div>
         <div className="wrap-wide" data-reveal>
           <Carousel items={features} />
@@ -275,8 +310,8 @@ export default function Home() {
       <section className="section-tight" aria-labelledby="faq-title">
         <div className="wrap faq-layout">
           <div className="faq-intro" data-reveal>
-            <h2 id="faq-title" className="h2">Questions, <span className="dim">answered.</span></h2>
-            <p className="body small">What theatre and hospital teams ask first.</p>
+            <h2 id="faq-title" className="h2">What theatre teams <span className="dim">ask us first.</span></h2>
+            <p className="body small">Straight answers on authority, uncertainty and the patient call.</p>
             <div className="faq-more">
               <p className="small">Can’t find what you’re looking for?</p>
               <Button href="/contact/" variant="glass" size="sm">Talk to us</Button>

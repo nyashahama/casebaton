@@ -74,10 +74,10 @@ export default function Contact() {
         <div className="contact-art" aria-hidden="true"><img src="/art/dusk-small.webp" alt="" /></div>
         <div className="wrap contact-grid">
           <div className="contact-intro">
-            <p className="eyebrow" data-reveal>Contact</p>
-            <h1 className="h1" data-reveal style={delay(60)}>Book a <span className="dim">walkthrough.</span></h1>
-            <p className="lead" data-reveal style={delay(120)}>See the workflow on a fictional theatre list and talk through how your lists, bookings and funding work today.</p>
-            <ul className="contact-steps" data-reveal style={delay(180)}>
+            <p className="eyebrow rise">Contact</p>
+            <h1 className="h1 rise" style={delay(60)}>Book a <span className="dim">walkthrough.</span></h1>
+            <p className="lead rise" style={delay(120)}>See the workflow on a fictional theatre list and talk through how your lists, bookings and funding work today.</p>
+            <ul className="contact-steps rise" style={delay(180)}>
               {steps.map((s) => (
                 <li key={s.title}>
                   <span className="role-icon"><Icon name={s.icon} size={16} /></span>

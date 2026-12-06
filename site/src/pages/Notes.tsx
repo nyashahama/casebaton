@@ -116,9 +116,9 @@ export function NotePage({ slug }: { slug: string }) {
       <article className="note">
         <header className="note-head wrap-narrow">
           <a className="note-back small" href="/notes/"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>Field notes</a>
-          <p className="eyebrow" data-reveal>{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</p>
-          <h1 className="h1" data-reveal style={delay(60)}>{note.title}</h1>
-          <p className="lead" data-reveal style={delay(120)}>{note.description}</p>
+          <p className="eyebrow rise">{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</p>
+          <h1 className="h1 rise" style={delay(60)}>{note.title}</h1>
+          <p className="lead rise" style={delay(120)}>{note.description}</p>
         </header>
         <div className="note-art wrap" aria-hidden="true" data-reveal style={delay(160)}>
           <img src={`/art/${m.art}.webp`} alt="" />

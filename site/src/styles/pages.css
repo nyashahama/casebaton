@@ -17,7 +17,7 @@
 
 .product-stage { position: relative; margin-bottom: clamp(80px, 10vw, 140px); }
 .product-stage .app { --app-fs: clamp(11px, 0.9vw + 4px, 14px); }
-.product-stage-glow { position: absolute; inset: -10% 5% 30%; z-index: -1; background: radial-gradient(50% 50% at 50% 40%, rgb(255 170 120 / 0.16), transparent 70%); filter: blur(40px); }
+.product-stage-glow { position: absolute; inset: -10% 5% 30%; z-index: -1; background: radial-gradient(50% 50% at 50% 40%, rgb(47 197 179 / 0.13), transparent 70%); filter: blur(40px); }
 
 .features-list { display: grid; gap: clamp(96px, 12vw, 160px); }
 .feature-row { display: grid; gap: 32px; align-items: center; scroll-margin-top: calc(var(--nav-h) + 40px); }
@@ -50,7 +50,7 @@
 .panel-state.is-risk { color: var(--risk); }
 .panel-foot { display: flex; gap: 8px; align-items: center; color: var(--ink-3); font-size: 0.9em; }
 .panel-foot .icon { flex: none; }
-.offer-states { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.offer-states { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
 .offer-state { display: grid; gap: 4px; padding: 16px; border-radius: 10px; background: rgb(255 255 255 / 0.035); color: var(--ink-3); }
 .offer-state strong { font-weight: 500; color: var(--ink-2); }
 .offer-state small { font-size: 0.9em; }
@@ -63,7 +63,7 @@
 .state-note { font-size: var(--t-small); color: var(--ink-3); line-height: 1.45; }
 .states-groups { display: grid; gap: 28px; }
 .states-group { display: grid; gap: 12px; }
-@media (min-width: 760px) { .states-3 { grid-template-columns: repeat(3, 1fr); } .states-4 { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 760px) { .states-3 { grid-template-columns: repeat(3, 1fr); } .states-5 { grid-template-columns: repeat(5, 1fr); } }
 
 .roles, .controls { display: grid; gap: 12px; }
 .role, .control { background: var(--surface); border-radius: var(--r); padding: 20px 20px 22px; display: grid; gap: 10px; align-content: start; }

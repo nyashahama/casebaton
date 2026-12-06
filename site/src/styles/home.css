@@ -89,7 +89,7 @@
 .walk-card h3 { font-size: 1.125rem; line-height: 1.25; }
 .walk-points { display: grid; gap: 8px; margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); }
 .walk-points li { position: relative; padding-left: 16px; font-size: var(--t-small); color: var(--ink-2); line-height: 1.4; }
-.walk-points li::before { content: ''; position: absolute; left: 0; top: 0.55em; width: 6px; height: 6px; border-radius: 2px; background: var(--ink-4); }
+.walk-points li::before { content: ''; position: absolute; left: 0; top: 0.55em; width: 6px; height: 6px; border-radius: 2px; background: var(--ink-deco); }
 .walk-stage { display: none; }
 
 @media (min-width: 1000px) {
@@ -105,7 +105,7 @@
   .walk-frames { display: grid; }
   .walk-frame { grid-area: 1 / 1; opacity: 0; transform: translateY(14px) scale(0.985); filter: blur(6px); transition: opacity 0.6s var(--ease-out), transform 0.7s var(--ease-out), filter 0.6s var(--ease-out); pointer-events: none; }
   .walk-frame.is-active { opacity: 1; transform: none; filter: none; }
-  .walk-glow { position: absolute; inset: -12% -6% auto; height: 70%; z-index: -1; background: radial-gradient(50% 50% at 50% 50%, rgb(255 170 120 / 0.14), transparent 70%); filter: blur(30px); }
+  .walk-glow { position: absolute; inset: -12% -6% auto; height: 70%; z-index: -1; background: radial-gradient(50% 50% at 50% 50%, rgb(47 197 179 / 0.12), transparent 70%); filter: blur(30px); }
   .walk-progress { display: flex; gap: 6px; justify-content: center; margin-top: 18px; }
   .walk-progress li { width: 18px; height: 3px; border-radius: 3px; background: var(--surface-3); transition: background-color 0.4s, width 0.4s var(--ease-out); }
   .walk-progress li.is-active { width: 32px; background: var(--ink-2); }
@@ -114,6 +114,7 @@
 /* ---------- Feature carousel ---------- */
 
 .carousel-track {
+  margin: 0; padding: 0; list-style: none;
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(260px, 1fr);
   gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
   padding-bottom: 4px;
@@ -121,10 +122,10 @@
 .carousel-track::-webkit-scrollbar { display: none; }
 @media (min-width: 760px) { .carousel-track { grid-auto-columns: calc((100% - 36px) / 3.4); } }
 @media (min-width: 1100px) { .carousel-track { grid-auto-columns: calc((100% - 36px) / 4); } }
+.carousel-item { scroll-snap-align: start; display: grid; }
 .feat {
-  scroll-snap-align: start;
   position: relative; overflow: hidden; isolation: isolate;
-  min-height: 340px; padding: 14px; border-radius: var(--r-lg);
+  min-height: 340px; padding: 14px; border-radius: var(--r-lg); height: 100%;
   display: grid; grid-template-rows: 1fr auto; gap: 18px;
   background:
     radial-gradient(120% 80% at 20% 0%, color-mix(in oklab, var(--tint) 85%, white 15%), transparent 70%),
@@ -151,6 +152,7 @@
 .mini-row:first-child { background: rgb(255 255 255 / 0.06); }
 .mini-row em { margin-left: auto; font-style: normal; font-family: var(--mono); font-size: 0.6875rem; color: rgb(255 255 255 / 0.5); }
 .mini-states { grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px; }
+.mini-states span:last-child { grid-column: 1 / -1; }
 .mini-states span { padding: 12px 10px; border-radius: 8px; background: rgb(255 255 255 / 0.05); font-size: 0.75rem; color: rgb(255 255 255 / 0.5); text-align: center; }
 .mini-states span.is-on { background: #fff; color: #070707; font-weight: 500; }
 .mini-ends { padding: 10px; gap: 6px; }
@@ -231,3 +233,60 @@
 /* Glass over the bright horizon needs a darker base to stay legible */
 .hero .btn-glass { background: rgb(10 14 16 / 0.28); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
 .hero .btn-glass:hover { background: rgb(10 14 16 / 0.42); }
+
+/* Above the fold paints at once: a CSS rise that never waits for JavaScript
+   and never starts fully transparent, so it counts as painted immediately. */
+.rise { animation: rise 0.9s var(--ease-out) both; animation-delay: var(--delay, 0ms); }
+@keyframes rise { from { opacity: 0.01; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* ---------- Theatre-light hero ----------
+   An operating room is dark at the edges with one cool, even pool of
+   light over the table. The page does the same: near-black, one lamp,
+   and the light falls on the paper list where the work happens. */
+
+.hero-theatre {
+  min-height: 0;
+  grid-template-rows: auto auto;
+  background: var(--bg);
+  padding-bottom: clamp(56px, 8vw, 112px);
+}
+.theatre-light { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }
+.theatre-lamp {
+  position: absolute; left: 50%; top: calc(var(--nav-h) - 6px);
+  transform: translateX(-50%);
+  width: clamp(150px, 15vw, 210px); height: auto;
+  filter: drop-shadow(0 8px 36px rgb(220 245 240 / 0.5));
+  animation: lamp-on 1.6s var(--ease-out) both;
+}
+.theatre-cone {
+  position: absolute; left: 50%; top: calc(var(--nav-h) + 50px);
+  width: min(1500px, 170vw); height: calc(100% - var(--nav-h) - 50px);
+  transform: translateX(-50%);
+  background:
+    radial-gradient(34% 26% at 50% 62%, rgb(214 240 235 / 0.2), transparent 72%),
+    conic-gradient(from 180deg at 50% 0%, transparent 150deg, rgb(205 236 230 / 0.06) 160deg, rgb(225 246 242 / 0.13) 180deg, rgb(205 236 230 / 0.06) 200deg, transparent 210deg);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 96%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 55%, transparent 96%);
+  animation: lamp-on 2s var(--ease-out) both;
+}
+@keyframes lamp-on { from { opacity: 0; } 30% { opacity: 0.4; } 38% { opacity: 0.15; } to { opacity: 1; } }
+
+.hero-theatre .hero-content { margin-top: 0; padding-top: calc(var(--nav-h) + clamp(120px, 12vw, 160px)); }
+.hero-theatre .hero-title { font-size: clamp(2.6rem, 1.4rem + 4.2vw, 4.75rem); letter-spacing: -0.04em; text-shadow: none; }
+.hero-theatre .hero-title .dim { color: rgb(255 255 255 / 0.56); }
+.hero-theatre .hero-lede { text-shadow: none; color: var(--ink-2); }
+.hero-theatre .btn-glass { background: rgb(255 255 255 / 0.07); color: var(--ink); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.hero-stage { margin-top: clamp(48px, 6vw, 80px); display: grid; justify-items: center; }
+
+/* The product under the lamp: the site's own app frame, lit from above. */
+.hero-frame {
+  width: min(100%, 1040px);
+  border-radius: var(--r-lg);
+  box-shadow: 0 -40px 120px -40px rgb(205 236 230 / 0.28), 0 40px 80px -40px rgb(0 0 0 / 0.9);
+}
+.hero-frame .app { --app-fs: clamp(11px, 0.8vw + 4px, 13.5px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .theatre-lamp, .theatre-cone { animation: none; }
+}

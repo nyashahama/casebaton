@@ -107,29 +107,50 @@ def paint(name, seed, w, h, horizon, sun_x, warmth, cloud_band, cloud_amount, bu
     img = img * (1 - ground_t[..., None]) + ground * ground_t[..., None]
 
     # A distant hospital on the horizon, its first theatre lights on.
+    # Drawn at 4x and averaged down, so edges and windows stay fine.
     if building is not None:
         bx, scale = building
-        unit = h * 0.012 * scale
-        blocks = [(-9, -2, 2.2), (-2, 6, 3.6), (6, 13, 2.6), (13, 15, 1.4)]
+        k = 4
+        unit = h * 0.0075 * scale * k          # one storey, in supersampled px
         hz = int(horizon * h)
-        sil = np.zeros((h, w), np.float32)
-        lights = np.zeros((h, w), np.float32)
+        # (left, right, storeys) in storey units: low wing, ward tower,
+        # theatre block, service wing. Hospitals read as long and regular.
+        blocks = [(-16, -5, 2.0), (-5, 3, 5.0), (3, 14, 3.0), (14, 19, 1.6)]
+        left = int(bx * w * k + min(b[0] for b in blocks) * unit) - 4
+        right = int(bx * w * k + max(b[1] for b in blocks) * unit) + 4
+        top = int(hz * k - 6.2 * unit) - 4
+        H, W = hz * k - top + 1, right - left
+        sil = np.zeros((H, W), np.float32)
+        lit = np.zeros((H, W), np.float32)
         lrng = np.random.default_rng(seed + 1)
-        for x0, x1, top in blocks:
-            a0, a1 = int(bx * w + x0 * unit), int(bx * w + x1 * unit)
-            t0 = int(hz - top * unit)
-            sil[t0:hz + 1, a0:a1] = 1
-            rows = np.arange(t0 + int(unit * 0.5), hz - int(unit * 0.3), max(2, int(unit * 0.55)))
-            cols = np.arange(a0 + int(unit * 0.4), a1 - int(unit * 0.3), max(2, int(unit * 0.7)))
-            for r in rows:
-                for c in cols:
-                    if lrng.random() < 0.22:
-                        lights[r:r + max(1, int(unit * 0.22)), c:c + max(1, int(unit * 0.32))] = lrng.uniform(0.6, 1)
-        sil = blur(sil, 0.8)
-        haze_col = ramp(np.full((h, w), 0.0), [(0, "#26251f"), (1, "#26251f")])
-        img = img * (1 - sil[..., None] * 0.86) + haze_col * sil[..., None] * 0.86
-        glowl = blur(lights, unit * 0.6) * 1.8 + lights
-        img += hexrgb("#ffc27a") * np.clip(glowl, 0, 1.2)[..., None] * 0.85
+        def X(u): return int(bx * w * k + u * unit) - left
+        def Y(st): return int(H - 1 - st * unit)
+        for x0, x1, storeys in blocks:
+            sil[Y(storeys):, X(x0):X(x1)] = 1
+            # Window bands: one per storey, a regular grid with a few lit.
+            for st in range(int(storeys)):
+                r0 = Y(st + 0.62); r1 = Y(st + 0.38)
+                c = X(x0) + int(unit * 0.35)
+                while c + int(unit * 0.3) < X(x1) - int(unit * 0.2):
+                    if lrng.random() < (0.34 if storeys >= 3 else 0.18):
+                        lit[r0:r1, c:c + int(unit * 0.3)] = lrng.uniform(0.55, 1.0)
+                    c += int(unit * 0.62)
+        # Rooftop plant and a mast on the ward tower.
+        sil[Y(5.5):Y(5.0), X(-3.5):X(-0.5)] = 1
+        sil[Y(6.2):Y(5.5), X(1.6):X(1.75)] = 1
+        def down(a):
+            a = a[: H - H % k, : W - W % k]
+            return a.reshape(a.shape[0] // k, k, a.shape[1] // k, k).mean(axis=(1, 3))
+        s_small, l_small = down(sil), down(lit)
+        y0, x0p = (top + (H % k)) // k, left // k
+        hh, ww = s_small.shape
+        S = np.zeros((h, w), np.float32); L = np.zeros((h, w), np.float32)
+        S[y0:y0 + hh, x0p:x0p + ww] = s_small
+        L[y0:y0 + hh, x0p:x0p + ww] = l_small
+        # Distance haze: the silhouette takes some of the glow behind it.
+        far = ramp(np.full((h, w), 0.0), [(0, "#2b2924"), (1, "#2b2924")])
+        img = img * (1 - S[..., None] * 0.8) + (far * 0.75 + img * 0.25) * S[..., None] * 0.8
+        img += hexrgb("#ffc78a") * (blur(L, 1.2) * 1.6 + L).clip(0, 1.1)[..., None] * 0.8
 
     # Atmosphere, vignette and a fine film grain.
     haze = np.exp(-((y - horizon) / 0.05) ** 2)[..., None]
@@ -149,8 +170,8 @@ def paint(name, seed, w, h, horizon, sun_x, warmth, cloud_band, cloud_amount, bu
 if __name__ == "__main__":
     which = sys.argv[1:] or ["dawn", "noon", "dusk"]
     if "dawn" in which:
-        paint("dawn", 7, 2560, 1440, horizon=0.74, sun_x=0.62, warmth=1.0, cloud_band=(0.16, 0.64), cloud_amount=-0.6, building=(0.3, 0.55))
+        paint("dawn", 7, 2560, 1440, horizon=0.74, sun_x=0.62, warmth=1.0, cloud_band=(0.16, 0.64), cloud_amount=-0.6, building=(0.3, 0.9))
     if "noon" in which:
-        paint("noon", 21, 2560, 1440, horizon=0.78, sun_x=0.35, warmth=0.7, cloud_band=(0.1, 0.7), cloud_amount=-0.2, building=(0.72, 0.45))
+        paint("noon", 21, 2560, 1440, horizon=0.78, sun_x=0.35, warmth=0.7, cloud_band=(0.1, 0.7), cloud_amount=-0.2, building=(0.72, 0.75))
     if "dusk" in which:
         paint("dusk", 42, 1600, 1600, horizon=0.7, sun_x=0.5, warmth=1.25, cloud_band=(0.18, 0.6), cloud_amount=-0.5)

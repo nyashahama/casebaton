@@ -3,6 +3,7 @@ import { Page } from '../components/Layout';
 import { Feature, PageHero } from '../components/PageHero';
 import { AppFrame, CallScreen, MoveScreen, ReserveScreen, WorklistScreen } from '../screens/Screens';
 import { Button, delay, Dot, Head, Pill } from '../components/ui';
+import { list, moveStates, offerStates } from '../content/states';
 
 const evidence = [
   { item: 'Funding authorisation', owner: 'Funding liaison', state: 'Verified', tone: 'ok', when: 'Checked 11:20 · for Mon 16 Mar' },
@@ -33,12 +34,7 @@ function EvidencePanel() {
 }
 
 function OfferPanel() {
-  const states = [
-    { label: 'Open', note: 'Offer sent to one patient', on: true },
-    { label: 'Accepted', note: 'Move is prepared', on: true },
-    { label: 'Declined', note: 'Existing place kept' },
-    { label: 'Expired', note: 'Existing place kept' },
-  ];
+  const states = list(offerStates).map((o) => ({ ...o, on: o.id === 'open' || o.id === 'accepted' }));
   return (
     <div className="panel">
       <div className="panel-head">
@@ -108,15 +104,7 @@ function DutyPanel() {
   );
 }
 
-const moveStates = [
-  { label: 'Prepared', note: 'Intent recorded before anything changes', tone: 'plain' },
-  { label: 'Submitted', note: 'Booker sends the change to the hospital', tone: 'info' },
-  { label: 'Confirmed', note: 'Both ends seen in the hospital record', tone: 'ok' },
-  { label: 'Not applied', note: 'Hospital refused; original place stands', tone: 'plain' },
-  { label: 'Unknown', note: 'No reply; both places stay held', tone: 'warn' },
-  { label: 'Conflict', note: 'Record disagrees; duty owner resolves', tone: 'risk' },
-  { label: 'Superseded', note: 'A later change replaced this one', tone: 'plain' },
-] as const;
+const moves = list(moveStates);
 
 const roles: { icon: IconName; role: string; does: string }[] = [
   { icon: 'list', role: 'Theatre clerk', does: 'Works the worklist, makes the single offer and records the patient’s answer.' },
@@ -211,8 +199,8 @@ export default function Product() {
           <Head id="states-title" title={<>Every move has a state. <span className="dim">None of them is a guess.</span></>} lede="The hospital owns the booking. CaseBaton records the intended change first, then follows it until the hospital record settles it." />
           <div className="states-groups" data-reveal>
             {[
-              { title: 'The expected path', items: moveStates.slice(0, 3) },
-              { title: 'When it isn’t simple', items: moveStates.slice(3) },
+              { title: 'The expected path', items: moves.filter((m) => m.path === 'expected') },
+              { title: 'When it isn’t simple', items: moves.filter((m) => m.path === 'exception') },
             ].map((group) => (
               <div key={group.title} className="states-group">
                 <p className="eyebrow">{group.title}</p>

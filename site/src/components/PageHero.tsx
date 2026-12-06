@@ -16,10 +16,10 @@ export function PageHero({ eyebrow, title, lede, children, art = 'dusk' }: {
         </div>
       )}
       <div className="wrap page-hero-inner">
-        {eyebrow && <p className="eyebrow" data-reveal>{eyebrow}</p>}
-        <h1 className="h1" data-reveal style={delay(60)}>{title}</h1>
-        {lede && <p className="lead page-hero-lede" data-reveal style={delay(120)}>{lede}</p>}
-        {children && <div className="page-hero-extra" data-reveal style={delay(180)}>{children}</div>}
+        {eyebrow && <p className="eyebrow rise">{eyebrow}</p>}
+        <h1 className="h1 rise" style={delay(60)}>{title}</h1>
+        {lede && <p className="lead page-hero-lede rise" style={delay(120)}>{lede}</p>}
+        {children && <div className="page-hero-extra rise" style={delay(180)}>{children}</div>}
       </div>
     </section>
   );

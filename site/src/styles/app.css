@@ -105,3 +105,4 @@
 .scr-outcomes span { padding: 0.75em 0.5em; border-radius: 0.7em; background: rgb(255 255 255 / 0.04); font-size: 0.82em; color: var(--ink-3); text-align: center; }
 .scr-outcomes span.is-picked { background: #fff; color: #070707; font-weight: 500; }
 @media (max-width: 640px) { .scr-outcomes { grid-template-columns: 1fr 1fr; } }
+.app { font-feature-settings: 'tnum', 'cv05', 'cv08'; }
