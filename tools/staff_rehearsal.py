@@ -44,7 +44,7 @@ SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
 def write_accounts(path):
     # Keep the logins engineers already use. Write new passwords into a private file.
     data = json.loads(path.read_text()) if path.exists() else {}
-    missing = {"clerk", "liaison", "booker"} - data.keys()
+    missing = {"clerk", "liaison", "booker", "supervisor"} - data.keys()
     if not missing:
         return
     for name in sorted(missing):

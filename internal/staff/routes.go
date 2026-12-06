@@ -27,6 +27,8 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/moves/{move}", s.withStaff("booking_move", moveDetail))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/submit", s.withStaff("booking_move", submitMove))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", s.issueMoveInstruction))
+	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/reconciliations", s.withStaff("booking_move", reconcileMove))
+	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/withdrawals", s.withStaff("booking_move", withdrawPreparedMove))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", reservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", recordReservePermission))
 	s.mux.HandleFunc("GET "+prefix+"/command-receipt", s.withStaff("command_receipt", func(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
@@ -51,6 +53,10 @@ func Handler(db *sql.DB, site LocalSite, assets fs.FS) http.Handler {
 			return readOfferReceipt(r, tx, a, submitMoveOperation)
 		case issueMoveOperation:
 			return readOfferReceipt(r, tx, a, issueMoveOperation)
+		case reconcileMoveOperation:
+			return readMoveReconciliationReceipt(r, tx, a)
+		case withdrawPreparedMoveOperation:
+			return readOfferReceipt(r, tx, a, withdrawPreparedMoveOperation)
 		default:
 			return Reply{}, problem(400, "unknown_operation")
 		}
