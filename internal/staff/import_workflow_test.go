@@ -152,6 +152,19 @@ func TestImportWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkStatus(first.ImportID, "received", "", 0)
+	// The canceled worker can still hold the file lock after the client times out.
+	// Wait for PostgreSQL to release it before the next worker tries to claim the file.
+	wait, err := beginFacility(ctx, db, a.FacilityID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer wait.Rollback()
+	if _, err := wait.ExecContext(ctx, "SELECT id FROM roster_import WHERE (facility_id,id)=($1,$2) FOR UPDATE", a.FacilityID, first.ImportID); err != nil {
+		t.Fatal(err)
+	}
+	if err := wait.Commit(); err != nil {
+		t.Fatal(err)
+	}
 	runWorker()
 	checkStatus(first.ImportID, "published", "", 7)
 
