@@ -131,11 +131,14 @@ func recordSourceIssueAction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 func applySourceIssueAction(r *http.Request, tx *sql.Tx, a Actor, sourceID, issueID string, version int64, input sourceIssueAction) (siteCommandResult, error) {
 	ctx := r.Context()
 	var sessionID string
+	var clinicalCaseID *string
 	err := tx.QueryRowContext(ctx, `
-		SELECT i.session_id FROM source_issue i
+		SELECT i.session_id,CASE WHEN i.reason='booking_clinical_mismatch' THEN b.case_id END
+		FROM source_issue i
+		LEFT JOIN booking b ON (b.facility_id,b.id)=(i.facility_id,i.booking_id)
 		JOIN theatre_session s ON (s.facility_id,s.id)=(i.facility_id,i.session_id)
 		WHERE (i.facility_id,i.id,s.source_id)=($1,$2,$3)
-	`, a.FacilityID, issueID, sourceID).Scan(&sessionID)
+	`, a.FacilityID, issueID, sourceID).Scan(&sessionID, &clinicalCaseID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return siteCommandResult{}, problem(404, "not_found")
 	}
@@ -145,6 +148,17 @@ func applySourceIssueAction(r *http.Request, tx *sql.Tx, a Actor, sourceID, issu
 	// A newer publication can reconcile a missing or invalid row. Pin it until the hold is released.
 	if _, err := tx.ExecContext(ctx, "SELECT lock_import_session($1,$2)", a.FacilityID, sessionID); err != nil {
 		return siteCommandResult{}, err
+	}
+	if input.Action == "reconcile" && clinicalCaseID != nil {
+		if _, err := tx.ExecContext(ctx, `
+			SELECT lock_readiness_source(namespace) FROM source_system WHERE (facility_id,id)=($1,$2)
+		`, a.FacilityID, sourceID); err != nil {
+			return siteCommandResult{}, err
+		}
+		if _, err := tx.ExecContext(ctx, "SELECT id FROM operative_case WHERE (facility_id,id)=($1,$2) FOR SHARE",
+			a.FacilityID, *clinicalCaseID); err != nil {
+			return siteCommandResult{}, err
+		}
 	}
 	var current int64
 	var owner string
@@ -157,7 +171,9 @@ func applySourceIssueAction(r *http.Request, tx *sql.Tx, a Actor, sourceID, issu
 			AND (i.booking_id IS NULL OR EXISTS (
 				SELECT FROM booking b JOIN booking_observation ob ON (ob.facility_id,ob.id)=(b.facility_id,b.current_observation_id)
 				WHERE (b.facility_id,b.id,ob.import_id)=(i.facility_id,i.booking_id,p.id)
+				  AND (i.reason<>'booking_clinical_mismatch' OR matched_clinical_list_row(ob))
 			))
+			AND (i.reason<>'booking_clinical_mismatch' OR i.booking_id IS NOT NULL)
 		),false)
 		FROM source_issue i JOIN theatre_session s ON (s.facility_id,s.id)=(i.facility_id,i.session_id)
 		LEFT JOIN roster_import p ON (p.facility_id,p.id)=(s.facility_id,s.published_import_id)

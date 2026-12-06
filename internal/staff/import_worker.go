@@ -339,7 +339,7 @@ func prepareImportedTasks(ctx context.Context, tx *sql.Tx, job queuedImport) err
 	`, job.facility, job.id, job.owner); err != nil {
 		return err
 	}
-	// The task key survives later bookings revisions. Use a named liaison when one is assigned.
+	// Keep the same task and owner on recurrence, with the previous confirmation in task history.
 	_, err := tx.ExecContext(ctx, `
 		INSERT INTO work_task
 			(facility_id,case_id,requirement_kind,context_kind,booking_id,owner_staff_id,owner_role,
@@ -363,7 +363,10 @@ func prepareImportedTasks(ctx context.Context, tx *sql.Tx, job queuedImport) err
 			ORDER BY a.assigned_at,a.id LIMIT 1
 		) liaison ON true
 		WHERE (o.facility_id,o.import_id) = ($1,$2)
-		ON CONFLICT (facility_id,case_id,requirement_kind,context_kind,context_id) DO NOTHING
+		ON CONFLICT (facility_id,case_id,requirement_kind,context_kind,context_id) DO UPDATE SET
+		    state='open',evidence_id=NULL,due_at=excluded.due_at,changed_by=excluded.changed_by,
+		    reason='clinical mismatch in published roster'
+		WHERE excluded.requirement_kind='clinical_list_review' AND work_task.state='resolved'
 	`, job.facility, job.id, job.submitter, job.owner)
 	return err
 }
