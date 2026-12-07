@@ -22,8 +22,10 @@ const (
 	maxImportManifest = 8 << 10
 	maxImportCSV      = 2 << 20
 	maxImportRows     = 1000
-	maxImportKey      = 128
 )
+
+// maxImportKey is the longest key or hospital reference a command accepts.
+const maxImportKey = 128
 
 type importTime struct{ time.Time }
 
