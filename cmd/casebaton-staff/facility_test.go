@@ -37,10 +37,13 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	issuer := provider.URL
 	dir := t.TempDir()
 	var upstream atomic.Pointer[url.URL]
-	proxy := httptest.NewTLSServer(&httputil.ReverseProxy{Rewrite: func(r *httputil.ProxyRequest) {
-		r.SetURL(upstream.Load())
-		r.Out.Host = r.In.Host
-	}})
+	proxy := httptest.NewTLSServer(&httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(upstream.Load())
+			r.Out.Host = r.In.Host
+		},
+		ModifyResponse: traceFacilityResponses(t),
+	})
 	defer proxy.Close()
 	publicOrigin := proxy.URL
 	// A separate browser site exercises the cross-site callback cookie policy.
@@ -214,6 +217,50 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	}
 	if page, _ := request("GET", proxy.URL+"/?signin=anything", ""); page.StatusCode != 303 {
 		t.Fatalf("an unknown reason must start sign-in: %d", page.StatusCode)
+	}
+}
+
+// Capture only synthetic API responses. The registered method and path template
+// come from the same inventory the checker compares with the published contract.
+func traceFacilityResponses(t *testing.T) func(*http.Response) error {
+	t.Helper()
+	path := os.Getenv("CASEBATON_FACILITY_HTTP_ROUTE_LOG")
+	if path == "" {
+		return nil
+	}
+	var patterns []string
+	if err := json.Unmarshal([]byte(os.Getenv("CASEBATON_FACILITY_HTTP_ROUTES")), &patterns); err != nil {
+		t.Fatalf("read facility API route inventory: %v", err)
+	}
+	if len(patterns) == 0 {
+		t.Fatal("facility API route inventory is empty")
+	}
+	mux := http.NewServeMux()
+	for _, pattern := range patterns {
+		mux.HandleFunc(pattern, http.NotFound)
+	}
+	trace, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { trace.Close() })
+	return func(response *http.Response) error {
+		_, pattern := mux.Handler(response.Request)
+		if pattern == "" {
+			return nil
+		}
+		body, err := io.ReadAll(response.Body)
+		response.Body.Close()
+		if err != nil {
+			return err
+		}
+		response.Body = io.NopCloser(bytes.NewReader(body))
+		return json.NewEncoder(trace).Encode(struct {
+			Pattern     string `json:"pattern"`
+			Status      int    `json:"status"`
+			ContentType string `json:"contentType"`
+			Body        string `json:"body"`
+		}{pattern, response.StatusCode, response.Header.Get("Content-Type"), string(body)})
 	}
 }
 

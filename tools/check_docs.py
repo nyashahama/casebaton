@@ -8,22 +8,13 @@ the local links in the README pages outside the handbook must resolve. render_ha
 from pathlib import Path
 import re
 
+from openapi_contract import ContractError, read_contract, registered_routes
+
 ROOT = Path(__file__).resolve().parents[1]
-STAFF = ROOT / "internal/staff"
 INDEX = ROOT / "docs/api/README.md"
-OPENAPI = ROOT / "docs/design/openapi.yaml"
 # These pages are read on GitHub and are not handbook chapters.
 LANDING_PAGES = [ROOT / "README.md", ROOT / "docs/README.md", ROOT / "site/README.md"]
 FACILITY_PREFIX = "/v1/facilities/{facility}"
-HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options"}
-
-
-def server_routes():
-    # Facility routes are written as "METHOD "+prefix+"/path"; session routes start with /v1/.
-    routes = (STAFF / "routes.go").read_text()
-    facility = set(re.findall(r'\.HandleFunc\("([A-Z]+) "\s*\+\s*prefix\s*\+\s*"([^"]+)"', routes))
-    session = set(re.findall(r'\.HandleFunc\("([A-Z]+) (/v1/[^"]+)"', (STAFF / "server.go").read_text()))
-    return facility | session
 
 
 def documented_routes():
@@ -32,119 +23,59 @@ def documented_routes():
     return set(re.findall(r"^\| `([A-Z]+) (/[^`]+)` \|", index, re.MULTILINE))
 
 
-def check_openapi(registered):
-    """Validate docs/design/openapi.yaml using stdlib only (no PyYAML in .venv)."""
-    if not OPENAPI.exists():
-        raise SystemExit(f"Missing OpenAPI contract: {OPENAPI.relative_to(ROOT)}")
-    lines = OPENAPI.read_text().splitlines()
-    if not any(line.strip() == "openapi: 3.1.0" for line in lines[:5]):
-        raise SystemExit(f"{OPENAPI.relative_to(ROOT)} must declare openapi: 3.1.0")
-
-    section = None
-    comp_kind = None
-    current_path = None
-    current_method = None
-    in_responses = False
-    openapi_routes = set()
-    operations = {}
-    defined_components = set()
-    defined_schemes = set()
-
-    for lineno, raw in enumerate(lines, 1):
-        if not raw.strip() or raw.lstrip().startswith("#"):
-            continue
-        indent = len(raw) - len(raw.lstrip(" "))
-        stripped = raw.strip()
-
-        if indent == 0 and stripped.endswith(":"):
-            section = stripped[:-1]
-            comp_kind = None
-            current_path = None
-            current_method = None
-            in_responses = False
-            continue
-
-        if section == "paths":
-            if indent == 2 and stripped.startswith("/") and stripped.endswith(":"):
-                current_path = stripped[:-1]
-                current_method = None
-                in_responses = False
-            elif indent == 4 and current_path and stripped.endswith(":"):
-                key = stripped[:-1]
-                if key in HTTP_METHODS:
-                    current_method = key.upper()
-                    norm_path = (
-                        current_path[len(FACILITY_PREFIX):]
-                        if current_path.startswith(FACILITY_PREFIX)
-                        else current_path
-                    )
-                    route = (current_method, norm_path)
-                    if route in openapi_routes:
-                        raise SystemExit(f"{OPENAPI.relative_to(ROOT)}:{lineno}: duplicate route {current_method} {current_path}")
-                    openapi_routes.add(route)
-                    operations[route] = {"op_id": None, "codes": set(), "raw_path": current_path}
-                    in_responses = False
-                else:
-                    current_method = None
-                    in_responses = False
-            elif indent == 6 and current_method:
-                if stripped.startswith("operationId:"):
-                    op_id = stripped.split(":", 1)[1].strip().strip("'\"")
-                    operations[(current_method, norm_path)]["op_id"] = op_id
-                in_responses = stripped == "responses:"
-            elif indent == 8 and current_method and in_responses:
-                m = re.match(r"^['\"]?([1-5][0-9]{2}|default)['\"]?:", stripped)
-                if m:
-                    operations[(current_method, norm_path)]["codes"].add(m.group(1))
-
-        elif section == "components":
-            if indent == 2 and stripped.endswith(":"):
-                comp_kind = stripped[:-1]
-            elif indent == 4 and comp_kind and stripped.endswith(":"):
-                name = stripped[:-1]
-                if comp_kind == "securitySchemes":
-                    defined_schemes.add(name)
-                elif comp_kind in {"schemas", "parameters", "headers", "responses"}:
-                    defined_components.add(f"#/components/{comp_kind}/{name}")
-
-    # 1. Exact route parity with server_routes().
-    missing = registered - openapi_routes
-    stale = openapi_routes - registered
-    if missing or stale:
-        errs = [f"  undocumented: {m} {p}" for m, p in sorted(missing)]
-        errs += [f"  not served:   {m} {p}" for m, p in sorted(stale)]
-        raise SystemExit(f"{OPENAPI.relative_to(ROOT)} is out of step with the server:\n" + "\n".join(errs))
-
-    # 2. Unique operationId + 2xx / 4xx response coverage on every operation.
-    seen_ids = {}
+def check_openapi(contract, registered):
+    contract.check_routes(registered)
+    contract.check_schemas()
+    seen_ids = set()
     problems = []
-    for route, info in sorted(operations.items()):
-        method, path = route
-        op_id = info["op_id"]
+    for route, operation in sorted(contract.operations.items()):
+        op_id = operation.get("operationId")
         if not op_id:
-            problems.append(f"  missing operationId: {method} {info['raw_path']}")
+            problems.append(f"{route}: missing operationId")
         elif op_id in seen_ids:
-            problems.append(f"  duplicate operationId {op_id!r}: {method} {info['raw_path']} and {seen_ids[op_id]}")
-        else:
-            seen_ids[op_id] = f"{method} {info['raw_path']}"
-        if not any(c.startswith("2") for c in info["codes"]):
-            problems.append(f"  missing 2xx response: {method} {info['raw_path']}")
-        if route != ("GET", "/v1/health") and not any(c.startswith("4") for c in info["codes"]):
-            problems.append(f"  missing 4xx response: {method} {info['raw_path']}")
+            problems.append(f"{route}: duplicate operationId {op_id!r}")
+        seen_ids.add(op_id)
+        codes = operation.get("responses", {})
+        if not any(code.startswith("2") for code in codes):
+            problems.append(f"{route}: missing success response")
+        if route != "GET /v1/health" and not any(code.startswith("4") for code in codes):
+            problems.append(f"{route}: missing error response")
+        for status, description in codes.items():
+            response = contract.resolve(description)
+            if status == "204":
+                if response.get("content"):
+                    problems.append(f"{route} {status}: no-content response declares a body")
+            elif not response.get("content", {}).get("application/json", {}).get("schema"):
+                problems.append(f"{route} {status}: response needs a JSON schema")
+    components = contract.document["components"]
+    defined = {f"#/components/{kind}/{name}"
+               for kind, values in components.items() if kind != "securitySchemes"
+               for name in values}
+    visited = set()
 
-    # 3. Every $ref resolves and every component is referenced at least once.
-    text = OPENAPI.read_text()
-    refs = set(re.findall(r"\$ref:\s*['\"]?(#/components/[^'\"\s}]+)", text))
-    for ref in sorted(refs - defined_components):
-        problems.append(f"  unresolved $ref: {ref}")
-    for comp in sorted(defined_components - refs):
-        problems.append(f"  unused component: {comp}")
-    if "sessionCookie" not in defined_schemes:
-        problems.append("  missing securityScheme: sessionCookie")
+    def visit(node):
+        if isinstance(node, dict):
+            reference = node.get("$ref")
+            if reference is not None and reference not in visited:
+                visited.add(reference)
+                if reference in defined:
+                    visit(contract.resolve(node))
+                else:
+                    problems.append(f"Unresolved component reference: {reference}")
+            for key, value in node.items():
+                if key != "components":
+                    visit(value)
+        elif isinstance(node, list):
+            for item in node:
+                visit(item)
 
+    visit(contract.document)
+    problems.extend(f"Unused component: {name}" for name in sorted(defined - visited))
+    if "sessionCookie" not in components.get("securitySchemes", {}):
+        problems.append("missing securityScheme: sessionCookie")
     if problems:
-        raise SystemExit(f"{OPENAPI.relative_to(ROOT)} failed validation:\n" + "\n".join(problems))
-    return len(openapi_routes), len(defined_components)
+        raise ContractError("OpenAPI validation failed:\n  " + "\n  ".join(problems))
+    return len(contract.operations), len(defined)
 
 
 def heading_anchors(page):
@@ -173,13 +104,18 @@ def main():
     broken = [problem for page in LANDING_PAGES for problem in broken_links(page)]
     if broken:
         raise SystemExit("Broken links:\n  " + "\n  ".join(broken))
-    registered, documented = server_routes(), documented_routes()
+    actual = registered_routes()
+    registered = {
+        (method, path.removeprefix(FACILITY_PREFIX))
+        for method, path in (route.split(" ", 1) for route in actual)
+    }
+    documented = documented_routes()
     missing, stale = registered - documented, documented - registered
     if missing or stale:
         lines = [f"  undocumented: {m} {p}" for m, p in sorted(missing)]
         lines += [f"  not served:   {m} {p}" for m, p in sorted(stale)]
         raise SystemExit(f"{INDEX.relative_to(ROOT)} is out of step with the server:\n" + "\n".join(lines))
-    oa_routes, oa_components = check_openapi(registered)
+    oa_routes, oa_components = check_openapi(read_contract(), actual)
     print(
         f"Checked the API index and OpenAPI 3.1 contract against all {len(registered)} registered routes "
         f"({oa_routes} operations, {oa_components} components) and the links in {len(LANDING_PAGES)} README pages."
@@ -187,4 +123,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ContractError as error:
+        raise SystemExit(str(error)) from None

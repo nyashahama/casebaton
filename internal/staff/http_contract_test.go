@@ -4,15 +4,67 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
+
+func TestStaffAPIRouteInventory(t *testing.T) {
+	path := os.Getenv("CASEBATON_HTTP_ROUTE_INVENTORY")
+	if path == "" {
+		t.Skip("the OpenAPI checker requests the staff route inventory")
+	}
+	routes := make(map[string]bool)
+	for _, site := range []Site{{}, {Login: &FacilityLogin{}}} {
+		s := Handler(nil, site, fstest.MapFS{}).(*server)
+		for _, pattern := range s.mux.patterns {
+			_, destination, hasMethod := strings.Cut(pattern, " ")
+			if !hasMethod {
+				destination = pattern
+			}
+			slash := strings.IndexByte(destination, '/')
+			if slash < 0 || !staffAPIPath(destination[slash:]) {
+				continue
+			}
+			if !hasMethod {
+				if pattern != "/v1" && pattern != "/v1/" {
+					t.Errorf("unqualified staff API registration: %s", pattern)
+				}
+				continue
+			}
+			routes[pattern] = true
+		}
+	}
+	patterns := make([]string, 0, len(routes))
+	for pattern := range routes {
+		patterns = append(patterns, pattern)
+	}
+	slices.Sort(patterns)
+	data, err := json.Marshal(patterns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func staffAPIPath(path string) bool {
+	return path == "/v1" || strings.HasPrefix(path, "/v1/")
+}
+
+type contractExchange struct {
+	Pattern     string `json:"pattern"`
+	Status      int    `json:"status"`
+	ContentType string `json:"contentType"`
+	Body        string `json:"body"`
+}
 
 func testStaffAccounts(subjects ...string) map[string]string {
 	accounts := make(map[string]string, len(subjects))
@@ -57,12 +109,19 @@ func staffHTTPTestClient(t *testing.T, handler http.Handler) func(*http.Request)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		out := httptest.NewRecorder()
 		handler.ServeHTTP(out, r)
-		if strings.Contains(r.Pattern, " /v1/") {
-			// Only log the matched route template and status. Never log a body, cookie, or record ID.
-			if _, err := fmt.Fprintf(trace, "%s\t%d\n", r.Pattern, out.Code); err != nil {
-				t.Errorf("record status for %s: %v", r.Pattern, err)
+		pattern := r.Pattern
+		if s, ok := handler.(*server); ok && pattern == "" && staffAPIPath(r.URL.Path) {
+			// A host or origin refusal happens before ServeMux records the match.
+			_, pattern = s.mux.Handler(r)
+		}
+		if _, destination, found := strings.Cut(pattern, " "); found && staffAPIPath(destination) {
+			// The harness uses synthetic accounts and owns this disposable, private trace.
+			// Exclude requests, cookies, and the actual URL.
+			exchange := contractExchange{Pattern: pattern, Status: out.Code, ContentType: out.Header().Get("Content-Type"), Body: out.Body.String()}
+			if err := json.NewEncoder(trace).Encode(exchange); err != nil {
+				t.Errorf("record exchange for %s: %v", pattern, err)
 			}
-			checkStaffResponse(t, r.Pattern, out)
+			checkStaffResponse(t, pattern, out)
 		}
 		for key, values := range out.Header() {
 			w.Header()[key] = values

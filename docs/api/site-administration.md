@@ -10,7 +10,7 @@ Send `POST /members/{staffId}/actions` with an `Idempotency-Key` and one action:
 
 Send `POST /invitations` with `email`, `name` and `role` to invite someone. The service emails them a sign-in link. An address that already belongs to a member returns `409`. The invitation is accepted when that person first signs in through the hospital identity provider and the provider reports the same email as verified. It expires after 14 days. `POST /invitations/{invitationId}/withdrawals` withdraws it. Recover receipts with `manage_member`, `invite_member` or `withdraw_invitation`.
 
-`GET /audit` requires `view_audit` and lists the newest audit rows first. Pass `limit` (up to 200) and the reply's `nextCursor` as `before` to read further back.
+`GET /audit` requires `view_audit` and lists the newest audit rows first. Pass `limit` (default 100, maximum 200) and the reply's `nextCursor` as `cursor` to read further back.
 
 ## Keep the duty roster and handover
 

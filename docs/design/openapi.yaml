@@ -4,13 +4,13 @@ info:
   version: 2.0.0
   summary: Single-facility elective theatre recovery and coordination API.
   description: |
-    Authoritative HTTP contract for `cmd/casebaton-staff` (`/v1`). All 77 routes
-    match `internal/staff/routes.go` and `internal/staff/server.go` 1:1, verified
-    on every `make test-docs` and `make test-api` run.
+    Authoritative HTTP contract for `cmd/casebaton-staff` (`/v1`). The checks
+    compare the spec with the actual router in both sign-in modes. The contract
+    suite validates status, media type and JSON of live synthetic responses.
 
-    * Every state-changing endpoint is a `POST` requiring `Idempotency-Key` and
+    * Staff workflow commands use `POST` with `Idempotency-Key` and
       `X-CSRF-Token`. Repeating a key with an identical payload replays the saved
-      receipt; a different payload returns `409 key_reused`.
+      receipt. A different payload returns `409 key_reused`.
     * Lost replies can be recovered without the original body via
       `GET /v1/facilities/{facility}/command-receipt` (`Idempotency-Key` +
       `Command-Operation`), which re-checks current caller grants.
@@ -77,13 +77,14 @@ paths:
           description: Signed in; session cookie set.
           content:
             application/json:
-              schema:
-                type: object
-                required: [subject]
-                properties:
-                  subject: { type: string }
+              schema: { $ref: '#/components/schemas/LoginRehearsalResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404':
+          description: Password sign-in is unavailable in OIDC facility mode.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
         '415': { $ref: '#/components/responses/UnsupportedMediaType' }
 
   /v1/session:
@@ -163,7 +164,7 @@ paths:
           description: Accepted and queued for worker validation.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ImportReceipt' }
+              schema: { $ref: '#/components/schemas/ImportListResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -184,7 +185,7 @@ paths:
           description: Current import status.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ImportStatus' }
+              schema: { $ref: '#/components/schemas/GetImportStatusResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -207,7 +208,7 @@ paths:
           description: Sources and sessions in date window (default -14d..+60d, max 366d).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/SourceDirectory' }
+              schema: { $ref: '#/components/schemas/ListSourcesResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -227,12 +228,7 @@ paths:
           description: Paginated source issues.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, nextCursor]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/SourceIssue' } }
-                  nextCursor: { type: [string, 'null'] }
+              schema: { $ref: '#/components/schemas/ListSourceIssuesResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -267,7 +263,7 @@ paths:
           description: Source issue updated.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordSourceIssueActionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -306,7 +302,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/IdentityLinkLookup' }
+              schema: { $ref: '#/components/schemas/LookupSourceIdentityLinkResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -342,7 +338,7 @@ paths:
           description: Identity key replaced.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/ReplaceSourceIdentityResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -379,7 +375,7 @@ paths:
           description: Outcome source observation recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordOutcomeObservationResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -409,7 +405,7 @@ paths:
           description: Intake configuration options.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/IntakeOptions' }
+              schema: { $ref: '#/components/schemas/GetIntakeOptionsResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -448,7 +444,7 @@ paths:
           description: Theatre session registered.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RegisterIntakeSessionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -496,7 +492,7 @@ paths:
           description: Case registered.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RegisterIntakeCaseResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -534,7 +530,7 @@ paths:
           description: Waiting-list endpoint recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordWaitingObservationResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -575,7 +571,7 @@ paths:
           description: Booking identity registered.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RegisterBookingIdentityResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -603,12 +599,7 @@ paths:
           description: Workspace case directory page.
           content:
             application/json:
-              schema:
-                type: object
-                required: [cases, nextCursor]
-                properties:
-                  cases: { type: array, items: { $ref: '#/components/schemas/WorkspaceCase' } }
-                  nextCursor: { type: [string, 'null'] }
+              schema: { $ref: '#/components/schemas/GetWorkspaceDirectoryResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -635,7 +626,7 @@ paths:
           description: Session funding worklist snapshot.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/FundingWorklist' }
+              schema: { $ref: '#/components/schemas/GetWorklistResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -659,12 +650,7 @@ paths:
           description: Paginated tasks.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, nextCursor]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/AssignedTask' } }
-                  nextCursor: { type: [string, 'null'] }
+              schema: { $ref: '#/components/schemas/ListTasksResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -684,7 +670,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/AssignedTask' }
+              schema: { $ref: '#/components/schemas/GetTaskDetailResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -718,7 +704,7 @@ paths:
           description: Task action recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordTaskActionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -749,7 +735,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CaseDetail' }
+              schema: { $ref: '#/components/schemas/GetCaseDetailResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -776,7 +762,7 @@ paths:
           description: Evidence recorded (and matching task resolved if scope covers target).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordCaseEvidenceResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -796,16 +782,15 @@ paths:
       summary: List explicitly cancelled or deferred bookings and their follow-up status (UC7)
       parameters:
         - { $ref: '#/components/parameters/Facility' }
+        - { $ref: '#/components/parameters/Limit' }
+        - { $ref: '#/components/parameters/Cursor' }
       responses:
         '200':
-          description: Up to 100 released bookings in slot order.
+          description: Released bookings in slot order and a cursor for the next page, when present.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/ReleasedBooking' } }
+              schema: { $ref: '#/components/schemas/ListReleasedBookingsResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -822,7 +807,7 @@ paths:
           description: Release follow-up detail.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ReleaseFollowUp' }
+              schema: { $ref: '#/components/schemas/GetReleaseFollowUpResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -850,7 +835,7 @@ paths:
           description: Follow-up task recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordReleaseFollowUpResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -873,7 +858,7 @@ paths:
           description: Paginated openings.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PaginatedObjects' }
+              schema: { $ref: '#/components/schemas/ListOpeningsResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -904,7 +889,7 @@ paths:
           description: Staffed opening approved.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/ApproveOpeningResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -927,7 +912,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: { $ref: '#/components/schemas/GetOpeningDetailResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -958,7 +943,7 @@ paths:
           description: Opening withdrawn.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/WithdrawOpeningResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -983,7 +968,7 @@ paths:
           description: Ranked reserve candidates with blockers and opening requests.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OpeningCandidates' }
+              schema: { $ref: '#/components/schemas/ListOpeningCandidatesResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1020,7 +1005,7 @@ paths:
           description: Opening readiness tasks created or returned.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RequestOpeningReadinessResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1043,7 +1028,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ReservePermission' }
+              schema: { $ref: '#/components/schemas/GetReservePermissionResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1079,7 +1064,7 @@ paths:
           description: Reserve permission revision recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordReservePermissionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1120,7 +1105,7 @@ paths:
           description: Offer created with atomic person & btree_gist resource claims.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/CreateOfferResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1144,7 +1129,7 @@ paths:
           description: Paginated offers.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PaginatedObjects' }
+              schema: { $ref: '#/components/schemas/ListOffersResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1164,7 +1149,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/OfferRecord' }
+              schema: { $ref: '#/components/schemas/GetOfferDetailResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1197,7 +1182,7 @@ paths:
           description: Response recorded (includes `moveId` on acceptance).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordOfferResponseResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1222,13 +1207,7 @@ paths:
           description: Departure requests and reviewer capabilities.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, canReview, canRequest]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/PriorityDeparture' } }
-                  canReview: { type: boolean }
-                  canRequest: { type: boolean }
+              schema: { $ref: '#/components/schemas/ListPriorityDeparturesResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1260,7 +1239,7 @@ paths:
           description: Priority departure requested.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RequestPriorityDepartureResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1297,7 +1276,7 @@ paths:
           description: Departure decision recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/DecidePriorityDepartureResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1327,7 +1306,7 @@ paths:
           description: Paginated moves oldest first.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/PaginatedObjects' }
+              schema: { $ref: '#/components/schemas/ListMovesResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1347,7 +1326,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/MoveRecord' }
+              schema: { $ref: '#/components/schemas/GetMoveDetailResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1379,7 +1358,7 @@ paths:
           description: Move submitted with immutable `operationKey`.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/SubmitBookingMoveResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1413,7 +1392,7 @@ paths:
           description: One-time instruction issued OR verify-hospital-record guidance.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/IssueBookingInstructionResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1452,7 +1431,7 @@ paths:
           description: Reconciliation recorded (claims released only on confirmed/not_applied/superseded).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/ReconcileBookingMoveResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1488,7 +1467,7 @@ paths:
           description: Prepared move withdrawn with follow-up task.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/WithdrawPreparedMoveResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1513,7 +1492,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: { $ref: '#/components/schemas/GetPatientContactResponse' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1547,7 +1526,7 @@ paths:
           description: Authorised (one-time instruction), suppressed (30-min callback), or verify_contact_record.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/AuthorisePatientContactResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1585,7 +1564,7 @@ paths:
           description: Contact outcome recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: { $ref: '#/components/schemas/RecordPatientContactResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1613,7 +1592,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/CaseOutcomes'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1631,13 +1610,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/CaseOutcomeInput' }
+            schema: {$ref: '#/components/schemas/CaseOutcomeInput'}
       responses:
         '201':
           description: Outcome recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/CaseOutcomeReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1662,7 +1641,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/SlotDispositions'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -1680,23 +1659,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [endpointKind, sourceObservationId, disposition]
-              properties:
-                endpointKind: { type: string, enum: [origin, destination] }
-                sourceObservationId: { $ref: '#/components/schemas/UUID' }
-                previousRevisionId: { $ref: '#/components/schemas/UUID' }
-                disposition: { type: string, enum: [unresolved, staffed_opening, completed, idle, closed, censored] }
-                successorOpeningId: { $ref: '#/components/schemas/UUID' }
-                registerRevisionId: { $ref: '#/components/schemas/UUID' }
+            schema: {$ref: '#/components/schemas/SlotDispositionInput'}
       responses:
         '201':
           description: Slot disposition revision recorded.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/SlotDispositionReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1721,7 +1690,7 @@ paths:
           description: Cohorts page (50 per page, cursor `nextAfter`).
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/ReportCohortPage'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1737,13 +1706,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ReportCohortInput' }
+            schema: {$ref: '#/components/schemas/ReportCohortInput'}
       responses:
         '201':
           description: Cohort frozen.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/ReportCohortReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1770,7 +1739,7 @@ paths:
           description: Versioned session report with cell suppression applied.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/SessionReport'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1787,20 +1756,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [cohortId, sourceAsOf]
-              properties:
-                cohortId: { $ref: '#/components/schemas/UUID' }
-                sourceAsOf: { $ref: '#/components/schemas/Instant' }
-                previousRunId: { $ref: '#/components/schemas/UUID' }
+            schema: {$ref: '#/components/schemas/SessionReportInput'}
       responses:
         '201':
           description: Report revision saved.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/SessionReportReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1821,7 +1783,7 @@ paths:
           description: Finance queue items.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/FinanceQueue' }
+              schema: {$ref: '#/components/schemas/FinanceQueue'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1843,14 +1805,14 @@ paths:
               additionalProperties: false
               required: [caseId, question]
               properties:
-                caseId: { $ref: '#/components/schemas/UUID' }
-                question: { type: string, minLength: 1, maxLength: 1000 }
+                caseId: {$ref: '#/components/schemas/UUID'}
+                question: {type: string, minLength: 1, maxLength: 1000}
       responses:
         '201':
           description: Finance query created.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/RaiseFinanceQueryReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1877,13 +1839,13 @@ paths:
               additionalProperties: false
               required: [answer]
               properties:
-                answer: { type: string, minLength: 1, maxLength: 1000 }
+                answer: {type: string, minLength: 1, maxLength: 1000}
       responses:
         '201':
           description: Finance query answered and closed.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/AnswerFinanceQueryReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1906,7 +1868,7 @@ paths:
           description: Site membership directory.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/MemberDirectory' }
+              schema: {$ref: '#/components/schemas/MemberDirectory'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1924,22 +1886,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [action]
-              properties:
-                action: { type: string, enum: [assign_role, remove_role, suspend, restore, save_profile] }
-                role: { type: string }
-                practiceId: { type: [string, 'null'], format: uuid }
-                name: { type: string, maxLength: 120 }
-                email: { type: string, maxLength: 254 }
+            schema: {$ref: '#/components/schemas/MemberActionInput'}
       responses:
         '201':
           description: Member updated.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/MemberActionReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1960,21 +1913,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [email, name, role]
-              properties:
-                email: { type: string, format: email, maxLength: 254 }
-                name: { type: string, minLength: 1, maxLength: 120 }
-                role: { type: string }
-                practiceId: { type: [string, 'null'], format: uuid }
+            schema: {$ref: '#/components/schemas/InviteMemberInput'}
       responses:
         '201':
           description: Invitation created and email queued in outbox.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/InviteMemberReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1995,15 +1940,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              additionalProperties: false
+            schema: {type: object, additionalProperties: false}
       responses:
         '201':
           description: Invitation withdrawn.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/WithdrawInvitationReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2016,24 +1959,20 @@ paths:
       operationId: readAuditLog
       summary: Read facility audit events newest first (via SECURITY DEFINER read_audit) (UC20)
       parameters:
-        - { $ref: '#/components/parameters/Facility' }
+        - {$ref: '#/components/parameters/Facility'}
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
-        - name: before
+          schema: {type: integer, minimum: 1, maximum: 200, default: 100}
+        - name: cursor
           in: query
-          schema: { type: string }
+          description: Opaque pagination token from nextCursor.
+          schema: {type: string}
       responses:
         '200':
           description: Audit log page.
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, nextCursor]
-                properties:
-                  items: { type: array, items: { $ref: '#/components/schemas/AuditRow' } }
-                  nextCursor: { type: [string, 'null'] }
+              schema: {$ref: '#/components/schemas/AuditLogPage'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2050,7 +1989,7 @@ paths:
           description: Duty roster and handover.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/DutyRoster' }
+              schema: {$ref: '#/components/schemas/DutyRoster'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
     post:
@@ -2070,15 +2009,15 @@ paths:
               additionalProperties: false
               required: [dutyCode, staffId, until]
               properties:
-                dutyCode: { type: string, enum: [duty_coordinator, clinical_lead, theatre_lead, booker_on_call] }
-                staffId: { $ref: '#/components/schemas/UUID' }
-                until: { $ref: '#/components/schemas/Instant' }
+                dutyCode: {$ref: '#/components/schemas/DutyCode'}
+                staffId: {$ref: '#/components/schemas/UUID'}
+                until: {$ref: '#/components/schemas/Instant'}
       responses:
         '201':
           description: Duty assigned.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/AssignDutyReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2103,14 +2042,14 @@ paths:
               additionalProperties: false
               required: [body, baseRevision]
               properties:
-                body: { type: string, maxLength: 4000 }
-                baseRevision: { type: integer, minimum: 0 }
+                body: {type: string, maxLength: 4000}
+                baseRevision: {type: integer, minimum: 0}
       responses:
         '201':
           description: Handover revision saved.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/SaveHandoverReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2135,7 +2074,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/RecoveryDetail'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2158,13 +2097,13 @@ paths:
               additionalProperties: false
               required: [commonPoint]
               properties:
-                commonPoint: { $ref: '#/components/schemas/Instant' }
+                commonPoint: {$ref: '#/components/schemas/Instant'}
       responses:
         '201':
           description: Recovery gate opened and pending orphan reviews created.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/ScanRecoveryReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2194,13 +2133,13 @@ paths:
               additionalProperties: false
               required: [dispositionRef]
               properties:
-                dispositionRef: { type: string, minLength: 1, maxLength: 512 }
+                dispositionRef: {type: string, minLength: 1, maxLength: 512}
       responses:
         '201':
           description: Recovery review reconciled.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/ResolveRecoveryReviewReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2229,13 +2168,13 @@ paths:
               additionalProperties: false
               required: [sourceReviewRef]
               properties:
-                sourceReviewRef: { type: string, minLength: 1, maxLength: 512 }
+                sourceReviewRef: {type: string, minLength: 1, maxLength: 512}
       responses:
         '201':
           description: 'Recovery gate released (`effectsFenced: false`).'
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/ReleaseRecoveryReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2264,13 +2203,13 @@ paths:
               additionalProperties: false
               required: [purpose]
               properties:
-                purpose: { type: string, minLength: 1, maxLength: 512 }
+                purpose: {type: string, minLength: 1, maxLength: 512}
       responses:
         '201':
           description: Restricted export opened.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/PrepareCaseExportReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2293,7 +2232,7 @@ paths:
             ETag: { $ref: '#/components/headers/ETag' }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/GenericRecord' }
+              schema: {$ref: '#/components/schemas/CaseExport'}
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -2319,13 +2258,13 @@ paths:
               additionalProperties: false
               required: [reason]
               properties:
-                reason: { type: string, minLength: 1, maxLength: 512 }
+                reason: {type: string, minLength: 1, maxLength: 512}
       responses:
         '201':
           description: Export revoked.
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/CommandReceiptBody' }
+              schema: {$ref: '#/components/schemas/RevokeCaseExportReceipt'}
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2597,53 +2536,17 @@ components:
       properties:
         code:
           type: string
+          minLength: 1
           description: Stable machine-readable snake_case error code (179 catalogued codes in `14-domain.md`).
         signInUrl:
           type: string
-          description: Present on `401 sign_in_required` when OIDC facility login is configured (`/v1/sign-in`).
-    GenericRecord:
-      type: object
-      description: Structured domain JSON response specific to the resource (see `docs/api/*.md` and `14-domain.md`).
-      additionalProperties: true
-    PaginatedObjects:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items: { $ref: '#/components/schemas/GenericRecord' }
-        nextCursor:
-          type: [string, 'null']
-    CommandReceiptBody:
-      type: object
-      description: Stored JSON response body for an idempotent command (original or replayed receipt).
-      additionalProperties: true
-      properties:
-        commandId: { $ref: '#/components/schemas/UUID' }
-    SessionInfo:
-      type: object
-      required: [subject, staffId, timeZone, facilityId, csrfToken, canImport, canVerify, grants, name]
-      properties:
-        subject: { type: string }
-        staffId: { $ref: '#/components/schemas/UUID' }
-        name: { type: string }
-        timeZone: { type: string }
-        facilityId: { type: string }
-        csrfToken: { type: string }
-        sessionId: { type: string }
-        sessionRef: { type: string }
-        sessionUuid: { type: string }
-        signInUrl: { type: string }
-        canImport: { type: boolean }
-        canVerify: { type: boolean }
-        grants:
-          type: array
-          items:
-            type: object
-            required: [role, capability]
-            properties:
-              role: { type: string }
-              capability: { type: string }
+          description: Present on `401 sign_in_required` when OIDC facility login is configured (`/auth/login`).
+        reason: { type: string }
+        owner: { type: [string, 'null'] }
+        caseId: { $ref: '#/components/schemas/UUID' }
+        currentVersion: { type: integer, minimum: 1 }
+        openingId: { $ref: '#/components/schemas/UUID' }
+        currentOpeningVersion: { type: integer, minimum: 1 }
     ImportManifest:
       type: object
       additionalProperties: false
@@ -2662,188 +2565,6 @@ components:
         extractedAt: { $ref: '#/components/schemas/Instant' }
         rowCount: { type: integer, minimum: 0 }
         sha256: { type: string, pattern: '^[0-9a-f]{64}$' }
-    ImportReceipt:
-      type: object
-      required: [commandId, importId, statusUrl]
-      properties:
-        commandId: { $ref: '#/components/schemas/UUID' }
-        importId: { $ref: '#/components/schemas/UUID' }
-        statusUrl: { type: string }
-    ImportStatus:
-      type: object
-      required: [importId, sessionId, submittedRevision, state]
-      properties:
-        importId: { $ref: '#/components/schemas/UUID' }
-        sessionId: { type: string }
-        submittedRevision: { type: integer }
-        state: { type: string, enum: [accepted, published, failed] }
-        publishedRevision: { type: [integer, 'null'] }
-        problem:
-          type: [object, 'null']
-          properties:
-            code: { type: string }
-            record: { type: integer }
-            field: { type: string }
-    SourceDirectory:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            type: object
-            properties:
-              sourceId: { $ref: '#/components/schemas/UUID' }
-              sourceRef: { type: string }
-              sessions:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    sessionId: { $ref: '#/components/schemas/UUID' }
-                    sessionRef: { type: string }
-    SourceIssue:
-      type: object
-      required: [issueId, sessionId, reason, ownerStaffId, openedAt, version]
-      properties:
-        issueId: { $ref: '#/components/schemas/UUID' }
-        sessionId: { $ref: '#/components/schemas/UUID' }
-        importId: { type: [string, 'null'] }
-        bookingId: { type: [string, 'null'] }
-        reason: { type: string }
-        ownerStaffId: { $ref: '#/components/schemas/UUID' }
-        openedAt: { $ref: '#/components/schemas/Instant' }
-        resolvedAt: { type: [string, 'null'] }
-        record: { type: [integer, 'null'] }
-        field: { type: [string, 'null'] }
-        version: { type: integer }
-    IdentityLinkLookup:
-      type: object
-      required: [entityId, targetId, revision, state]
-      properties:
-        entityId: { $ref: '#/components/schemas/UUID' }
-        targetId: { $ref: '#/components/schemas/UUID' }
-        revision: { type: integer }
-        state: { type: string }
-    IntakeOptions:
-      type: object
-      additionalProperties: true
-      properties:
-        sources: { type: array, items: { $ref: '#/components/schemas/GenericRecord' } }
-        practices: { type: array, items: { $ref: '#/components/schemas/GenericRecord' } }
-        surgeons: { type: array, items: { $ref: '#/components/schemas/GenericRecord' } }
-        fundingLiaisons: { type: array, items: { $ref: '#/components/schemas/GenericRecord' } }
-    WorkspaceCase:
-      type: object
-      required: [id, label, procedure, side, practice, priority, waitingSince, version]
-      properties:
-        id: { $ref: '#/components/schemas/UUID' }
-        label: { type: string }
-        procedure: { type: string }
-        side: { type: string }
-        practice: { type: string }
-        priority: { type: string }
-        waitingSince: { $ref: '#/components/schemas/Instant' }
-        version: { type: integer }
-        plan: { type: [string, 'null'] }
-        bookingId: { type: [string, 'null'] }
-        sessionId: { type: [string, 'null'] }
-        sessionRef: { type: [string, 'null'] }
-        room: { type: [string, 'null'] }
-        provider: { type: [string, 'null'] }
-        sessionStart: { type: [string, 'null'] }
-        sessionEnd: { type: [string, 'null'] }
-        startsAt: { type: [string, 'null'] }
-        endsAt: { type: [string, 'null'] }
-        observedAt: { type: [string, 'null'] }
-        revision: { type: [integer, 'null'] }
-        fundingStatus: { type: [string, 'null'] }
-    FundingWorklist:
-      type: object
-      required: [sessionId, sessionUuid, sourceStatus, items]
-      properties:
-        sessionId: { type: string }
-        sessionUuid: { $ref: '#/components/schemas/UUID' }
-        publishedRevision: { type: [integer, 'null'] }
-        sourceObservedAt: { type: [string, 'null'] }
-        publishedRowCount: { type: [integer, 'null'] }
-        sourceStatus: { type: string, enum: [fresh, stale, held, no_published_list] }
-        items:
-          type: array
-          items:
-            type: object
-            required: [caseId, caseLabel, bookingId, caseVersion, taskId, taskState, fundingStatus, owner, dueAt, permittedActions]
-            properties:
-              caseId: { $ref: '#/components/schemas/UUID' }
-              caseLabel: { type: string }
-              bookingId: { $ref: '#/components/schemas/UUID' }
-              caseVersion: { type: integer }
-              taskId: { $ref: '#/components/schemas/UUID' }
-              taskState: { type: string }
-              fundingStatus: { type: string }
-              owner: { type: string }
-              holdReason: { type: [string, 'null'] }
-              dueAt: { $ref: '#/components/schemas/Instant' }
-              permittedActions: { type: array, items: { type: string } }
-        nextCursor: { type: [string, 'null'] }
-    AssignedTask:
-      type: object
-      required: [taskId, caseId, kind, context, version, state, dueAt]
-      properties:
-        taskId: { $ref: '#/components/schemas/UUID' }
-        caseId: { $ref: '#/components/schemas/UUID' }
-        kind: { type: string }
-        context: { type: string }
-        bookingId: { type: [string, 'null'] }
-        openingId: { type: [string, 'null'] }
-        version: { type: integer }
-        state: { type: string, enum: [open, claimed, waiting_external, completed, escalated, expired, cancelled] }
-        ownerStaffId: { type: [string, 'null'] }
-        ownerRole: { type: [string, 'null'] }
-        escalationOwnerId: { type: [string, 'null'] }
-        dueAt: { $ref: '#/components/schemas/Instant' }
-        evidenceId: { type: [string, 'null'] }
-        ownerName: { type: string }
-        escalationOwnerName: { type: string }
-        clinicalReview:
-          type: [object, 'null']
-          properties:
-            bookingObservationId: { $ref: '#/components/schemas/UUID' }
-            publicationId: { type: [string, 'null'] }
-            listedProcedure: { type: string }
-            listedSide: { type: string }
-            caseProcedure: { type: string }
-            caseSide: { type: string }
-            canConfirm: { type: boolean }
-        assignees:
-          type: array
-          items:
-            type: object
-            required: [staffId, name]
-            properties:
-              staffId: { $ref: '#/components/schemas/UUID' }
-              name: { type: string }
-    CaseDetail:
-      type: object
-      required: [caseId, caseLabel, caseVersion, bookingDate, startsAt, procedure, side, fundingStatus]
-      properties:
-        caseId: { $ref: '#/components/schemas/UUID' }
-        caseLabel: { type: string }
-        caseVersion: { type: integer }
-        bookingId: { type: string }
-        openingId: { type: string }
-        openingVersion: { type: integer }
-        bookingDate: { type: string }
-        startsAt: { $ref: '#/components/schemas/Instant' }
-        planId: { type: [string, 'null'] }
-        providerId: { type: [string, 'null'] }
-        procedure: { type: string }
-        side: { type: string }
-        taskId: { type: [string, 'null'] }
-        taskState: { type: [string, 'null'] }
-        fundingStatus: { type: string }
-        holdReason: { type: [string, 'null'] }
-        holdOwner: { type: [string, 'null'] }
     EvidenceSubmission:
       type: object
       additionalProperties: false
@@ -2860,123 +2581,17 @@ components:
         scope:
           type: object
           additionalProperties: false
-          required: [facilityId, planId, providerId, procedure, side, validFrom, validThrough]
+          required: [facilityId, providerId, procedure, side, validFrom, validThrough]
           properties:
             facilityId: { type: string }
-            planId: { type: string }
+            planId:
+              type: [string, 'null']
+              description: Required for funding evidence. Omit or use null for other readiness checks.
             providerId: { type: string }
             procedure: { type: string }
             side: { type: string }
             validFrom: { type: string, format: date }
             validThrough: { type: string, format: date }
-    ReleasedBooking:
-      type: object
-      required: [bookingId, bookingObservationId, caseId, caseLabel, disposition, sessionRef, startsAt, endsAt, observedAt]
-      properties:
-        bookingId: { $ref: '#/components/schemas/UUID' }
-        bookingObservationId: { $ref: '#/components/schemas/UUID' }
-        caseId: { $ref: '#/components/schemas/UUID' }
-        caseLabel: { type: string }
-        disposition: { type: string, enum: [cancelled, moved_out, deferred] }
-        sessionRef: { type: string }
-        startsAt: { $ref: '#/components/schemas/Instant' }
-        endsAt: { $ref: '#/components/schemas/Instant' }
-        observedAt: { $ref: '#/components/schemas/Instant' }
-        followUpTaskId: { type: [string, 'null'] }
-        followUpState: { type: [string, 'null'] }
-        followUpOwnerName: { type: [string, 'null'] }
-        openingState: { type: [string, 'null'] }
-    ReleaseFollowUp:
-      type: object
-      additionalProperties: true
-      properties:
-        bookingObservationId: { $ref: '#/components/schemas/UUID' }
-        followUpTaskId: { $ref: '#/components/schemas/UUID' }
-        state: { type: string }
-        version: { type: integer }
-    OpeningCandidates:
-      type: object
-      required: [openingId, openingVersion, policyId, serviceDate, destinationObservationId, usableUntil, offersEnabled, items]
-      properties:
-        openingId: { $ref: '#/components/schemas/UUID' }
-        openingVersion: { type: integer }
-        policyId: { $ref: '#/components/schemas/UUID' }
-        serviceDate: { type: string, format: date }
-        destinationObservationId: { $ref: '#/components/schemas/UUID' }
-        usableUntil: { $ref: '#/components/schemas/Instant' }
-        holdReason: { type: [string, 'null'] }
-        offersEnabled: { type: boolean }
-        items:
-          type: array
-          items:
-            type: object
-            required: [caseId, caseLabel, caseVersion, priority, waitingSince, permissionVersion, eligible, blockers, requests]
-            properties:
-              caseId: { $ref: '#/components/schemas/UUID' }
-              caseLabel: { type: string }
-              caseVersion: { type: integer }
-              originObservationId: { type: [string, 'null'] }
-              bookingId: { type: [string, 'null'] }
-              priority: { type: string }
-              waitingSince: { $ref: '#/components/schemas/Instant' }
-              permissionVersion: { type: integer }
-              eligible: { type: boolean }
-              blockers: { type: array, items: { type: string } }
-              requests:
-                type: array
-                items:
-                  type: object
-                  required: [kind, taskId, state, ownerName, dueAt]
-                  properties:
-                    kind: { type: string }
-                    taskId: { $ref: '#/components/schemas/UUID' }
-                    state: { type: string }
-                    ownerName: { type: string }
-                    dueAt: { $ref: '#/components/schemas/Instant' }
-        nextCursor: { type: [string, 'null'] }
-    ReservePermission:
-      type: object
-      required: [caseId, caseVersion, decision]
-      properties:
-        caseId: { $ref: '#/components/schemas/UUID' }
-        caseVersion: { type: integer }
-        permissionId: { type: string }
-        permissionVersion: { type: integer }
-        decision: { type: string, enum: [granted, declined, withdrawn, none] }
-        channel: { type: string }
-        preferredFrom: { type: string, format: date }
-        preferredThrough: { type: string, format: date }
-    OfferRecord:
-      type: object
-      required: [offerId, caseId, openingId, state, version, expiresAt]
-      properties:
-        offerId: { $ref: '#/components/schemas/UUID' }
-        caseId: { $ref: '#/components/schemas/UUID' }
-        openingId: { $ref: '#/components/schemas/UUID' }
-        state: { type: string, enum: [pending, accepted, declined, withdrawn, expired] }
-        version: { type: integer }
-        expiresAt: { $ref: '#/components/schemas/Instant' }
-    PriorityDeparture:
-      type: object
-      required: [id, version, openingId, openingVersion, caseId, caseLabel, priority, reason, requestedBy, requestedById, requestedAt]
-      properties:
-        id: { $ref: '#/components/schemas/UUID' }
-        version: { type: integer }
-        openingId: { $ref: '#/components/schemas/UUID' }
-        openingVersion: { type: integer }
-        openingStart: { type: [string, 'null'] }
-        caseId: { $ref: '#/components/schemas/UUID' }
-        caseLabel: { type: string }
-        priority: { type: string }
-        reason: { type: string }
-        requestedBy: { type: string }
-        requestedById: { $ref: '#/components/schemas/UUID' }
-        requestedAt: { $ref: '#/components/schemas/Instant' }
-        decision: { type: [string, 'null'] }
-        decisionNote: { type: [string, 'null'] }
-        decidedBy: { type: [string, 'null'] }
-        decidedAt: { type: [string, 'null'] }
-        offerId: { type: [string, 'null'] }
     MoveSourceCheck:
       type: object
       additionalProperties: false
@@ -2994,80 +2609,1347 @@ components:
         disposition: { type: string }
         bookingObservationId: { $ref: '#/components/schemas/UUID' }
         noDuplicateBooking: { type: boolean }
-    MoveRecord:
-      type: object
-      required: [moveId, caseId, offerId, state, version, createdAt, operationKey]
-      properties:
-        moveId: { $ref: '#/components/schemas/UUID' }
-        caseId: { $ref: '#/components/schemas/UUID' }
-        offerId: { $ref: '#/components/schemas/UUID' }
-        state:
-          type: string
-          enum: [prepared, submitted, verified, duplicate_detected, uncertain, abandoned, reversed, withdrawn]
-        version: { type: integer }
-        createdAt: { $ref: '#/components/schemas/Instant' }
-        submittedAt: { type: [string, 'null'] }
-        operationKey: { type: string }
-        reconciliationId: { type: [string, 'null'] }
-        followUpTaskId: { type: [string, 'null'] }
-        nextReviewAt: { type: [string, 'null'] }
-        bookingObservations: { $ref: '#/components/schemas/GenericRecord' }
-        origin: { $ref: '#/components/schemas/GenericRecord' }
-        destination: { $ref: '#/components/schemas/GenericRecord' }
-    CaseOutcomeInput:
+
+    # Staff response bodies. Conditional properties follow the role and state of the resource.
+    LoginRehearsalResponse:
       type: object
       additionalProperties: false
-      required: [kind]
+      required: [subject]
       properties:
-        kind: { type: string, enum: [register, finance, finance_settlement] }
+        subject: {type: string}
+    SessionInfo:
+      type: object
+      additionalProperties: false
+      required: [canImport, canVerify, csrfToken, facilityId, grants, name, sessionId, staffId, subject, timeZone]
+      properties:
+        canImport: {type: boolean}
+        canVerify: {type: boolean}
+        csrfToken: {type: string}
+        facilityId: {type: string}
+        grants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [capability, role]
+            properties:
+              capability: {type: string}
+              role: {type: string}
+        name: {type: string}
+        sessionId: {type: string}
+        staffId: {type: string}
+        subject: {type: string}
+        timeZone: {type: string}
+        sessionRef: {type: string}
+        sessionUuid: {type: string}
+        signInUrl: {type: string}
+    ImportListResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, importId, statusUrl]
+      properties:
+        commandId: {type: string}
+        importId: {type: string}
+        statusUrl: {type: string}
+    GetImportStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [importId, problem, publishedRevision, sessionId, state, submittedRevision]
+      properties:
+        importId: {type: string}
+        problem:
+          type: [object, 'null']
+          additionalProperties: false
+          required: [code]
+          properties:
+            code: {type: string}
+            field: {type: string}
+            record: {type: integer}
+        publishedRevision: {type: [integer, 'null']}
+        sessionId: {type: string}
+        state: {type: string, enum: [received, published, rejected]}
+        submittedRevision: {type: integer}
+    ListSourcesResponse:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [activeEpochId, activeEpochKey, sessions, sourceId, sourceRef]
+            properties:
+              activeEpochId: {type: [string, 'null']}
+              activeEpochKey: {type: [string, 'null']}
+              sessions:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [endsAt, providerRef, roomRef, sessionId, sessionRef, startsAt]
+                  properties:
+                    endsAt: {type: string}
+                    providerRef: {type: string}
+                    roomRef: {type: string}
+                    sessionId: {type: string}
+                    sessionRef: {type: string}
+                    startsAt: {type: string}
+              sourceId: {type: string}
+              sourceRef: {type: string}
+    ListSourceIssuesResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, field, importId, issueId, openedAt, ownerStaffId, reason, record, resolvedAt, sessionId, version]
+            properties:
+              bookingId: {type: [string, 'null']}
+              field: {type: [string, 'null']}
+              importId: {type: [string, 'null']}
+              issueId: {type: string}
+              openedAt: {type: string}
+              ownerStaffId: {type: string}
+              reason: {type: string}
+              record: {type: [integer, 'null']}
+              resolvedAt: {type: [string, 'null']}
+              sessionId: {type: string}
+              version: {type: integer}
+        nextCursor: {type: [string, 'null']}
+    RecordSourceIssueActionResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, issueId, ownerStaffId, resolved, sourceId, sourceRef, version]
+      properties:
+        commandId: {type: string}
+        issueId: {type: string}
+        ownerStaffId: {type: string}
+        resolved: {type: boolean}
+        sourceId: {type: string}
+        sourceRef: {type: string}
+        version: {type: integer}
+    LookupSourceIdentityLinkResponse:
+      type: object
+      additionalProperties: false
+      required: [entityId, revision, state, targetId]
+      properties:
+        entityId: {type: string}
+        revision: {type: integer}
+        state: {type: string}
+        targetId: {type: [string, 'null']}
+    ReplaceSourceIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, entityId, previousEntityId, previousRevision, revision, sourceId, state, targetId]
+      properties:
+        commandId: {type: string}
+        entityId: {type: string}
+        previousEntityId: {type: string}
+        previousRevision: {type: integer}
+        revision: {type: integer}
+        sourceId: {type: string}
+        state: {type: string}
+        targetId: {type: [string, 'null']}
+    RecordOutcomeObservationResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, epochId, kind, observedAt, sourceId, sourceObservationId]
+      properties:
+        commandId: {type: string}
+        epochId: {type: string}
+        kind: {type: string}
+        observedAt: {type: string}
+        sourceId: {type: string}
+        sourceObservationId: {type: string}
+    GetIntakeOptionsResponse:
+      type: object
+      additionalProperties: false
+      required: [activeEpochId, canRegisterCase, canRegisterSession, practices, roomRefs, sourceId, surgeonRefs]
+      properties:
+        activeEpochId: {type: [string, 'null']}
+        canRegisterCase: {type: boolean}
+        canRegisterSession: {type: boolean}
+        practices:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [clinicalOwners, fundingLiaisons, practiceId, practiceRef]
+            properties:
+              clinicalOwners:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [staffId, subject]
+                  properties:
+                    staffId: {type: string}
+                    subject: {type: string}
+              fundingLiaisons:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [staffId, subject]
+                  properties:
+                    staffId: {type: string}
+                    subject: {type: string}
+              practiceId: {type: string}
+              practiceRef: {type: string}
+        roomRefs:
+          type: array
+          items: {type: string}
+        sourceId: {type: string}
+        surgeonRefs:
+          type: array
+          items: {type: string}
+    RegisterIntakeSessionResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, epochId, sessionId, sessionRef, sourceId, sourceObservationId]
+      properties:
+        commandId: {type: string}
+        epochId: {type: string}
+        sessionId: {type: string}
+        sessionRef: {type: string}
+        sourceId: {type: string}
+        sourceObservationId: {type: string}
+    RegisterIntakeCaseResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion, commandId, epochId, linkedExistingIdentity, personId, sourceId, sourceObservationId]
+      properties:
+        caseId: {type: string}
+        caseVersion: {type: integer}
+        commandId: {type: string}
+        epochId: {type: string}
+        linkedExistingIdentity: {type: boolean}
+        personId: {type: string}
+        sourceId: {type: string}
+        sourceObservationId: {type: string}
+    RecordWaitingObservationResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion, commandId, endpointId, epochId, sourceId, sourceObservationId]
+      properties:
+        caseId: {type: string}
+        caseVersion: {type: integer}
+        commandId: {type: string}
+        endpointId: {type: string}
+        epochId: {type: string}
+        sourceId: {type: string}
+        sourceObservationId: {type: string}
+    RegisterBookingIdentityResponse:
+      type: object
+      additionalProperties: false
+      required: [bookingId, caseId, caseVersion, commandId, epochId, sourceId, sourceObservationId]
+      properties:
+        bookingId: {type: string}
+        caseId: {type: string}
+        caseVersion: {type: integer}
+        commandId: {type: string}
+        epochId: {type: string}
+        sourceId: {type: string}
+        sourceObservationId: {type: string}
+    GetWorkspaceDirectoryResponse:
+      type: object
+      additionalProperties: false
+      required: [cases, nextCursor]
+      properties:
+        cases:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, endsAt, fundingStatus, id, label, observedAt, plan, practice, priority, procedure, provider, revision, room, sessionEnd,
+              sessionId, sessionRef, sessionStart, side, startsAt, version, waitingSince]
+            properties:
+              bookingId: {type: [string, 'null']}
+              endsAt: {type: [string, 'null']}
+              fundingStatus: {type: [string, 'null']}
+              id: {type: string}
+              label: {type: string}
+              observedAt: {type: [string, 'null']}
+              plan: {type: [string, 'null']}
+              practice: {type: string}
+              priority: {type: string}
+              procedure: {type: string}
+              provider: {type: [string, 'null']}
+              revision: {type: [integer, 'null']}
+              room: {type: [string, 'null']}
+              sessionEnd: {type: [string, 'null']}
+              sessionId: {type: [string, 'null']}
+              sessionRef: {type: [string, 'null']}
+              sessionStart: {type: [string, 'null']}
+              side: {type: string}
+              startsAt: {type: [string, 'null']}
+              version: {type: integer}
+              waitingSince: {type: string}
+        nextCursor: {type: string}
+    GetWorklistResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor, publishedRevision, publishedRowCount, sessionId, sessionUuid, sourceObservedAt, sourceStatus]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, caseId, caseLabel, caseVersion, dueAt, fundingStatus, holdReason, owner, permittedActions, taskId, taskState]
+            properties:
+              bookingId: {type: string}
+              caseId: {type: string}
+              caseLabel: {type: string}
+              caseVersion: {type: integer}
+              dueAt: {type: string}
+              fundingStatus: {type: string}
+              holdReason: {type: [string, 'null']}
+              owner: {type: string}
+              permittedActions:
+                type: array
+                items: {type: string}
+              taskId: {type: string}
+              taskState: {type: string, enum: [open, in_progress, awaiting_evidence, resolved, withdrawn]}
+        nextCursor: {type: [string, 'null']}
+        publishedRevision: {type: [integer, 'null']}
+        publishedRowCount: {type: [integer, 'null']}
+        sessionId: {type: string}
+        sessionUuid: {type: string}
+        sourceObservedAt: {type: [string, 'null']}
+        sourceStatus: {type: string}
+    ListTasksResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, caseId, context, dueAt, escalationOwnerId, evidenceId, kind, openingId, ownerRole, ownerStaffId, state, taskId, version]
+            properties:
+              bookingId: {type: [string, 'null']}
+              caseId: {type: string}
+              context: {type: string}
+              dueAt: {type: string}
+              escalationOwnerId: {type: [string, 'null']}
+              escalationOwnerName: {type: string}
+              evidenceId: {type: [string, 'null']}
+              kind: {type: string}
+              openingId: {type: [string, 'null']}
+              ownerName: {type: string}
+              ownerRole: {type: [string, 'null']}
+              ownerStaffId: {type: [string, 'null']}
+              state: {type: string, enum: [open, in_progress, awaiting_evidence, resolved, withdrawn]}
+              taskId: {type: string}
+              version: {type: integer}
+        nextCursor: {type: [string, 'null']}
+    GetTaskDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [bookingId, caseId, context, dueAt, escalationOwnerId, evidenceId, kind, openingId, ownerRole, ownerStaffId, state, taskId, version]
+      properties:
+        assignees:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [name, staffId]
+            properties:
+              name: {type: string}
+              staffId: {type: string}
+        bookingId: {type: [string, 'null']}
+        caseId: {type: string}
+        clinicalReview:
+          type: object
+          additionalProperties: false
+          required: [bookingObservationId, canConfirm, caseProcedure, caseSide, listedProcedure, listedSide, publicationId]
+          properties:
+            bookingObservationId: {type: string}
+            canConfirm: {type: boolean}
+            caseProcedure: {type: string}
+            caseSide: {type: string}
+            listedProcedure: {type: string}
+            listedSide: {type: string}
+            publicationId: {type: string}
+        context: {type: string}
+        dueAt: {type: string}
+        escalationOwnerId: {type: [string, 'null']}
+        escalationOwnerName: {type: string}
+        evidenceId: {type: [string, 'null']}
+        kind: {type: string}
+        openingId: {type: [string, 'null']}
+        ownerName: {type: string}
+        ownerRole: {type: [string, 'null']}
+        ownerStaffId: {type: [string, 'null']}
+        state: {type: string, enum: [open, in_progress, awaiting_evidence, resolved, withdrawn]}
+        taskId: {type: string}
+        version: {type: integer}
+    RecordTaskActionResponse:
+      type: object
+      additionalProperties: false
+      required: [action, caseId, commandId, evidenceId, ownerStaffId, state, taskId, version]
+      properties:
+        action: {type: string}
+        bookingObservationId: {type: string}
+        caseId: {type: string}
+        commandId: {type: string}
+        evidenceId: {type: [string, 'null']}
+        ownerStaffId: {type: string}
+        state: {type: string}
+        taskId: {type: string}
+        version: {type: integer}
+    GetCaseDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseLabel, caseVersion, evidence, fundingStatus, holdOwner, holdReason, permittedActions, planId, procedure, providerId, side, taskId,
+        taskState]
+      properties:
+        bookingDate: {type: string}
+        bookingId: {type: string}
+        caseId: {type: string}
+        caseLabel: {type: string}
+        caseVersion: {type: integer}
+        evidence:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [evidenceId, issuer, observedAt, scope, sourceRef, status]
+            properties:
+              evidenceId: {type: string}
+              issuer: {type: string}
+              observedAt: {type: string}
+              scope:
+                type: object
+                additionalProperties: false
+                required: [facilityId, planId, procedure, providerId, side, validFrom, validThrough]
+                properties:
+                  facilityId: {type: string}
+                  planId: {type: [string, 'null']}
+                  procedure: {type: string}
+                  providerId: {type: [string, 'null']}
+                  side: {type: string}
+                  validFrom: {type: string}
+                  validThrough: {type: string}
+              sourceRef: {type: string}
+              status: {type: string}
+        fundingStatus: {type: string}
+        holdOwner: {type: [string, 'null']}
+        holdReason: {type: [string, 'null']}
+        openingId: {type: string}
+        openingVersion: {type: integer}
+        permittedActions:
+          type: array
+          items: {type: string}
+        planId: {type: [string, 'null']}
+        procedure: {type: string}
+        providerId: {type: [string, 'null']}
+        side: {type: string}
+        startsAt: {type: string}
+        taskId: {type: [string, 'null']}
+        taskState: {type: [string, 'null']}
+    RecordCaseEvidenceResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion, commandId, evidenceId, taskId, taskState]
+      properties:
+        caseId: {type: string}
+        caseUrl: {type: string}
+        caseVersion: {type: integer}
+        commandId: {type: string}
+        evidenceId: {type: string}
+        fundingStatus: {type: string}
+        kind: {type: string}
+        openingId: {type: string}
+        openingVersion: {type: integer}
+        status: {type: string}
+        taskId: {type: [string, 'null']}
+        taskState: {type: [string, 'null']}
+    ListReleasedBookingsResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, bookingObservationId, caseId, caseLabel, disposition, endsAt, followUpOwnerName, followUpState, followUpTaskId, observedAt,
+              openingState, sessionRef, startsAt]
+            properties:
+              bookingId: {type: string}
+              bookingObservationId: {type: string}
+              caseId: {type: string}
+              caseLabel: {type: string}
+              disposition: {type: string}
+              endsAt: {type: string}
+              followUpOwnerName: {type: [string, 'null']}
+              followUpState: {type: [string, 'null']}
+              followUpTaskId: {type: [string, 'null']}
+              observedAt: {type: string}
+              openingState: {type: [string, 'null']}
+              sessionRef: {type: string}
+              startsAt: {type: string}
+        nextCursor: {type: [string, 'null']}
+    GetReleaseFollowUpResponse:
+      type: object
+      additionalProperties: false
+      required: [bookingId, bookingObservationId, disposition, endsAt, followUpTaskId, observedAt, sessionId, startsAt]
+      properties:
+        bookingId: {type: string}
+        bookingObservationId: {type: string}
+        disposition: {type: string}
+        endsAt: {type: string}
+        followUpTaskId: {type: [string, 'null']}
+        observedAt: {type: string}
+        sessionId: {type: string}
+        startsAt: {type: string}
+    RecordReleaseFollowUpResponse:
+      type: object
+      additionalProperties: false
+      required: [bookingId, bookingObservationId, commandId, disposition, ownerStaffId, state, taskId]
+      properties:
+        bookingId: {type: string}
+        bookingObservationId: {type: string}
+        commandId: {type: string}
+        disposition: {type: string}
+        ownerStaffId: {type: string}
+        state: {type: string}
+        taskId: {type: string}
+    ListOpeningsResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [openingId, sessionId, startsAt, state, usableUntil, version]
+            properties:
+              openingId: {type: string}
+              sessionId: {type: string}
+              startsAt: {type: string}
+              state: {type: string}
+              usableUntil: {type: string}
+              version: {type: integer}
+        nextCursor: {type: [string, 'null']}
+    ApproveOpeningResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, followUpTaskId, openingId, releaseId, sessionId, state, usableUntil, version]
+      properties:
+        commandId: {type: string}
+        followUpTaskId: {type: string}
+        openingId: {type: string}
+        releaseId: {type: string}
+        sessionId: {type: string}
+        state: {type: string}
+        usableUntil: {type: string}
+        version: {type: integer}
+    GetOpeningDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [openingId, releaseId, sessionId, state, usableUntil, version]
+      properties:
+        openingId: {type: string}
+        releaseId: {type: string}
+        sessionId: {type: string}
+        state: {type: string}
+        usableUntil: {type: string}
+        version: {type: integer}
+    WithdrawOpeningResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, movesToReview, offersClosed, openingId, state, version]
+      properties:
+        commandId: {type: string}
+        movesToReview: {type: integer}
+        offersClosed: {type: integer}
+        openingId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    ListOpeningCandidatesResponse:
+      type: object
+      additionalProperties: false
+      required: [destinationObservationId, holdReason, items, nextCursor, offersEnabled, openingId, openingVersion, policyId, serviceDate, usableUntil]
+      properties:
+        destinationObservationId: {type: string}
+        holdReason: {type: [string, 'null']}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [blockers, bookingId, caseId, caseLabel, caseVersion, eligible, originObservationId, permissionVersion, priority, requests, waitingSince]
+            properties:
+              blockers:
+                type: array
+                items: {type: string}
+              bookingId: {type: [string, 'null']}
+              caseId: {type: string}
+              caseLabel: {type: string}
+              caseVersion: {type: integer}
+              eligible: {type: boolean}
+              originObservationId: {type: [string, 'null']}
+              permissionVersion: {type: integer}
+              priority: {type: string}
+              requests:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [dueAt, kind, ownerName, state, taskId]
+                  properties:
+                    dueAt: {type: string}
+                    kind: {type: string}
+                    ownerName: {type: string}
+                    state: {type: string}
+                    taskId: {type: string}
+              waitingSince: {type: string}
+        nextCursor: {type: [string, 'null']}
+        offersEnabled: {type: boolean}
+        openingId: {type: string}
+        openingVersion: {type: integer}
+        policyId: {type: string}
+        serviceDate: {type: string}
+        usableUntil: {type: string}
+    RequestOpeningReadinessResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, openingId, requests]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        openingId: {type: string}
+        requests:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [dueAt, kind, ownerName, state, taskId]
+            properties:
+              dueAt: {type: string}
+              kind: {type: string}
+              ownerName: {type: string}
+              state: {type: string}
+              taskId: {type: string}
+    GetReservePermissionResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion, decision]
+      properties:
+        caseId: {type: string}
+        caseVersion: {type: integer}
+        channel: {type: string}
+        decision: {type: string, enum: [not_recorded, opted_in, withdrawn]}
+        permissionId: {type: string}
+        permissionVersion: {type: integer}
+        preferredFrom: {type: string}
+        preferredThrough: {type: string}
+    RecordReservePermissionResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion, commandId, decision, permissionId, permissionVersion]
+      properties:
+        caseId: {type: string}
+        caseVersion: {type: integer}
+        commandId: {type: string}
+        decision: {type: string, enum: [opted_in, withdrawn]}
+        permissionId: {type: string}
+        permissionVersion: {type: integer}
+    CreateOfferResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, expiresAt, offerId, openingId, state, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        expiresAt: {type: string}
+        offerId: {type: string}
+        openingId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    ListOffersResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, expiresAt, offerId, openingId, state, version]
+            properties:
+              caseId: {type: string}
+              expiresAt: {type: string}
+              offerId: {type: string}
+              openingId: {type: string}
+              state: {type: string}
+              version: {type: integer}
+        nextCursor: {type: [string, 'null']}
+    GetOfferDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, expiresAt, offerId, openingId, state, version]
+      properties:
+        caseId: {type: string}
+        expiresAt: {type: string}
+        offerId: {type: string}
+        openingId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    RecordOfferResponseResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, offerId, openingId, state, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        moveId: {type: string}
+        offerId: {type: string}
+        openingId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    ListPriorityDeparturesResponse:
+      type: object
+      additionalProperties: false
+      required: [canRequest, canReview, items]
+      properties:
+        canRequest: {type: boolean}
+        canReview: {type: boolean}
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, caseLabel, decidedAt, decidedBy, decision, decisionNote, id, offerId, openingId, openingStart, openingVersion, priority, reason,
+              requestedAt, requestedBy, requestedById, version]
+            properties:
+              caseId: {type: string}
+              caseLabel: {type: string}
+              decidedAt: {type: [string, 'null']}
+              decidedBy: {type: [string, 'null']}
+              decision: {type: [string, 'null']}
+              decisionNote: {type: [string, 'null']}
+              id: {type: string}
+              offerId: {type: [string, 'null']}
+              openingId: {type: string}
+              openingStart: {type: [string, 'null']}
+              openingVersion: {type: integer}
+              priority: {type: string}
+              reason: {type: string}
+              requestedAt: {type: string}
+              requestedBy: {type: string}
+              requestedById: {type: string}
+              version: {type: integer}
+    RequestPriorityDepartureResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, departureId, state]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        departureId: {type: string}
+        state: {type: string}
+    DecidePriorityDepartureResponse:
+      type: object
+      additionalProperties: false
+      required: [commandId, decision, departureId, version]
+      properties:
+        commandId: {type: string}
+        decision: {type: string}
+        departureId: {type: string}
+        version: {type: integer}
+    ListMovesResponse:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [caseId, moveId, openingId, state, version, work]
+            properties:
+              caseId: {type: string}
+              moveId: {type: string}
+              openingId: {type: string}
+              state: {type: string}
+              version: {type: integer}
+              work: {type: string}
+        nextCursor: {type: [string, 'null']}
+    GetMoveDetailResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, createdAt, destination, moveId, offerId, operationKey, origin, state, version]
+      properties:
+        bookingObservations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [bookingId, bookingObservationId, disposition, endsAt, observedAt, sessionRef, startsAt]
+            properties:
+              bookingId: {type: string}
+              bookingObservationId: {type: string}
+              disposition: {type: string}
+              endsAt: {type: string}
+              observedAt: {type: string}
+              sessionRef: {type: string}
+              startsAt: {type: string}
+        caseId: {type: string}
+        createdAt: {type: string}
+        destination:
+          type: object
+          additionalProperties: false
+          required: [disposition, end, sessionRef, start]
+          properties:
+            disposition: {type: string}
+            end: {type: string}
+            sessionRef: {type: string}
+            start: {type: string}
+        followUpTaskId: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        offerId: {type: string}
+        operationKey: {type: string}
+        origin:
+          type: object
+          additionalProperties: false
+          required: [disposition]
+          properties:
+            disposition: {type: string}
+            end: {type: string}
+            sessionRef: {type: string}
+            start: {type: string}
+            waitingListRef: {type: string}
+        reconciliationId: {type: string}
+        state: {type: string}
+        submittedAt: {type: string}
+        version: {type: integer}
+    SubmitBookingMoveResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, moveId, operationKey, state, submittedAt, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        moveId: {type: string}
+        operationKey: {type: string}
+        state: {type: string}
+        submittedAt: {type: string}
+        version: {type: integer}
+    IssueBookingInstructionResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, instructionStatus, moveId, operationKey, state, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        instruction:
+          type: object
+          additionalProperties: false
+          required: [endpoints, handoffId, usableUntil]
+          properties:
+            endpoints:
+              type: object
+              additionalProperties: false
+              required: [caseRef, procedure, side, slots]
+              properties:
+                caseRef: {type: string}
+                procedure: {type: string}
+                side: {type: string}
+                slots:
+                  type: object
+                  additionalProperties: false
+                  required: [destination, origin]
+                  properties:
+                    destination:
+                      type: object
+                      additionalProperties: false
+                      required: [disposition, end, sessionRef, start]
+                      properties:
+                        disposition: {type: string}
+                        end: {type: string}
+                        sessionRef: {type: string}
+                        start: {type: string}
+                    origin:
+                      type: object
+                      additionalProperties: false
+                      required: [disposition]
+                      properties:
+                        disposition: {type: string}
+                        end: {type: string}
+                        sessionRef: {type: string}
+                        start: {type: string}
+                        waitingListRef: {type: string}
+            handoffId: {type: string}
+            usableUntil: {type: string}
+        instructionStatus: {type: string}
+        moveId: {type: string}
+        operationKey: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    ReconcileBookingMoveResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, moveId, operationKey, reconciliationId, state, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        followUpTaskId: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        operationKey: {type: string}
+        reconciliationId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    WithdrawPreparedMoveResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, followUpTaskId, moveId, nextReviewAt, operationKey, state, version]
+      properties:
+        caseId: {type: string}
+        commandId: {type: string}
+        followUpTaskId: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        operationKey: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    GetPatientContactResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, contactStatus, moveId, operationKey, state, version]
+      properties:
+        attemptId: {type: string}
+        attemptOwnerStaffId: {type: string}
+        bookingId: {type: string}
+        bookingObservationId: {type: string}
+        caseId: {type: string}
+        channel: {type: string}
+        contactStatus: {type: string}
+        followUpTaskId: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        operationKey: {type: string}
+        outcome: {type: string}
+        ownerStaffId: {type: string}
+        permissionId: {type: string}
+        reason: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    AuthorisePatientContactResponse:
+      type: object
+      additionalProperties: false
+      required: [caseId, commandId, contactStatus, moveId, operationKey, state, version]
+      properties:
+        attemptId: {type: string}
+        caseId: {type: string}
+        commandId: {type: string}
+        contactStatus: {type: string}
+        followUpTaskId: {type: string}
+        instruction:
+          type: object
+          additionalProperties: false
+          required: [bookingId, bookingObservationId, channel, endsAt, startsAt, usableUntil, verifiedChannelRef]
+          properties:
+            bookingId: {type: string}
+            bookingObservationId: {type: string}
+            channel: {type: string}
+            endsAt: {type: string}
+            startsAt: {type: string}
+            usableUntil: {type: string}
+            verifiedChannelRef: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        operationKey: {type: string}
+        ownerStaffId: {type: string}
+        reason: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    RecordPatientContactResponse:
+      type: object
+      additionalProperties: false
+      required: [attemptId, attemptOwnerStaffId, caseId, commandId, moveId, operationKey, outcome, outcomeId, state, version]
+      properties:
+        attemptId: {type: string}
+        attemptOwnerStaffId: {type: string}
+        caseId: {type: string}
+        commandId: {type: string}
+        followUpTaskId: {type: string}
+        moveId: {type: string}
+        nextReviewAt: {type: string}
+        operationKey: {type: string}
+        outcome: {type: string}
+        outcomeId: {type: string}
+        ownerStaffId: {type: string}
+        state: {type: string}
+        version: {type: integer}
+    RegisterDisposition:
+      type: string
+      enum: [completed, cancelled, deferred, voided]
+    FinancePostingKind:
+      type: string
+      enum: [collection, consumables, lens, staffing, overtime, coordination, service, reversal]
+    OperativeRegisterRevision:
+      type: object
+      additionalProperties: false
+      required: [registerEntryId, registerRevisionId, revision, epochId, operationRef, sourceObservationId, sessionId, bookingId, moveId, procedureCode, side,
+        happenedAt, disposition]
+      properties:
+        registerEntryId: {$ref: '#/components/schemas/UUID'}
+        registerRevisionId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+        epochId: {$ref: '#/components/schemas/UUID'}
+        operationRef: {type: string}
+        sourceObservationId: {$ref: '#/components/schemas/UUID'}
+        sessionId: {$ref: '#/components/schemas/UUID'}
+        bookingId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        moveId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        procedureCode: {type: string}
+        side: {type: string}
+        happenedAt: {$ref: '#/components/schemas/Instant'}
+        disposition: {$ref: '#/components/schemas/RegisterDisposition'}
+    FinancePosting:
+      type: object
+      additionalProperties: false
+      required: [postingId, postingRef, kind, currency, amountMinor, postedOn, settledOn, reversesPostingId, sourceObservationId, settlementId, settlementSourceObservationId]
+      properties:
+        postingId: {$ref: '#/components/schemas/UUID'}
+        postingRef: {type: string}
+        kind: {$ref: '#/components/schemas/FinancePostingKind'}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+        amountMinor: {type: integer, format: int64}
+        postedOn: {type: string, format: date}
+        settledOn:
+          anyOf:
+            - {type: string, format: date}
+            - {type: 'null'}
+        reversesPostingId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        sourceObservationId: {$ref: '#/components/schemas/UUID'}
+        settlementId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        settlementSourceObservationId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+    CaseOutcomes:
+      type: object
+      additionalProperties: false
+      required: [caseId, caseVersion]
+      properties:
+        caseId: {$ref: '#/components/schemas/UUID'}
+        caseVersion: {type: integer, minimum: 1}
         register:
-          type: object
-          additionalProperties: false
-          required: [sourceObservationId, operationRef, sessionId, procedureCode, side, disposition, happenedAt]
-          properties:
-            sourceObservationId: { $ref: '#/components/schemas/UUID' }
-            operationRef: { type: string }
-            previousRevisionId: { $ref: '#/components/schemas/UUID' }
-            previousCaseId: { $ref: '#/components/schemas/UUID' }
-            caseCorrectionRef: { type: string }
-            sessionId: { $ref: '#/components/schemas/UUID' }
-            bookingId: { $ref: '#/components/schemas/UUID' }
-            moveId: { $ref: '#/components/schemas/UUID' }
-            procedureCode: { type: string }
-            side: { type: string }
-            disposition: { type: string }
-            happenedAt: { $ref: '#/components/schemas/Instant' }
+          type: array
+          items: {$ref: '#/components/schemas/OperativeRegisterRevision'}
+          description: Present when the caller can review register outcomes for this case.
         finance:
-          type: object
+          type: array
+          items: {$ref: '#/components/schemas/FinancePosting'}
+          description: Present when the caller can review finance postings for this case.
+      minProperties: 3
+    CaseOutcomeInput:
+      oneOf:
+        - type: object
           additionalProperties: false
-          required: [sourceObservationId, postingRef, kind, currency, amountMinor, postedOn]
+          required: [kind, register]
           properties:
-            sourceObservationId: { $ref: '#/components/schemas/UUID' }
-            postingRef: { type: string }
-            kind: { type: string }
-            currency: { type: string }
-            amountMinor: { type: integer }
-            postedOn: { type: string, format: date }
-            settledOn: { type: string, format: date }
-            reversesPostingId: { $ref: '#/components/schemas/UUID' }
-        financeSettlement:
-          type: object
+            kind: {type: string, const: register}
+            register:
+              type: object
+              additionalProperties: false
+              required: [sourceObservationId, operationRef, sessionId, procedureCode, side, disposition, happenedAt]
+              properties:
+                sourceObservationId: {$ref: '#/components/schemas/UUID'}
+                operationRef: {type: string, minLength: 1, maxLength: 512}
+                previousRevisionId: {$ref: '#/components/schemas/UUID'}
+                previousCaseId: {$ref: '#/components/schemas/UUID'}
+                caseCorrectionRef: {type: string, minLength: 1, maxLength: 512}
+                sessionId: {$ref: '#/components/schemas/UUID'}
+                bookingId: {$ref: '#/components/schemas/UUID'}
+                moveId: {$ref: '#/components/schemas/UUID'}
+                procedureCode: {type: string, minLength: 1, maxLength: 512}
+                side: {type: string, minLength: 1, maxLength: 512}
+                disposition: {$ref: '#/components/schemas/RegisterDisposition'}
+                happenedAt: {$ref: '#/components/schemas/Instant'}
+              dependentRequired:
+                previousCaseId: [previousRevisionId, caseCorrectionRef]
+                caseCorrectionRef: [previousCaseId, previousRevisionId]
+        - type: object
           additionalProperties: false
-          required: [postingId, sourceObservationId, settledOn]
+          required: [kind, finance]
           properties:
-            postingId: { $ref: '#/components/schemas/UUID' }
-            sourceObservationId: { $ref: '#/components/schemas/UUID' }
-            settledOn: { type: string, format: date }
+            kind: {type: string, const: finance}
+            finance:
+              type: object
+              additionalProperties: false
+              required: [sourceObservationId, postingRef, kind, currency, amountMinor, postedOn]
+              properties:
+                sourceObservationId: {$ref: '#/components/schemas/UUID'}
+                postingRef: {type: string, minLength: 1, maxLength: 512}
+                kind: {$ref: '#/components/schemas/FinancePostingKind'}
+                currency: {type: string, pattern: '^[A-Z]{3}$'}
+                amountMinor: {type: integer, format: int64}
+                postedOn: {type: string, format: date}
+                settledOn: {type: string, format: date}
+                reversesPostingId: {$ref: '#/components/schemas/UUID'}
+              if:
+                properties:
+                  kind: {type: string, const: reversal}
+              then:
+                required: [reversesPostingId]
+                properties:
+                  amountMinor: {maximum: -1}
+              else:
+                not:
+                  required: [reversesPostingId]
+                properties:
+                  amountMinor: {minimum: 1}
+        - type: object
+          additionalProperties: false
+          required: [kind, financeSettlement]
+          properties:
+            kind: {type: string, const: finance_settlement}
+            financeSettlement:
+              type: object
+              additionalProperties: false
+              required: [postingId, sourceObservationId, settledOn]
+              properties:
+                postingId: {$ref: '#/components/schemas/UUID'}
+                sourceObservationId: {$ref: '#/components/schemas/UUID'}
+                settledOn: {type: string, format: date}
+    RegisterOutcomeReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, caseId, caseVersion, kind, registerEntryId, registerRevisionId, revision, disposition]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        caseVersion: {type: integer, minimum: 1}
+        kind: {type: string, const: register}
+        registerEntryId: {$ref: '#/components/schemas/UUID'}
+        registerRevisionId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+        disposition: {$ref: '#/components/schemas/RegisterDisposition'}
+    FinancePostingReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, caseId, caseVersion, kind, postingId, postingKind, amountMinor, currency]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        caseVersion: {type: integer, minimum: 1}
+        kind: {type: string, const: finance}
+        postingId: {$ref: '#/components/schemas/UUID'}
+        postingKind: {$ref: '#/components/schemas/FinancePostingKind'}
+        amountMinor: {type: integer, format: int64}
+        currency: {type: string, pattern: '^[A-Z]{3}$'}
+    FinanceSettlementReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, caseId, caseVersion, kind, postingId, settledOn, settlementId]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        caseVersion: {type: integer, minimum: 1}
+        kind: {type: string, const: finance_settlement}
+        postingId: {$ref: '#/components/schemas/UUID'}
+        settledOn: {type: string, format: date}
+        settlementId: {$ref: '#/components/schemas/UUID'}
+    CaseOutcomeReceipt:
+      oneOf:
+        - {$ref: '#/components/schemas/RegisterOutcomeReceipt'}
+        - {$ref: '#/components/schemas/FinancePostingReceipt'}
+        - {$ref: '#/components/schemas/FinanceSettlementReceipt'}
+    SlotDispositionEndpoint:
+      type: string
+      enum: [origin, destination]
+    SlotDispositionState:
+      type: string
+      enum: [unresolved, staffed_opening, completed, idle, closed, censored]
+    SlotDispositionRevision:
+      type: object
+      additionalProperties: false
+      required: [slotRevisionId, endpointKind, revision, disposition, sourceObservationId, successorOpeningId, registerRevisionId]
+      properties:
+        slotRevisionId: {$ref: '#/components/schemas/UUID'}
+        endpointKind: {$ref: '#/components/schemas/SlotDispositionEndpoint'}
+        revision: {type: integer, minimum: 1}
+        disposition: {$ref: '#/components/schemas/SlotDispositionState'}
+        sourceObservationId: {$ref: '#/components/schemas/UUID'}
+        successorOpeningId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        registerRevisionId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+    SlotDispositionChoices:
+      type: object
+      additionalProperties: false
+      required: [formerSlot, openings, completions]
+      properties:
+        formerSlot:
+          anyOf:
+            - type: object
+              additionalProperties: false
+              required: []
+              properties:
+                sessionRef: {type: string}
+                start: {$ref: '#/components/schemas/Instant'}
+                end: {$ref: '#/components/schemas/Instant'}
+                waitingListRef: {type: string}
+            - {type: 'null'}
+        openings:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [openingId, state, approvedAt]
+            properties:
+              openingId: {$ref: '#/components/schemas/UUID'}
+              state:
+                type: string
+                enum: [staffed, withdrawn, filled]
+              approvedAt: {$ref: '#/components/schemas/Instant'}
+        completions:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [registerRevisionId, happenedAt]
+            properties:
+              registerRevisionId: {$ref: '#/components/schemas/UUID'}
+              happenedAt: {$ref: '#/components/schemas/Instant'}
+    SlotDispositions:
+      type: object
+      additionalProperties: false
+      required: [moveId, version, items, hasOriginSlot, hasDestinationSlot, choices, destinationChoices]
+      properties:
+        moveId: {$ref: '#/components/schemas/UUID'}
+        version: {type: integer, minimum: 1}
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/SlotDispositionRevision'}
+        hasOriginSlot: {type: boolean}
+        hasDestinationSlot: {type: boolean}
+        choices: {$ref: '#/components/schemas/SlotDispositionChoices'}
+        destinationChoices: {$ref: '#/components/schemas/SlotDispositionChoices'}
+    SlotDispositionReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, moveId, caseId, moveVersion, endpointKind, slotRevisionId, revision, disposition]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        moveId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        moveVersion: {type: integer, minimum: 1}
+        endpointKind: {$ref: '#/components/schemas/SlotDispositionEndpoint'}
+        slotRevisionId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+        disposition: {$ref: '#/components/schemas/SlotDispositionState'}
+    SlotDispositionInput:
+      type: object
+      additionalProperties: false
+      required: [endpointKind, sourceObservationId, disposition]
+      properties:
+        endpointKind: {$ref: '#/components/schemas/SlotDispositionEndpoint'}
+        sourceObservationId: {$ref: '#/components/schemas/UUID'}
+        previousRevisionId: {$ref: '#/components/schemas/UUID'}
+        disposition: {$ref: '#/components/schemas/SlotDispositionState'}
+        successorOpeningId: {$ref: '#/components/schemas/UUID'}
+        registerRevisionId: {$ref: '#/components/schemas/UUID'}
+      allOf:
+        - if:
+            properties:
+              disposition: {type: string, const: staffed_opening}
+          then:
+            required: [successorOpeningId]
+          else:
+            not:
+              required: [successorOpeningId]
+        - if:
+            properties:
+              disposition: {type: string, const: completed}
+          then:
+            required: [registerRevisionId]
+          else:
+            not:
+              required: [registerRevisionId]
+    ReportCohort:
+      type: object
+      additionalProperties: false
+      required: [cohortId, cohortKey, definitionRef, windowStart, windowEndExclusive, analysisCutoff, definedAt, latestRunId, latestRevision, latestSourceAsOf]
+      properties:
+        cohortId: {$ref: '#/components/schemas/UUID'}
+        cohortKey: {type: string}
+        definitionRef: {type: string}
+        windowStart: {type: string, format: date}
+        windowEndExclusive: {type: string, format: date}
+        analysisCutoff: {$ref: '#/components/schemas/Instant'}
+        definedAt: {$ref: '#/components/schemas/Instant'}
+        latestRunId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        latestRevision:
+          anyOf:
+            - {type: integer, minimum: 1}
+            - {type: 'null'}
+        latestSourceAsOf:
+          anyOf:
+            - {$ref: '#/components/schemas/Instant'}
+            - {type: 'null'}
+    ReportCohortPage:
+      type: object
+      additionalProperties: false
+      required: [cohorts, nextAfter]
+      properties:
+        cohorts:
+          type: array
+          items: {$ref: '#/components/schemas/ReportCohort'}
+        nextAfter:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
     ReportCohortInput:
       type: object
       additionalProperties: false
       required: [cohortKey, definitionRef, windowStart, windowEndExclusive, analysisCutoff, sessions, cases]
       properties:
-        cohortKey: { type: string, minLength: 1 }
-        definitionRef: { type: string, minLength: 1 }
-        windowStart: { type: string, format: date }
-        windowEndExclusive: { type: string, format: date }
-        analysisCutoff: { $ref: '#/components/schemas/Instant' }
+        cohortKey: {type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$'}
+        definitionRef: {type: string, minLength: 1, maxLength: 512}
+        windowStart: {type: string, format: date}
+        windowEndExclusive: {type: string, format: date}
+        analysisCutoff: {$ref: '#/components/schemas/Instant'}
         sessions:
           type: array
           items:
@@ -3075,9 +3957,13 @@ components:
             additionalProperties: false
             required: [sessionId, eligibility, reasonRef]
             properties:
-              sessionId: { $ref: '#/components/schemas/UUID' }
-              eligibility: { type: string, enum: [included, excluded] }
-              reasonRef: { type: string }
+              sessionId: {$ref: '#/components/schemas/UUID'}
+              eligibility:
+                type: string
+                enum: [included, excluded, missing_evidence]
+              reasonRef: {type: string, minLength: 1, maxLength: 512}
+          minItems: 1
+          maxItems: 100
         cases:
           type: array
           items:
@@ -3085,141 +3971,577 @@ components:
             additionalProperties: false
             required: [caseId, eligibility, reasonRef]
             properties:
-              caseId: { $ref: '#/components/schemas/UUID' }
-              eligibility: { type: string, enum: [included, excluded] }
-              reasonRef: { type: string }
+              caseId: {$ref: '#/components/schemas/UUID'}
+              eligibility:
+                type: string
+                enum: [included, excluded, missing_evidence]
+              reasonRef: {type: string, minLength: 1, maxLength: 512}
+          minItems: 1
+          maxItems: 100
+    ReportCohortReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, cohortId, cohortKey, definitionRef, windowStart, windowEndExclusive, analysisCutoff]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        cohortId: {$ref: '#/components/schemas/UUID'}
+        cohortKey: {type: string}
+        definitionRef: {type: string}
+        windowStart: {type: string, format: date}
+        windowEndExclusive: {type: string, format: date}
+        analysisCutoff: {$ref: '#/components/schemas/Instant'}
+    SessionReportMeasure:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [metric, unit, suppressed]
+          properties:
+            metric: {type: string}
+            unit: {type: string}
+            suppressed: {type: boolean, const: true}
+        - type: object
+          additionalProperties: false
+          required: [metric, unit, suppressed, numerator, denominator, excludedCount, missingCount]
+          properties:
+            metric: {type: string}
+            unit: {type: string}
+            suppressed: {type: boolean, const: false}
+            numerator:
+              anyOf:
+                - {type: string, pattern: '^-?[0-9]+(?:\.[0-9]+)?$'}
+                - {type: 'null'}
+            denominator:
+              anyOf:
+                - {type: string, pattern: '^-?[0-9]+(?:\.[0-9]+)?$'}
+                - {type: 'null'}
+            excludedCount: {type: integer, minimum: 0}
+            missingCount: {type: integer, minimum: 0}
+    SessionReport:
+      type: object
+      additionalProperties: false
+      required: [cohortId, cohortKey, definitionRef, windowStart, windowEndExclusive, analysisCutoff, runId, revision, method, policyId, preparedAt, sourceAsOf,
+        measures]
+      properties:
+        cohortId: {$ref: '#/components/schemas/UUID'}
+        cohortKey: {type: string}
+        definitionRef: {type: string}
+        windowStart: {type: string, format: date}
+        windowEndExclusive: {type: string, format: date}
+        analysisCutoff: {$ref: '#/components/schemas/Instant'}
+        runId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+        method: {type: string}
+        policyId: {$ref: '#/components/schemas/UUID'}
+        preparedAt: {$ref: '#/components/schemas/Instant'}
+        sourceAsOf: {$ref: '#/components/schemas/Instant'}
+        measures:
+          type: array
+          items: {$ref: '#/components/schemas/SessionReportMeasure'}
+    SessionReportReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, runId, cohortId, revision, sourceAsOf]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        runId: {$ref: '#/components/schemas/UUID'}
+        cohortId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+        sourceAsOf: {$ref: '#/components/schemas/Instant'}
+    SessionReportInput:
+      type: object
+      additionalProperties: false
+      required: [cohortId, sourceAsOf]
+      properties:
+        cohortId: {$ref: '#/components/schemas/UUID'}
+        sourceAsOf: {$ref: '#/components/schemas/Instant'}
+        previousRunId: {$ref: '#/components/schemas/UUID'}
+    FinanceRegisterQueueItem:
+      type: object
+      additionalProperties: false
+      required: [caseId, operationRef, linkedAt, collections, settled, currency, collectedMinor, lastPostedOn, openQueries]
+      properties:
+        caseId: {$ref: '#/components/schemas/UUID'}
+        operationRef: {type: string}
+        linkedAt: {$ref: '#/components/schemas/Instant'}
+        collections: {type: integer, minimum: 0}
+        settled: {type: integer, minimum: 0}
+        currency:
+          anyOf:
+            - {type: string, pattern: '^[A-Z]{3}$'}
+            - {type: 'null'}
+        collectedMinor: {type: integer, format: int64}
+        lastPostedOn:
+          anyOf:
+            - {$ref: '#/components/schemas/Instant'}
+            - {type: 'null'}
+        openQueries: {type: integer, minimum: 0}
+    FinanceSlotQueueItem:
+      type: object
+      additionalProperties: false
+      required: [moveId, caseId, verifiedAt, hasOriginSlot, hasDestinationSlot, origin, destination]
+      properties:
+        moveId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        verifiedAt: {$ref: '#/components/schemas/Instant'}
+        hasOriginSlot: {type: boolean}
+        hasDestinationSlot: {type: boolean}
+        origin:
+          anyOf:
+            - {$ref: '#/components/schemas/SlotDispositionState'}
+            - {type: 'null'}
+        destination:
+          anyOf:
+            - {$ref: '#/components/schemas/SlotDispositionState'}
+            - {type: 'null'}
+    FinanceQuery:
+      type: object
+      additionalProperties: false
+      required: [id, caseId, question, raisedBy, raisedAt, answer, answeredBy, answeredAt]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        question: {type: string}
+        raisedBy: {type: string}
+        raisedAt: {$ref: '#/components/schemas/Instant'}
+        answer:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+        answeredBy:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+        answeredAt:
+          anyOf:
+            - {$ref: '#/components/schemas/Instant'}
+            - {type: 'null'}
     FinanceQueue:
       type: object
-      required: [register, slots, queries]
+      additionalProperties: false
+      required: [register, slots, queries, canPost, canRecordSlots, canQuery]
       properties:
         register:
           type: array
-          items:
-            type: object
-            required: [caseId, operationRef, linkedAt, collections, settled, collectedMinor, openQueries]
-            properties:
-              caseId: { $ref: '#/components/schemas/UUID' }
-              operationRef: { type: string }
-              linkedAt: { $ref: '#/components/schemas/Instant' }
-              collections: { type: integer }
-              settled: { type: integer }
-              currency: { type: [string, 'null'] }
-              collectedMinor: { type: integer }
-              lastPostedOn: { type: [string, 'null'] }
-              openQueries: { type: integer }
+          items: {$ref: '#/components/schemas/FinanceRegisterQueueItem'}
         slots:
           type: array
-          items:
-            type: object
-            required: [moveId, caseId, verifiedAt]
-            properties:
-              moveId: { $ref: '#/components/schemas/UUID' }
-              caseId: { $ref: '#/components/schemas/UUID' }
-              verifiedAt: { $ref: '#/components/schemas/Instant' }
-              origin: { type: [string, 'null'] }
-              destination: { type: [string, 'null'] }
+          items: {$ref: '#/components/schemas/FinanceSlotQueueItem'}
         queries:
           type: array
-          items:
-            type: object
-            required: [id, caseId, question, raisedBy, raisedAt]
-            properties:
-              id: { $ref: '#/components/schemas/UUID' }
-              caseId: { $ref: '#/components/schemas/UUID' }
-              question: { type: string }
-              raisedBy: { type: string }
-              raisedAt: { $ref: '#/components/schemas/Instant' }
-              answer: { type: [string, 'null'] }
-              answeredBy: { type: [string, 'null'] }
-              answeredAt: { type: [string, 'null'] }
+          items: {$ref: '#/components/schemas/FinanceQuery'}
+        canPost: {type: boolean}
+        canRecordSlots: {type: boolean}
+        canQuery: {type: boolean}
+    RaiseFinanceQueryReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, queryId, caseId, state]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        queryId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        state: {type: string, const: open}
+    AnswerFinanceQueryReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, queryId, state]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        queryId: {$ref: '#/components/schemas/UUID'}
+        state: {type: string, const: answered}
+    AssignableStaffRole:
+      type: string
+      enum: [theatre_clerk, theatre_lead, hospital_booker, funding_liaison, surgeon, anaesthetist, pharmacy, finance_reviewer, register_reviewer, report_reviewer,
+        site_administrator]
+    MemberRole:
+      type: object
+      additionalProperties: false
+      required: [role, practiceId]
+      properties:
+        role: {type: string}
+        practiceId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+    StaffMember:
+      type: object
+      additionalProperties: false
+      required: [staffId, subject, name, email, status, roles, capabilities, lastActive]
+      properties:
+        staffId: {$ref: '#/components/schemas/UUID'}
+        subject: {type: string}
+        name:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+        email:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+        status:
+          type: string
+          enum: [active, suspended]
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/MemberRole'}
+        capabilities:
+          type: array
+          items: {type: string}
+        lastActive:
+          anyOf:
+            - {$ref: '#/components/schemas/Instant'}
+            - {type: 'null'}
+    StaffInvitation:
+      type: object
+      additionalProperties: false
+      required: [id, email, name, role, practiceId, invitedAt, expiresAt]
+      properties:
+        id: {$ref: '#/components/schemas/UUID'}
+        email: {type: string}
+        name: {type: string}
+        role: {$ref: '#/components/schemas/AssignableStaffRole'}
+        practiceId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+        invitedAt: {$ref: '#/components/schemas/Instant'}
+        expiresAt: {$ref: '#/components/schemas/Instant'}
     MemberDirectory:
       type: object
-      required: [members, invitations, practices]
+      additionalProperties: false
+      required: [members, invitations, practices, roles, selfId]
       properties:
         members:
           type: array
-          items:
-            type: object
-            required: [staffId, subject, status, roles, capabilities]
-            properties:
-              staffId: { $ref: '#/components/schemas/UUID' }
-              subject: { type: string }
-              name: { type: [string, 'null'] }
-              email: { type: [string, 'null'] }
-              status: { type: string, enum: [active, inactive] }
-              roles:
-                type: array
-                items:
-                  type: object
-                  required: [role]
-                  properties:
-                    role: { type: string }
-                    practiceId: { type: [string, 'null'] }
-              capabilities: { type: array, items: { type: string } }
-              lastActive: { type: [string, 'null'] }
+          items: {$ref: '#/components/schemas/StaffMember'}
         invitations:
           type: array
-          items:
-            type: object
-            required: [id, email, name, role, invitedAt, expiresAt]
-            properties:
-              id: { $ref: '#/components/schemas/UUID' }
-              email: { type: string }
-              name: { type: string }
-              role: { type: string }
-              practiceId: { type: [string, 'null'] }
-              invitedAt: { $ref: '#/components/schemas/Instant' }
-              expiresAt: { $ref: '#/components/schemas/Instant' }
+          items: {$ref: '#/components/schemas/StaffInvitation'}
         practices:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [id, reference]
             properties:
-              id: { $ref: '#/components/schemas/UUID' }
-              reference: { type: string }
+              id: {$ref: '#/components/schemas/UUID'}
+              reference: {type: string}
+        roles:
+          type: array
+          items: {$ref: '#/components/schemas/AssignableStaffRole'}
+        selfId: {$ref: '#/components/schemas/UUID'}
+    MemberActionInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [action, role]
+          properties:
+            action: {type: string, const: assign_role}
+            role: {$ref: '#/components/schemas/AssignableStaffRole'}
+            practiceId:
+              anyOf:
+                - {$ref: '#/components/schemas/UUID'}
+                - {type: 'null'}
+          if:
+            properties:
+              role: {type: string, const: funding_liaison}
+            required: [role]
+          then:
+            required: [practiceId]
+            properties:
+              practiceId: {$ref: '#/components/schemas/UUID'}
+          else:
+            properties:
+              practiceId: {type: 'null'}
+        - type: object
+          additionalProperties: false
+          required: [action, role]
+          properties:
+            action: {type: string, const: remove_role}
+            role: {type: string}
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: {type: string, const: suspend}
+        - type: object
+          additionalProperties: false
+          required: [action]
+          properties:
+            action: {type: string, const: restore}
+        - type: object
+          additionalProperties: false
+          required: [action, name]
+          properties:
+            action: {type: string, const: save_profile}
+            name: {type: string, minLength: 1, maxLength: 120}
+            email: {type: string, maxLength: 254}
+    MemberActionReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, action, staffId]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        action:
+          type: string
+          enum: [assign_role, remove_role, suspend, restore, save_profile]
+        staffId: {$ref: '#/components/schemas/UUID'}
+    InviteMemberReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, email, invitationId]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        email: {type: string, format: email, maxLength: 254}
+        invitationId: {$ref: '#/components/schemas/UUID'}
+    InviteMemberInput:
+      type: object
+      additionalProperties: false
+      required: [email, name, role]
+      properties:
+        email: {type: string, format: email, maxLength: 254}
+        name: {type: string, minLength: 1, maxLength: 120}
+        role: {$ref: '#/components/schemas/AssignableStaffRole'}
+        practiceId:
+          anyOf:
+            - {$ref: '#/components/schemas/UUID'}
+            - {type: 'null'}
+      if:
+        properties:
+          role: {type: string, const: funding_liaison}
+        required: [role]
+      then:
+        required: [practiceId]
+        properties:
+          practiceId: {$ref: '#/components/schemas/UUID'}
+      else:
+        properties:
+          practiceId: {type: 'null'}
+    WithdrawInvitationReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, invitationId, state]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        invitationId: {$ref: '#/components/schemas/UUID'}
+        state: {type: string, const: withdrawn}
     AuditRow:
       type: object
-      required: [id, occurredAt, staffId, subject, purpose, action, objectKind, objectRef, outcome]
+      additionalProperties: false
+      required: [id, occurredAt, staffId, subject, name, purpose, action, objectKind, objectRef, outcome]
       properties:
-        id: { $ref: '#/components/schemas/UUID' }
-        occurredAt: { $ref: '#/components/schemas/Instant' }
-        staffId: { $ref: '#/components/schemas/UUID' }
-        subject: { type: string }
-        name: { type: [string, 'null'] }
-        purpose: { type: string }
-        action: { type: string }
-        objectKind: { type: string }
-        objectRef: { type: string }
-        outcome: { type: string }
+        id: {$ref: '#/components/schemas/UUID'}
+        occurredAt: {$ref: '#/components/schemas/Instant'}
+        staffId: {$ref: '#/components/schemas/UUID'}
+        subject: {type: string}
+        name:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+        purpose: {type: string}
+        action: {type: string}
+        objectKind: {type: string}
+        objectRef: {type: string}
+        outcome: {type: string}
+    AuditLogPage:
+      type: object
+      additionalProperties: false
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: {$ref: '#/components/schemas/AuditRow'}
+        nextCursor:
+          anyOf:
+            - {type: string}
+            - {type: 'null'}
+    DutyCode:
+      type: string
+      enum: [duty_coordinator, clinical_lead, theatre_lead, booker_on_call]
+    DutyHolder:
+      type: object
+      additionalProperties: false
+      required: [dutyCode, staffId, name, until, assignedBy, assignedAt]
+      properties:
+        dutyCode: {$ref: '#/components/schemas/DutyCode'}
+        staffId: {$ref: '#/components/schemas/UUID'}
+        name: {type: string}
+        until: {$ref: '#/components/schemas/Instant'}
+        assignedBy: {type: string}
+        assignedAt: {$ref: '#/components/schemas/Instant'}
+    HandoverNote:
+      type: object
+      additionalProperties: false
+      required: [revision, body, writtenBy, writtenAt]
+      properties:
+        revision: {type: integer, minimum: 1}
+        body: {type: string}
+        writtenBy: {type: string}
+        writtenAt: {$ref: '#/components/schemas/Instant'}
     DutyRoster:
       type: object
-      required: [roster, staff]
+      additionalProperties: false
+      required: [roster, handover, staff, dutyCodes, canManage]
       properties:
         roster:
           type: array
-          items:
-            type: object
-            required: [dutyCode, staffId, name, until, assignedBy, assignedAt]
-            properties:
-              dutyCode: { type: string }
-              staffId: { $ref: '#/components/schemas/UUID' }
-              name: { type: string }
-              until: { $ref: '#/components/schemas/Instant' }
-              assignedBy: { type: string }
-              assignedAt: { $ref: '#/components/schemas/Instant' }
+          items: {$ref: '#/components/schemas/DutyHolder'}
         handover:
-          type: [object, 'null']
-          properties:
-            revision: { type: integer }
-            body: { type: string }
-            writtenBy: { type: string }
-            writtenAt: { $ref: '#/components/schemas/Instant' }
+          anyOf:
+            - {$ref: '#/components/schemas/HandoverNote'}
+            - {type: 'null'}
         staff:
           type: array
           items:
             type: object
+            additionalProperties: false
             required: [staffId, name]
             properties:
-              staffId: { $ref: '#/components/schemas/UUID' }
-              name: { type: string }
+              staffId: {$ref: '#/components/schemas/UUID'}
+              name: {type: string}
+        dutyCodes:
+          type: array
+          items: {$ref: '#/components/schemas/DutyCode'}
+        canManage: {type: boolean}
+    AssignDutyReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, assignmentId, dutyCode, staffId]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        assignmentId: {$ref: '#/components/schemas/UUID'}
+        dutyCode: {$ref: '#/components/schemas/DutyCode'}
+        staffId: {$ref: '#/components/schemas/UUID'}
+    SaveHandoverReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, revision]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        revision: {type: integer, minimum: 1}
+    RecoveryReview:
+      type: object
+      additionalProperties: false
+      required: [reviewId, kind, effectKey, version, resolved]
+      properties:
+        reviewId: {$ref: '#/components/schemas/UUID'}
+        kind:
+          type: string
+          enum: [booking, contact]
+        effectKey: {$ref: '#/components/schemas/UUID'}
+        version: {type: integer, minimum: 1}
+        resolved: {type: boolean}
+    RecoveryDetail:
+      type: object
+      additionalProperties: false
+      required: [generation, effectsFenced, reviews]
+      properties:
+        generation: {type: integer, minimum: 1}
+        effectsFenced: {type: boolean}
+        reviews:
+          type: array
+          items: {$ref: '#/components/schemas/RecoveryReview'}
+    ScanRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, generation, pendingReviews]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        generation: {type: integer, minimum: 1}
+        pendingReviews: {type: integer, minimum: 0}
+    ResolveRecoveryReviewReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, reviewId, version, resolved]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        reviewId: {$ref: '#/components/schemas/UUID'}
+        version: {type: integer, const: 2}
+        resolved: {type: boolean, const: true}
+    ReleaseRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, generation, effectsFenced]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        generation: {type: integer, minimum: 1}
+        effectsFenced: {type: boolean, const: false}
+    PrepareCaseExportReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, exportId, caseId, expiresAt, version]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        exportId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        expiresAt: {$ref: '#/components/schemas/Instant'}
+        version: {type: integer, const: 1}
+    CaseExport:
+      type: object
+      additionalProperties: false
+      required: [exportId, caseId, expiresAt, procedure, side, priority, waitingSince, caseVersion]
+      properties:
+        exportId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        expiresAt: {$ref: '#/components/schemas/Instant'}
+        procedure: {type: string}
+        side: {type: string}
+        priority: {type: string}
+        waitingSince: {$ref: '#/components/schemas/Instant'}
+        caseVersion: {type: integer, minimum: 1}
+    RevokeCaseExportReceipt:
+      type: object
+      additionalProperties: false
+      required: [commandId, exportId, caseId, version, revoked]
+      properties:
+        commandId: {$ref: '#/components/schemas/UUID'}
+        exportId: {$ref: '#/components/schemas/UUID'}
+        caseId: {$ref: '#/components/schemas/UUID'}
+        version: {type: integer, const: 2}
+        revoked: {type: boolean, const: true}
+    CommandReceiptBody:
+      description: Exactly one saved command result shape applies. One-time booking and contact instructions are omitted from receipts.
+      anyOf:
+        - {$ref: '#/components/schemas/ImportListResponse'}
+        - {$ref: '#/components/schemas/RecordSourceIssueActionResponse'}
+        - {$ref: '#/components/schemas/ReplaceSourceIdentityResponse'}
+        - {$ref: '#/components/schemas/RecordOutcomeObservationResponse'}
+        - {$ref: '#/components/schemas/RegisterIntakeSessionResponse'}
+        - {$ref: '#/components/schemas/RegisterIntakeCaseResponse'}
+        - {$ref: '#/components/schemas/RecordWaitingObservationResponse'}
+        - {$ref: '#/components/schemas/RegisterBookingIdentityResponse'}
+        - {$ref: '#/components/schemas/RecordTaskActionResponse'}
+        - {$ref: '#/components/schemas/RecordCaseEvidenceResponse'}
+        - {$ref: '#/components/schemas/RecordReleaseFollowUpResponse'}
+        - {$ref: '#/components/schemas/ApproveOpeningResponse'}
+        - {$ref: '#/components/schemas/WithdrawOpeningResponse'}
+        - {$ref: '#/components/schemas/RequestOpeningReadinessResponse'}
+        - {$ref: '#/components/schemas/RecordReservePermissionResponse'}
+        - {$ref: '#/components/schemas/CreateOfferResponse'}
+        - {$ref: '#/components/schemas/RecordOfferResponseResponse'}
+        - {$ref: '#/components/schemas/RequestPriorityDepartureResponse'}
+        - {$ref: '#/components/schemas/DecidePriorityDepartureResponse'}
+        - {$ref: '#/components/schemas/SubmitBookingMoveResponse'}
+        - {$ref: '#/components/schemas/IssueBookingInstructionResponse'}
+        - {$ref: '#/components/schemas/ReconcileBookingMoveResponse'}
+        - {$ref: '#/components/schemas/WithdrawPreparedMoveResponse'}
+        - {$ref: '#/components/schemas/AuthorisePatientContactResponse'}
+        - {$ref: '#/components/schemas/RecordPatientContactResponse'}
+        - {$ref: '#/components/schemas/CaseOutcomeReceipt'}
+        - {$ref: '#/components/schemas/SlotDispositionReceipt'}
+        - {$ref: '#/components/schemas/ReportCohortReceipt'}
+        - {$ref: '#/components/schemas/SessionReportReceipt'}
+        - {$ref: '#/components/schemas/RaiseFinanceQueryReceipt'}
+        - {$ref: '#/components/schemas/AnswerFinanceQueryReceipt'}
+        - {$ref: '#/components/schemas/MemberActionReceipt'}
+        - {$ref: '#/components/schemas/InviteMemberReceipt'}
+        - {$ref: '#/components/schemas/WithdrawInvitationReceipt'}
+        - {$ref: '#/components/schemas/AssignDutyReceipt'}
+        - {$ref: '#/components/schemas/SaveHandoverReceipt'}
+        - {$ref: '#/components/schemas/ScanRecoveryReceipt'}
+        - {$ref: '#/components/schemas/ResolveRecoveryReviewReceipt'}
+        - {$ref: '#/components/schemas/ReleaseRecoveryReceipt'}
+        - {$ref: '#/components/schemas/PrepareCaseExportReceipt'}
+        - {$ref: '#/components/schemas/RevokeCaseExportReceipt'}
+      not:
+        required: [instruction]
