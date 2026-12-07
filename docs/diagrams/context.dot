@@ -1,21 +1,30 @@
 digraph Context {
-  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.3, ranksep=0.6, fontname="DejaVu Sans"];
-  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.18,0.13"];
-  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
-  patient [label="Patient or delegate\nChooses whether to accept"];
-  clerk [label="Theatre coordinator\nOwns the worklist"];
-  team [label="Practice and clinical teams\nAttest within their roles"];
-  product [label="CaseBaton\nReadiness, offers and move history", fontcolor="white", fillcolor="#252525", color="#252525", penwidth=2];
-  hospital [label="Hospital scheduler\nOfficial list and capacity", fillcolor="#f7f7f7", color="#393939"];
-  register [label="Operative register and ledger\nCompletions and collections", fillcolor="#f7f7f7", color="#393939"];
-  funding [label="Scheme or finance authority\nDate-specific cover", fillcolor="#f7f7f7", color="#393939"];
-  {rank=same; patient; clerk; team}
-  patient -> clerk [label="verified phone response"];
-  clerk -> product [label="coordinates and reconciles"];
-  team -> product [label="records evidence"];
-  clerk -> hospital [label="books in hospital system",color="#343434",fontcolor="#343434"];
-  product -> hospital [dir=both,style=dashed,label="qualified adapter"];
-  register -> product [label="outcomes",constraint=false];
-  funding -> product [label="verified reference",constraint=false];
-  {rank=same; hospital; register; funding}
+  graph [rankdir=TB, bgcolor="white", pad=0.24, nodesep=0.34, ranksep=0.62, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11.5, fontcolor="#191919", margin="0.18,0.13"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.8, arrowsize=0.72];
+
+  patient  [label="Patient or verified delegate\nOpt-in choice and offer acceptance"];
+  clerk    [label="Theatre clerk & booker\nWorklist, offers, manual booking & readback"];
+  team     [label="Clinical, practice & pharmacy teams\nScoped readiness & funding attestations"];
+  finance  [label="Site admin, manager & finance\nDuty, policy, outcomes & reports"];
+
+  product  [label="CaseBaton\nSingle-facility coordination service\nReadiness, claims, move intents & audit", fontcolor="white", fillcolor="#1f2424", color="#1f2424", penwidth=2];
+
+  idp      [label="Hospital OIDC IdP (MFA)\nFederated staff identity & acr", fillcolor="#f4f6f6", color="#393939"];
+  hospital [label="Hospital scheduler\nAuthoritative theatre list & capacity", fillcolor="#f4f6f6", color="#393939"];
+  register [label="Operative register & ledger\nCompleted surgery, receipts & reversals", fillcolor="#f4f6f6", color="#393939"];
+  funding  [label="Medical scheme / finance authority\nDate-, plan- & provider-scoped cover", fillcolor="#f4f6f6", color="#393939"];
+
+  {rank=same; patient; clerk; team; finance}
+  {rank=same; idp; hospital; register; funding}
+
+  patient -> clerk [label="verified phone / in-person"];
+  clerk -> product [label="lists, offers, readback"];
+  team -> product [label="scoped evidence"];
+  finance -> product [label="releases, outcomes, admin"];
+  clerk -> hospital [label="native hospital change\n(own credentials)"];
+  product -> idp [dir=both, label="OIDC + PKCE + MFA"];
+  product -> hospital [dir=both, style=dashed, label="qualified adapter (later)"];
+  register -> product [label="witnessed outcomes"];
+  funding -> product [label="verified reference"];
 }

@@ -33,13 +33,13 @@ Write SQL as a constant string, or as constants joined with `+`, so `TestQueries
 2. **For a command**, define its operation name as an exported constant and write through `core.RunCommand`, which handles the idempotency key, receipt and audit. Read the expected version with `core.ExpectedVersion` when the record is versioned. Add the operation to `commandReceipt` in `internal/staff/command_receipt.go` so a lost reply can be recovered.
 3. **Register the route** in `internal/staff/routes.go` under its workflow heading.
 4. **Prove it** with a test that gets a `2xx` through `staffHTTPTestClient`. `make test-api` fails until a test does this. The route-coverage run covers the tests that `tools/check_staff.py` runs, whose names start with `TestImport`, `TestFunding`, `TestOpening` or `TestReservePermission`.
-5. **Document it** with a row in the [endpoint index](docs/api/README.md#endpoint-index) and a section on the workflow's page: the grant, the request body, the reply fields, the receipt operation and the error codes. `make test-docs` fails until the index matches the server.
+5. **Document it** with a row in the [endpoint index](docs/api/README.md#endpoint-index), a matching operation in [openapi.yaml](docs/design/openapi.yaml) and a section on the workflow's page: the grant, the request body, the reply fields, the receipt operation and the error codes. `make test-docs` fails until both the index and the OpenAPI contract match the server.
 
 ## Change the schema
 
 Add the next consecutive `db/migrations/NNN_lowercase_name.sql`. Use transaction-safe SQL. The runner locks the migration path, checks the stored filenames and SHA-256 hashes, then commits all pending migrations and their ledger entries together. Correct released SQL with a new file, never by editing an applied one. Keep each migration to one change a reviewer can read in one sitting; split a large change into consecutive files. `TestQueriesMatchSchema` lists every Go query a schema change breaks, with its file and line.
 
-For a change that affects readers or existing rows, test an upgrade from the previous revision with representative data and follow the release compatibility order. Reapply `db/grant_runtime.sql` when the change adds a table or function the service uses. [Database guide](db/README.md) · [Deployment and recovery](docs/design/operations.md)
+For a change that affects readers or existing rows, test an upgrade from the previous revision with representative data and follow the release compatibility order. Reapply `db/grant_runtime.sql` when the change adds a table or function the service uses. [Database guide](db/README.md) · [Deployment and recovery](docs/design/11-operations.md)
 
 ## Docs
 

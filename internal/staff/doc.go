@@ -4,7 +4,7 @@
 //
 // # Packages
 //
-// Each workflow package owns the writes of one boundary in docs/design/architecture.md:
+// Each workflow package owns the writes of one boundary in docs/design/05-architecture.md:
 //
 //	core      what every endpoint is built on: actors, replies, grants, audit, commands
 //	admin     access and site policy: members, invitations, duty, the audit log

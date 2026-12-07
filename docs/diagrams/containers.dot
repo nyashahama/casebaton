@@ -1,25 +1,35 @@
 digraph Containers {
-  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.38, ranksep=0.58, fontname="DejaVu Sans", compound=true];
-  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.18,0.13"];
-  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.7];
-  browser [label="Staff browser\nReact / TanStack Router"];
-  idp [label="Staff identity provider\nOIDC and MFA",fillcolor="#f7f7f7",color="#393939"];
-  subgraph cluster_region {
-    label="CaseBaton  ·  regional deployment"; fontname="DejaVu Sans"; fontsize=12; color="#717171"; style="rounded,dashed"; margin=18;
-    web [label="Go web process\nUI assets, sessions and staff API",fillcolor="#252525",fontcolor="white"];
-    worker [label="Go worker\nImports, delivery and reconciliation",fillcolor="#252525",fontcolor="white"];
-    db [label="PostgreSQL\nDomain records, guards, audit, inbox/outbox",shape=cylinder];
-    journal [label="Independent effect journal\nWrite-once markers and recovery generation",shape=cylinder,fillcolor="#f7f7f7",color="#393939"];
+  graph [rankdir=TB, bgcolor="white", pad=0.24, nodesep=0.36, ranksep=0.58, fontname="DejaVu Sans", compound=true];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11.5, fontcolor="#191919", margin="0.18,0.12"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.8, arrowsize=0.72];
+
+  browser [label="Staff browser\nReact 19 workspaces (/) & /staff\nZero local patient storage"];
+  idp     [label="Hospital OIDC IdP\nMFA (required acr) + verified email", fillcolor="#f4f6f6", color="#393939"];
+  smtp    [label="SMTP mail provider\nTLS 465 / STARTTLS (no patient data)", fillcolor="#f4f6f6", color="#393939"];
+  source  [label="Hospital list & outcome sources\nApproved CSV + manifest (or adapter)", fillcolor="#f4f6f6", color="#393939"];
+
+  subgraph cluster_host {
+    label="CaseBaton · single-facility regional deployment"; fontname="DejaVu Sans"; fontsize=11.5; color="#666666"; style="rounded,dashed"; margin=18;
+
+    caddy   [label="Caddy reverse proxy\nHTTPS TLS 1.3 · zstd/gzip", fillcolor="#f4f6f6", color="#393939"];
+    staff   [label="casebaton-staff (Go 1.26, loopback 127.0.0.1:8090)\nEmbedded React UI · /v1 API · OIDC sessions\n3 workers: import · offer-expiry · email outbox", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+    migrate [label="casebaton-migrate (Go 1.26, one-shot)\nMigrations 001–023 · grant_runtime · provision", fillcolor="#eeeeee", color="#393939"];
+    db      [label="PostgreSQL 18.6 (network_mode: none)\n80 tables · 2 views · forced RLS · btree_gist\nUnix socket only (/run/postgresql)", shape=cylinder, fillcolor="#ffffff"];
+    journal [label="Independent booking effect journal\nWrite-once O_CREAT|O_EXCL markers\nRecovery generation (survives DB restore)", shape=cylinder, fillcolor="#f4f6f6", color="#393939"];
+
+    {rank=same; staff; migrate}
     {rank=same; db; journal}
-    {rank=same; web; worker}
-    web -> journal [label="before instructions"];
-    worker -> journal [label="before dispatch"];
-    web -> db [label="transaction"];
-    worker -> db [label="claim jobs / persist outcomes"];
+
+    caddy -> staff [label="loopback HTTP\n(Host preserved)"];
+    staff -> db [label="casebaton_app\nper-tx app.facility"];
+    migrate -> db [label="casebaton_owner\nschema & site setup", style=dashed];
+    staff -> journal [label="before booking handoff\nor patient contact"];
   }
-  source [label="Hospital and outcome sources\nApproved file or qualified adapter",fillcolor="#f7f7f7",color="#393939"];
-  {rank=same; browser; idp; source}
-  browser -> web [label="HTTPS / session cookie"];
-  web -> idp [label="authenticate",dir=both];
-  source -> worker [label="observations / readback",dir=both];
+
+  {rank=same; browser; idp; smtp; source}
+
+  browser -> caddy [label="HTTPS · __Host- cookie · X-CSRF-Token"];
+  staff -> idp [dir=both, label="OIDC discovery & token"];
+  staff -> smtp [label="outbox invites & notices"];
+  source -> browser [label="staff CSV upload"];
 }

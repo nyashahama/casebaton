@@ -1,21 +1,30 @@
 digraph Move {
-  graph [rankdir=TB, bgcolor="white", pad=0.2, nodesep=0.32, ranksep=0.42, fontname="DejaVu Sans"];
-  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.16,0.1"];
-  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=10, arrowsize=0.68];
-  offer [label="Coordinator offers Monday\nApp claims B and both intervals"];
-  accept [label="B accepts in time\nApp prepares the move"];
-  expire [label="Decline or expiry\nWednesday stays booked",fillcolor="#ffffff"];
-  record [label="App commits submitted intent\nNamed clerk and operation key",fillcolor="#252525",fontcolor="white"];
-  authority [label="Hospital executes its move\nAuthoritative list can change here",fillcolor="#f7f7f7",color="#393939"];
-  proof [label="Clerk or qualified adapter\nRead both ends and final decision"];
-  yes [label="Confirmed\nUpdate both observations\nand check contact permission"];
-  no [label="Definitively not applied\nVerify original place\nand explain outcome"];
-  unknown [label="Unknown or conflict\nKeep claims and assign owner\nRecheck the hospital record",fillcolor="#eeeeee",color="#282828"];
-  offer -> accept [label="yes"]; offer -> expire [label="no / late"];
-  accept -> record; record -> authority [label="durable marker, then one handoff"]; authority -> proof;
-  proof -> yes; proof -> no; proof -> unknown;
-  unknown -> proof [label="new evidence",constraint=false,style=dashed];
-  other [label="Superseded\nSupervisor verifies alternative outcome",fillcolor="#ffffff"];
-  unknown -> other [label="different final arrangement"];
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.32, ranksep=0.44, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11, fontcolor="#191919", margin="0.16,0.10"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.5, arrowsize=0.68];
+
+  offer     [label="Offer: open\nClaims B + destination + origin resources"];
+  accept    [label="Offer: accepted → Move: prepared\nSame claims transfer atomically"];
+  expire    [label="Offer: declined / expired / withdrawn\nClaims released · Wednesday stays booked", fillcolor="#f4f6f6", color="#393939"];
+  withdrawn [label="Move: withdrawn (pre-submission)\nClaims released · follow-up task opened", fillcolor="#f4f6f6", color="#393939"];
+  record    [label="Move: submitted\nImmutable intent · operation_key · named executor", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+  authority [label="Journal marker → one-time handoff\nBooker acts in hospital system", fillcolor="#f4f6f6", color="#393939"];
+  proof     [label="Dual-end authoritative readback\nVerify destination AND origin (or wait-list)"];
+  yes       [label="Move: confirmed\nOpening filled · claims released · check contact holds"];
+  no        [label="Move: not_applied\nClaims released · origin preserved · re-evaluate opening"];
+  unknown   [label="Move: unknown or conflict\nClaims NEVER expire · duty owner investigates", fillcolor="#eeeeee", color="#262626", penwidth=1.5];
+  other     [label="Move: superseded\nSupervisor verifies alternative + finality · claims released", fillcolor="#ffffff"];
+
+  offer -> accept [label="yes (response_at < expires_at)"];
+  offer -> expire [label="decline / clock / withdraw"];
+  accept -> record [label="submit (recheck eligibility)"];
+  accept -> withdrawn [label="withdraw before submit"];
+  record -> authority [label="O_CREAT|O_EXCL marker"];
+  authority -> proof;
+  proof -> yes [label="both ends match"];
+  proof -> no [label="definitive refusal"];
+  proof -> unknown [label="lost reply / split / offline"];
+  unknown -> proof [label="new evidence", constraint=false, style=dashed];
+  unknown -> other [label="verified 3rd arrangement"];
   {rank=same; yes; no; unknown}
 }

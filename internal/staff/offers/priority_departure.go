@@ -15,7 +15,7 @@ import (
 // The candidate screen refuses an offer while a higher-priority patient is eligible.
 // A clerk can ask to depart from that order with a reason. Someone else with review
 // authority approves or declines it. An approval lets exactly one offer go ahead,
-// at the opening version the request named. Design: design/access-safety.md.
+// at the opening version the request named. Design: docs/design/10-security.md.
 
 const (
 	ReviewPriorityDeparture   = "review_priority_departure"

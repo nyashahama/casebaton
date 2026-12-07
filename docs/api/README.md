@@ -206,6 +206,6 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 
 ## Related
 
-- [Functional requirements](../requirements.md) lists what the backend must do and how each requirement is accepted.
-- [Interfaces and contracts](../design/interfaces.md) explains why the API is shaped this way.
-- [Booking protocol](../design/booking-protocol.md) follows an offer, move and readback from start to finish.
+- [Functional requirements](../requirements.md) lists what the backend must do (`FR-01`–`FR-18`) and how each requirement is accepted.
+- [Interfaces and contracts](../design/08-interfaces.md) and the [OpenAPI 3.1 contract](../design/openapi.yaml) explain why the API is shaped this way.
+- [Domain rules and booking protocol](../design/07-rules.md) follows an offer, move and readback from start to finish.

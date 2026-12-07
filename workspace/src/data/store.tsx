@@ -2,7 +2,7 @@
 // waiting in the next role's workspace. The records are fictional, so the
 // store survives a reload in sessionStorage (this tab only, cleared when
 // it closes). A live integration must not keep patient records in browser
-// storage: see design/access-safety.md.
+// storage: see docs/design/10-security.md.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, readSession, request, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
 import { emptyState, loadWorkspace } from './live';

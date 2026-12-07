@@ -13,7 +13,7 @@ import (
 
 // allowedImports is the dependency direction between the staff packages. Each package may
 // import only the packages listed for it; the staff package itself wires them all together.
-// docs/design/architecture.md describes the boundaries. Change this map only with that page.
+// docs/design/05-architecture.md describes the boundaries. Change this map only with that page.
 var allowedImports = map[string][]string{
 	"core":     {},
 	"outbox":   {"core"},

@@ -1,21 +1,35 @@
 digraph Records {
-  graph [rankdir=TB, bgcolor="white", pad=0.2, nodesep=0.32, ranksep=0.55, fontname="DejaVu Sans"];
-  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=12, fontcolor="#191919", margin="0.15,0.1"];
-  edge [color="#343434",fontcolor="#343434",fontname="DejaVu Sans",fontsize=10,arrowsize=0.65];
-  person [label="Facility person\nVerified issuer IDs"];
-  surgery [label="Operative case\nProcedure and side",fillcolor="#252525",fontcolor="white"];
-  proof [label="Readiness evidence\nand assigned tasks"];
-  booking [label="Hospital booking\nVersioned observations",fillcolor="#f7f7f7",color="#393939"];
-  vacancy [label="Opening\nVerified staffed interval"];
-  offer [label="Offer\nPatient choice and claims"];
-  move [label="Move\nOrigin, destination, operation key",fillcolor="#252525",fontcolor="white"];
-  outcome [label="Register outcome\nActual procedure reference",fillcolor="#f7f7f7",color="#393939"];
-  finance [label="Ledger postings\nReceipts, costs and reversals"];
-  person -> surgery [label="one to many"]; surgery -> proof [label="one to many"]; surgery -> booking [label="over time"];
-  surgery -> offer [label="candidate"]; vacancy -> offer [label="successive offers"];
-  offer -> move [label="zero or one"]; booking -> move [label="source evidence"];
-  surgery -> outcome [label="matched actual",constraint=false];
-  move -> outcome [label="follow both slots",style=dashed];
-  outcome -> finance [label="linked by episode"];
-  {rank=same; booking; offer; proof}
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.32, ranksep=0.52, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11, fontcolor="#191919", margin="0.16,0.10"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.5, arrowsize=0.68];
+
+  facility [label="Facility, site_policy & site_control\nTenant boundary, rules & live switches", fillcolor="#f4f6f6", color="#393939"];
+  person   [label="person & source_entity\nVerified issuer-qualified identity links"];
+  surgery  [label="operative_case (+ case_revision)\nIntended procedure, side, priority & queue", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+  proof    [label="readiness_evidence & work_task\nScoped attestations & 5-field task history"];
+  booking  [label="booking & booking_observation\nPublished list snapshots & source issues", fillcolor="#f4f6f6", color="#393939"];
+  vacancy  [label="capacity_release & opening\nVerified staffed room, surgeon & cutoff"];
+  offer    [label="offer & enforcing claims\nPerson unique + btree_gist resource slots"];
+  move     [label="booking_move & move_reconciliation\nImmutable intent, journal marker & dual-end proof", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+  contact  [label="contact_attempt & contact_outcome\nHold-gated outreach & witnessed result"];
+  outcome  [label="operative_register_entry & revisions\nActual completed operation (counted once)", fillcolor="#f4f6f6", color="#393939"];
+  finance  [label="finance_posting, settlement & cohort reports\nMinor-unit ledger, vacated-slot chains & measures"];
+
+  {rank=same; proof; booking; vacancy}
+  {rank=same; offer; contact}
+  {rank=same; outcome; finance}
+
+  facility -> person [label="owns (RLS)"];
+  person -> surgery [label="1 : N"];
+  surgery -> proof [label="1 : N"];
+  surgery -> booking [label="over time"];
+  booking -> vacancy [label="released slot"];
+  surgery -> offer [label="eligible candidate"];
+  vacancy -> offer [label="successive offers"];
+  offer -> move [label="0..1 on accept"];
+  booking -> move [label="origin / dest proof"];
+  move -> contact [label="after confirmed"];
+  surgery -> outcome [label="verified link"];
+  move -> outcome [label="follow both slots", style=dashed];
+  outcome -> finance [label="episode & cohort"];
 }

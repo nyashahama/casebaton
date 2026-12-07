@@ -1,0 +1,19 @@
+digraph Recovery {
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.34, ranksep=0.48, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11, fontcolor="#191919", margin="0.16,0.10"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.5, arrowsize=0.68];
+
+  incident [label="Database outage or rollback\nRestored to point-in-time T0 (missing effects after T0)", fillcolor="#eeeeee", color="#262626"];
+  bump     [label="Operator advances journal/generation: N → N+1\nIndependent storage preserves all markers created after T0", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+  fenced   [label="Automatic fencing on service start\n• Old staff_session rows (gen N) → 401 sign_in_required\n• New sessions (gen N+1) have EffectsFenced = true\n• Offers, move submit, handoff & contact blocked (409 effects_fenced)"];
+  scan     [label="Supervisor runs POST /recovery/reviews\n(If-Match: \"N+1\", commonPoint: T0)\nCreates recovery_gate + recovery_review per orphan journal marker"];
+  reconcile[label="Hospital & contact reconciliation\nVerify each booking/contact marker against hospital record\nPOST /recovery/reviews/{review}/resolutions (dispositionRef)"];
+  release  [label="All generation N+1 reviews resolved\nPOST /recovery/releases (sourceReviewRef)\nMarks recovery_gate.released_at → EffectsFenced = false", fillcolor="#f4f6f6", color="#393939"];
+
+  incident -> bump;
+  bump -> fenced;
+  fenced -> scan;
+  scan -> reconcile [label="0..M orphan markers"];
+  reconcile -> reconcile [label="next review", style=dashed];
+  reconcile -> release [label="pendingReviews = 0"];
+}
