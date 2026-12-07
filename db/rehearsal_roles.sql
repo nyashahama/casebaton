@@ -34,6 +34,15 @@ SELECT id(1),id(13),cap,'theatre_supervisor','facility',id(13),now()
 FROM unnest(ARRAY['manage_duty','review_priority_departure']) cap
 WHERE NOT EXISTS (SELECT FROM staff_grant WHERE (facility_id,staff_id,capability)=(id(1),id(13),cap));
 
+-- Ensure older local rehearsal databases have the supervised rehearsal switches and export retention rule.
+INSERT INTO retention_rule (facility_id,policy_id,data_class,start_event,retain_for,disposal_method,accountable_staff_id)
+SELECT id(1),id(26),'case_export','created',interval '7 days','expire_access',id(13)
+WHERE EXISTS (SELECT FROM site_policy WHERE (facility_id,id)=(id(1),id(26)))
+ON CONFLICT (facility_id,policy_id,data_class) DO NOTHING;
+UPDATE site_control
+SET offers_enabled=true,booking_mode='staff_mediated',booking_enabled=true,contact_enabled=true,export_enabled=true
+WHERE facility_id=id(1) AND policy_id=id(26) AND booking_mode='readiness_only';
+
 -- Fictional names and addresses on a reserved test domain.
 INSERT INTO staff_profile (facility_id,staff_id,display_name,email,updated_by)
 SELECT id(1),id(n),name,subject || '@rehearsal.casebaton.test',id(13)

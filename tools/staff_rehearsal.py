@@ -90,6 +90,22 @@ def write_samples(cluster, folder, first):
         (dest / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
+def default_journal():
+    base = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local/state"))
+    key = hashlib.sha256(str(ROOT.resolve()).encode()).hexdigest()[:12]
+    journal = (base / "casebaton-rehearsal-journal" / key).resolve()
+    if journal.is_relative_to(STATE.resolve()):
+        raise ValueError("Keep the booking journal outside the checkout's database state.")
+    journal.parent.mkdir(parents=True, exist_ok=True)
+    private_directory(journal)
+    gen = journal / "generation"
+    if not gen.exists():
+        fd = os.open(gen, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write("1\n")
+    return journal
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("serve","accounts","samples"))
@@ -126,7 +142,10 @@ def main():
             journal = Path(value).resolve(strict=True)
             if journal.is_relative_to(STATE.resolve()):
                 raise ValueError("Keep the booking journal outside the checkout's database state.")
-            command.extend(["-booking-journal", str(journal)])
+        else:
+            journal = default_journal()
+        print(f"Booking effect journal is in {journal}", flush=True)
+        command.extend(["-booking-journal", str(journal)])
         os.execve(exe, command, cluster.environment(DATABASE, APP_USER))
 
 
