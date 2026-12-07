@@ -16,7 +16,15 @@ from dev_db import APP_USER, MIGRATION_OWNER, ROOT, Cluster, postgres_bin
 from staff_rehearsal import DATABASE, prepare, write_accounts, write_samples
 
 
+def query_check(cluster):
+    # Prepare every SQL statement in the staff packages against the migrated schema as the service.
+    env = cluster.environment(DATABASE, APP_USER)
+    env["CASEBATON_QUERY_TEST_DSN"] = f"host={cluster.socket} port=5432 dbname={DATABASE} user={APP_USER}"
+    subprocess.run(["go","test","-count=1","-run","^TestQueriesMatchSchema$","./internal/staff"], env=env, cwd=ROOT, check=True)
+
+
 def database_tests(cluster, route_log=None):
+    query_check(cluster)
     # The import and funding tests write different scenarios. Each starts on its own copy.
     cluster.psql("postgres", "-qc", f"CREATE DATABASE import_check TEMPLATE {DATABASE}")
     env = cluster.environment("import_check", APP_USER)
