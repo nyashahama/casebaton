@@ -35,8 +35,7 @@ func (p *contactProof) valid() bool {
 		}
 	}
 	for _, ref := range []*string{&p.RecipientRef, &p.RecipientAuthorityRef, &p.VerifiedChannelRef} {
-		*ref = strings.TrimSpace(*ref)
-		if !core.ValidReference(*ref) {
+		if !core.CleanReference(ref) {
 			return false
 		}
 	}

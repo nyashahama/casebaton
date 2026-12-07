@@ -32,8 +32,7 @@ func PrepareCaseExport(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, e
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.Purpose = strings.TrimSpace(input.Purpose)
-	if !core.ValidReference(input.Purpose) {
+	if !core.CleanReference(&input.Purpose) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "export_purpose_required")
 	}
 	intent := struct{ CaseID, Purpose string }{caseID, input.Purpose}
@@ -154,8 +153,7 @@ func RevokeCaseExport(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, er
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.Reason = strings.TrimSpace(input.Reason)
-	if !core.ValidReference(input.Reason) {
+	if !core.CleanReference(&input.Reason) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "revocation_reason_required")
 	}
 	intent := struct {

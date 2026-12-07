@@ -106,8 +106,7 @@ func RespondOffer(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 		return core.Reply{}, err
 	}
 	for _, ref := range []*string{&input.RespondentRef, &input.AuthorityRef} {
-		*ref = strings.TrimSpace(*ref)
-		if *ref == "" || len(*ref) > 512 || strings.ContainsRune(*ref, 0) {
+		if !core.CleanReference(ref) {
 			return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "response_evidence_required")
 		}
 	}

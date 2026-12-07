@@ -39,8 +39,8 @@ type reserveChoice struct {
 func validReserveChoice(input *reserveSubmission) bool {
 	// Save references to the hospital's checks. The hospital keeps the actual contact details.
 	for _, ref := range []*string{&input.RespondentRef, &input.AuthorityRef, &input.VerifiedChannelRef, &input.RestrictionsRef} {
-		*ref = strings.TrimSpace(*ref)
-		if len(*ref) > 512 || strings.ContainsRune(*ref, 0) {
+		// A reference may be empty here; the required ones are checked below.
+		if !core.CleanReference(ref) && *ref != "" {
 			return false
 		}
 	}

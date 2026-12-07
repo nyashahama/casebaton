@@ -27,8 +27,7 @@ func WithdrawOpening(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, err
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.Reason = strings.TrimSpace(input.Reason)
-	if input.Reason == "" || len(input.Reason) > 512 || strings.ContainsRune(input.Reason, 0) {
+	if !core.CleanReference(&input.Reason) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "withdrawal_reason_required")
 	}
 	intent := struct {

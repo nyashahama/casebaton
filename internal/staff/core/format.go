@@ -78,3 +78,10 @@ func ValidReference(ref string) bool {
 // Digest returns the SHA-256 of text. PostgreSQL stores digests of session tokens and keys;
 // the original session token lives only in an HTTP-only cookie.
 func Digest(text string) []byte { sum := sha256.Sum256([]byte(text)); return sum[:] }
+
+// CleanReference trims surrounding space from a free-text reference in place and reports
+// whether the result is a valid reference.
+func CleanReference(ref *string) bool {
+	*ref = strings.TrimSpace(*ref)
+	return ValidReference(*ref)
+}

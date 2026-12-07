@@ -212,8 +212,7 @@ func WithdrawPreparedMove(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.Reason = strings.TrimSpace(input.Reason)
-	if !core.ValidReference(input.Reason) {
+	if !core.CleanReference(&input.Reason) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "withdrawal_reason_required")
 	}
 	return RunMoveCommand(r, tx, a, WithdrawPreparedMoveOperation, input, func(m MoveRecord, o OfferRecord) (core.CommandResult, error) {

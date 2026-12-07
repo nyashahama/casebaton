@@ -61,11 +61,10 @@ func ApproveOpening(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, erro
 	}
 	input.TaskID = strings.ToLower(input.TaskID)
 	input.ObservationID = strings.ToLower(input.ObservationID)
-	input.ResourceCheckRef = strings.TrimSpace(input.ResourceCheckRef)
 	input.ObservedAt = input.ObservedAt.UTC()
 	input.UsableUntil = input.UsableUntil.UTC()
 	if !core.UUIDPattern.MatchString(input.TaskID) || !core.UUIDPattern.MatchString(input.ObservationID) ||
-		input.ResourceCheckRef == "" || len(input.ResourceCheckRef) > 512 || strings.ContainsRune(input.ResourceCheckRef, 0) ||
+		!core.CleanReference(&input.ResourceCheckRef) ||
 		input.ObservedAt.Year() < 1 || input.ObservedAt.IsZero() || input.UsableUntil.Year() < 1 || input.UsableUntil.IsZero() {
 		return core.Reply{}, core.Problem(http.StatusBadRequest, "invalid_opening_approval")
 	}

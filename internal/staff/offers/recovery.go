@@ -171,8 +171,7 @@ func ResolveRecovery(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, err
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.DispositionRef = strings.TrimSpace(input.DispositionRef)
-	if !core.ValidReference(input.DispositionRef) {
+	if !core.CleanReference(&input.DispositionRef) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "disposition_reference_required")
 	}
 	intent := struct {
@@ -221,8 +220,7 @@ func (e Effects) ReleaseRecovery(r *http.Request, tx *sql.Tx, a core.Actor) (cor
 	if err := core.ReadCommandBody(r, &input); err != nil {
 		return core.Reply{}, err
 	}
-	input.SourceReviewRef = strings.TrimSpace(input.SourceReviewRef)
-	if !core.ValidReference(input.SourceReviewRef) {
+	if !core.CleanReference(&input.SourceReviewRef) {
 		return core.Reply{}, core.Problem(http.StatusUnprocessableEntity, "source_review_required")
 	}
 	intent := struct {
