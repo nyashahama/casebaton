@@ -9,6 +9,7 @@ import { LiveReserve } from './views/reserve-live';
 import { LiveReviews } from './views/manager-live';
 import { LiveIntake } from './views/intake-live';
 import { LiveRegister } from './views/register-live';
+import { LiveRecovery } from './views/recovery-live';
 import { Shell } from './shell/Shell';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Toasts, Empty } from './ui/ui';
@@ -34,9 +35,15 @@ function view(role: Role, rest: string[]): ReactNode {
     manager: {
       '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
       register: () => __LIVE_WORKSPACE__ ? <LiveRegister /> : null,
+      recovery: () => __LIVE_WORKSPACE__ ? <LiveRecovery /> : null,
       worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <TheatreLists role="manager" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
     },
-    booker: { '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />, history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />, lists: () => <TheatreLists role="booker" /> },
+    booker: {
+      '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />,
+      history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />,
+      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <LiveIntake /> : <TheatreLists role="booker" />),
+      exceptions: () => <Exceptions />,
+    },
     practice: { '': () => <Inbox role="practice" />, patients: () => <Patients role="practice" />, done: () => <Resolved /> },
     surgeon: { '': () => <Inbox role="surgeon" />, lists: () => <ClinicalLists role="surgeon" />, patients: () => <Patients role="surgeon" /> },
     anaesthetist: { '': () => <Inbox role="anaesthetist" />, lists: () => <ClinicalLists role="anaesthetist" /> },

@@ -105,37 +105,44 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
   const [email, setEmail] = useState(member.email ?? '');
   const [role, setRole] = useState('');
   const [practice, setPractice] = useState(directory.practices[0]?.id ?? '');
-  const [held, setHeld] = useState(() => [...new Set(member.roles.map((r) => r.role))]);
+  const [held, setHeld] = useState(() => member.roles);
+  const [profileSaved, setProfileSaved] = useState(false);
   const { busy, error, run } = useOperation();
   const send = (body: Record<string, unknown>) => api.post(`/members/${member.staffId}/actions`, body);
+  const heldCodes = [...new Set(held.map((r) => r.role))];
+  const practiceLabel = (id: string | null) => id ? directory.practices.find((p) => p.id === id)?.reference ?? id.slice(0, 8) : null;
   return (
     <Modal open onClose={onClose} wide title={`Manage ${member.name ?? member.subject}`} sub={`Signs in as ${member.subject}`}
       footer={<><span className="grow" /><Btn variant="ghost" onClick={onClose}>Close</Btn></>}>
       {error && <Notice tone="risk">{error}</Notice>}
+      {profileSaved && <Notice tone="ok" icon="check">Profile saved.</Notice>}
       <Section title="Profile" note="Names and email are for display and staff notices. Sign-in uses the identity provider.">
         <div className="form-row">
-          <Field label="Name"><input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></Field>
-          <Field label="Work email"><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={254} /></Field>
+          <Field label="Name"><input value={name} onChange={(e) => { setName(e.target.value); setProfileSaved(false); }} maxLength={120} /></Field>
+          <Field label="Work email"><input type="email" value={email} onChange={(e) => { setEmail(e.target.value); setProfileSaved(false); }} maxLength={254} /></Field>
           <div className="field"><Btn variant="primary" disabled={busy || !name.trim()} onClick={() => void run(async () => {
-            await send({ action: 'save_profile', name, email }); onSaved();
+            await send({ action: 'save_profile', name, email }); setProfileSaved(true); onSaved();
           })}>Save profile</Btn></div>
         </div>
       </Section>
       <Section title="Roles">
         {self ? <Notice tone="info">Administrators cannot change their own roles. Ask another administrator.</Notice> : <>
-          <div className="rows">{held.length ? held.map((r) => (
-            <div key={r} className="row">
-              <span className="row-main"><strong>{roleName(r)}</strong></span>
-              <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => {
-                await send({ action: 'remove_role', role: r }); setHeld(held.filter((x) => x !== r)); onSaved();
-              })}>Remove</Btn>
-            </div>
-          )) : <p className="muted small">No roles. This member can sign in but sees no workspace.</p>}</div>
+          <div className="rows">{heldCodes.length ? heldCodes.map((r) => {
+            const pRef = practiceLabel(held.find((x) => x.role === r)?.practiceId ?? null);
+            return (
+              <div key={r} className="row">
+                <span className="row-main"><strong>{roleName(r)}</strong>{pRef && <small>Practice {pRef}</small>}</span>
+                <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => {
+                  await send({ action: 'remove_role', role: r }); setHeld(held.filter((x) => x.role !== r)); onSaved();
+                })}>Remove</Btn>
+              </div>
+            );
+          }) : <p className="muted small">No roles. This member can sign in but sees no workspace.</p>}</div>
           <div className="form-row">
             <Field label="Add a role">
               <select value={role} onChange={(e) => setRole(e.target.value)}>
                 <option value="">Choose a role</option>
-                {directory.roles.filter((r) => !held.includes(r)).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
+                {directory.roles.filter((r) => !heldCodes.includes(r)).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
               </select>
             </Field>
             {role === 'funding_liaison' && <Field label="Practice">
@@ -143,12 +150,12 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
                 {directory.practices.map((p) => <option key={p.id} value={p.id}>{p.reference}</option>)}
               </select>
             </Field>}
-            <div className="field"><Btn disabled={busy || !role} onClick={() => void run(async () => {
+            <div className="field"><Btn disabled={busy || !role || (role === 'funding_liaison' && !practice)} onClick={() => void run(async () => {
               await send({ action: 'assign_role', role, ...(role === 'funding_liaison' && { practiceId: practice }) });
-              setHeld([...held, role]); setRole(''); onSaved();
+              setHeld([...held, { role, practiceId: role === 'funding_liaison' ? practice : null }]); setRole(''); onSaved();
             })}>Add role</Btn></div>
           </div>
-          {held.includes('site_administrator') && held.some((r) => r !== 'site_administrator') &&
+          {heldCodes.includes('site_administrator') && heldCodes.some((r) => r !== 'site_administrator') &&
             <Notice tone="warn">This combines membership administration with operational access. Check this person needs both.</Notice>}
         </>}
       </Section>
@@ -163,7 +170,7 @@ function InviteMember({ api, directory, onClose, onSaved }: { api: WorkspaceAPI;
   const [practice, setPractice] = useState(directory.practices[0]?.id ?? '');
   const [sent, setSent] = useState('');
   const { busy, error, run } = useOperation();
-  const valid = name.trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const valid = name.trim().length >= 2 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && (role !== 'funding_liaison' || !!practice);
   return (
     <Modal open onClose={onClose} title="Invite a member" sub="We email a sign-in link. Access starts when they sign in with this address through the hospital identity provider."
       footer={<><span className="grow" /><Btn variant="ghost" onClick={onClose}>{sent ? 'Done' : 'Cancel'}</Btn>
