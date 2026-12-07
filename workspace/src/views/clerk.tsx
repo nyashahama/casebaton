@@ -189,10 +189,10 @@ function DemoOpeningDetail({ id }: { id: string }) {
                       <small>{prev ? `${prev.state === 'declined' ? 'Declined' : prev.state === 'accepted' ? 'Accepted' : 'No answer'} at ${time(prev.respondedAt!)} · existing place kept` : cand.reason}</small>
                     </span>
                     <span className="row-owner">{c.slot ? `Now ${dayLabel(c.slot.start)} ${time(c.slot.start)}` : `Waiting since ${c.waitingSince}`}</span>
-                    {accepted ? <Pill tone="ok">Accepted</Pill>
+                    <span className="row-state">{accepted ? <Pill tone="ok">Accepted</Pill>
                       : pending?.caseId === c.id ? <Pill tone="signal">Offer out</Pill>
                       : cand.fit === 'ready' && !prev ? <Btn size="sm" variant={canOffer ? 'primary' : 'secondary'} disabled={!canOffer} onClick={() => setOfferFor(c.id)}>Offer</Btn>
-                      : <Pill tone="plain">{cand.fit === 'not_opted_in' ? 'Not opted in' : prev ? 'Offered' : 'Excluded'}</Pill>}
+                      : <Pill tone="plain">{cand.fit === 'not_opted_in' ? 'Not opted in' : prev ? 'Offered' : 'Excluded'}</Pill>}</span>
                   </div>
                 );
               })}
@@ -477,7 +477,7 @@ export function Reserve() {
           <tbody>
             {pool.map((c) => (
               <tr key={c.id} onClick={() => navigate(`/clerk/cases/${c.id}`)} className="is-link">
-                <td><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
+                <td className="nowrap"><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
                 <td className="num">{c.tier}</td>
                 <td>{c.waitingSince}</td>
                 <td className="num">{c.slot ? dayTime(c.slot.start) : <span className="muted">Not booked</span>}</td>

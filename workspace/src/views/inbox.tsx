@@ -257,7 +257,7 @@ export function Patients({ role }: { role: Role }) {
           <tbody>
             {list.map((c) => (
               <tr key={c.id} className="is-link" onClick={() => navigate(`${base}/cases/${c.id}`)}>
-                <td><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
+                <td className="nowrap"><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
                 <td className="num">{c.slot ? dayTime(c.slot.start) : <span className="muted">Waiting since {c.waitingSince}</span>}</td>
                 <td className="num">{c.priority ?? c.tier}</td>
                 {!api && <td>{c.optIn ? 'Opted in' : <span className="muted">No</span>}</td>}

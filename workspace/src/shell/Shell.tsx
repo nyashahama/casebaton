@@ -16,6 +16,13 @@ export function Shell({ role, children }: { role: Role; children: ReactNode }) {
   const meta = { ...roles[role], nav: roles[role].nav.filter((n) => !capabilities || !n.needs || n.needs.some((c) => capabilities.includes(c))) };
   const here = '/' + (rest[0] ?? '');
   const [navOpen, setNavOpen] = useState(false);
+  // On narrow screens the sidebar is a drawer; Escape closes it like the user menu.
+  useEffect(() => {
+    if (!navOpen) return;
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false); };
+    document.addEventListener('keydown', close);
+    return () => document.removeEventListener('keydown', close);
+  }, [navOpen]);
 
   const item = (n: NavItem) => {
     const active = n.to === '' ? here === '/' || (rest[0] === 'cases' && n.to === '') || (rest[0] === 'tasks' && n.to === '') : here === n.to;

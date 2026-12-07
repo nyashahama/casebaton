@@ -71,9 +71,9 @@ export function LiveMembers({ api }: { api: WorkspaceAPI }) {
                   <td><Pill tone={m.status === 'active' ? 'ok' : 'plain'}>{m.status === 'active' ? 'Active' : 'Suspended'}</Pill></td>
                   <td className="muted small">{m.lastActive ? dateTime(m.lastActive, api.session.timeZone) : 'Never'}</td>
                   <td className="cell-actions">
-                    <Btn size="sm" onClick={() => setEditing(m)} disabled={busy}>Manage</Btn>
                     {!self && m.status === 'active' && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void act(m, { action: 'suspend' })}>Suspend</Btn>}
                     {!self && m.status === 'suspended' && <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void act(m, { action: 'restore' })}>Restore</Btn>}
+                    <Btn size="sm" onClick={() => setEditing(m)} disabled={busy}>Manage</Btn>
                   </td>
                 </tr>
               );
