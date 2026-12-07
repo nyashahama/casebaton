@@ -21,7 +21,7 @@ make test      # run every check on disposable databases (about two minutes)
 ## How it fits together
 
 ```
-browser ── staffweb/ (React) ──► casebaton-staff (Go) ──► PostgreSQL
+browser ── workspace/ (React) ─► casebaton-staff (Go) ──► PostgreSQL
                                    │  staff API, list-import worker,
                                    │  offer-expiry worker
                                    └► booking journal on independent storage
@@ -41,13 +41,16 @@ casebaton-migrate (Go) ── applies db/migrations and provisions a facility
 | --- | --- |
 | `cmd/casebaton-staff/` | Staff server entry point: flags, sign-in setup and workers |
 | `cmd/casebaton-migrate/` | Migration and facility provisioning command |
-| `internal/staff/` | Staff API handlers, workers and sign-in. Start with its [package overview](internal/staff/doc.go) and `routes.go` |
+| `internal/staff/` | Staff server: routes, sessions, sign-in and the API tests. Start with its [package overview](internal/staff/doc.go) and `routes.go` |
+| `internal/staff/*/` | One package per boundary: `core` (endpoint plumbing), `admin`, `outbox`, `sources`, `cases`, `offers` and `outcomes` |
 | `internal/migrate/` | Migration runner with a hash-checked ledger |
 | `db/` | SQL migrations, runtime grants, provisioning scripts and SQL tests. [Database guide](db/README.md) |
-| `staffweb/` | React and TypeScript staff app used for the rehearsal, embedded in the Go binary |
+| `workspace/` | React role workspaces served at `/`, one per staff role, built into the Go binary |
+| `staffweb/` | The earlier upload and funding screens served at `/staff`, and the Go embed of both browser builds |
 | `site/` | Static marketing site. [Site guide](site/README.md) |
 | `tools/` | Python scripts for the local database, checks and handbook |
 | `docs/` | Design, API reference, operations and the generated handbook |
+| `.github/workflows/` | CI: `make setup` and `make test` on the reference platform for every pull request |
 
 ## Documentation
 
