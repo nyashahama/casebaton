@@ -4,14 +4,15 @@ import { Btn, Field, Notice } from '../ui/ui';
 export const words = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ');
 export const dateTime = (value: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
+export const nowIsoSeconds = () => new Date().toISOString();
 
 export function Referenced({ label, name = 'reference' }: { label: string; name?: string }) {
   return <Field label={label}><input name={name} required maxLength={512} /></Field>;
 }
 
-export function ObservedAt({ name = 'observedAt' }: { name?: string }) {
+export function ObservedAt({ name = 'observedAt', defaultValue }: { name?: string; defaultValue?: string }) {
   return <Field label="Observed at" hint="Include the time zone offset, for example 2026-12-06T14:25:00+02:00.">
-    <input name={name} required placeholder="YYYY-MM-DDThh:mm:ss+02:00" pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+\-]\d{2}:\d{2})" />
+    <input name={name} required defaultValue={defaultValue ?? nowIsoSeconds()} placeholder="YYYY-MM-DDThh:mm:ss+02:00" pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+\-]\d{2}:\d{2})" />
   </Field>;
 }
 

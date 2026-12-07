@@ -100,6 +100,25 @@ export type TaskKind =
   | 'identity'
   | 'priority';
 
+export type ReleasedBooking = {
+  bookingId: string;
+  caseId: string;
+  caseLabel: string;
+  procedure: string;
+  side: string;
+  disposition: string;
+  sessionId: string;
+  sessionRef: string;
+  room: string;
+  provider: string | null;
+  startsAt: string;
+  endsAt: string;
+  observedAt: string;
+  bookingObservationId: string;
+  followUpTaskId: string | null;
+  hasOpening: boolean;
+};
+
 export type Task = {
   id: string;
   live?: {
@@ -108,6 +127,8 @@ export type Task = {
     version: number;
     kind: string;
     context: string;
+    ownerName?: string | null;
+    escalationOwnerName?: string | null;
     clinicalReview?: {
       bookingObservationId: string;
       listedProcedure: string;
@@ -124,6 +145,7 @@ export type Task = {
   ownerRole: Role;
   ownerTeam?: string;
   ownerId?: string;
+  ownerName?: string;
   due: number;
   state: TaskState;
   escalation: string;
@@ -286,6 +308,7 @@ export type Toast = { id: number; text: string; tone: Tone };
 
 export type State = {
   operations?: OperationsData;
+  releasedBookings?: ReleasedBooking[];
   clock: number;
   meId: string;
   cases: Record<string, Case>;

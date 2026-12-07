@@ -1,6 +1,6 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { caseOutcomePath, formatPostingAmount, formatReportMeasure, recordCollection, recordFormerSlot, recordSettlement, readCohorts } from '../src/data/finance.ts';
+import { caseOutcomePath, formatPostingAmount, formatReportMeasure, recordCollection, recordFinancePosting, recordFormerSlot, recordReversal, recordSettlement, readCohorts } from '../src/data/finance.ts';
 
 const id = '00000000-0000-4000-8000-000000000123';
 const evidence = '00000000-0000-4000-8000-000000000124';
@@ -53,4 +53,32 @@ test('posting amounts display in currency units without guessing an unsafe integ
   equal(formatPostingAmount({ currency: 'ZAR', amountMinor: 123410 }), 'ZAR 1,234.10');
   equal(formatPostingAmount({ currency: 'JPY', amountMinor: 1234 }), 'JPY 1,234');
   equal(formatPostingAmount({ currency: 'ZAR', amountMinor: Number.MAX_SAFE_INTEGER + 1 }), 'Amount unavailable');
+});
+
+test('cost postings and reversals submit exact signed minor units and reference the reversed posting', async () => {
+  const calls = [];
+  const api = { post: async (...args) => calls.push(args) };
+  await recordFinancePosting(api, { caseId: id, caseVersion: 5 }, {
+    kind: 'lens', sourceObservationId: evidence, postingRef: 'LENS-1', currency: 'ZAR', amount: '250.00', postedOn: '2026-08-12',
+  });
+  await recordReversal(api, { caseId: id, caseVersion: 6 }, {
+    sourceObservationId: evidence, postingRef: 'LENS-REV-1', postedOn: '2026-08-12',
+    reverses: { postingId: id, currency: 'ZAR', amountMinor: 25000 },
+  });
+  deepEqual(calls, [
+    [`/cases/${id}/outcomes`, { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'LENS-1', currency: 'ZAR', kind: 'lens', amountMinor: 25000, postedOn: '2026-08-12' } }, 5],
+    [`/cases/${id}/outcomes`, { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'LENS-REV-1', kind: 'reversal', currency: 'ZAR', amountMinor: -25000, postedOn: '2026-08-12', reversesPostingId: id } }, 6],
+  ]);
+});
+
+test('destination slot dispositions track the destination revision separately from origin', async () => {
+  const calls = [];
+  const api = { post: async (...args) => calls.push(args) };
+  await recordFormerSlot(api, {
+    moveId: id, version: 8,
+    items: [{ endpointKind: 'origin', slotRevisionId: id }, { endpointKind: 'destination', slotRevisionId: evidence }],
+  }, { endpointKind: 'destination', disposition: 'idle', sourceObservationId: evidence });
+  deepEqual(calls, [[`/moves/${id}/slot-dispositions`, {
+    endpointKind: 'destination', disposition: 'idle', sourceObservationId: evidence, previousRevisionId: evidence,
+  }, 8]]);
 });

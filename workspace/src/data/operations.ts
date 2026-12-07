@@ -25,7 +25,7 @@ export type PriorityDeparture = {
   decidedBy: string | null; decidedAt: string | null; offerId: string | null;
 };
 export type MoveSummary = {
-  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact';
+  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact' | 'history';
 };
 export type BookingObservation = {
   bookingObservationId: string; bookingId: string; disposition: string; sessionRef: string;
@@ -53,12 +53,19 @@ export type ImportStatus = {
   problem: { code: string; record?: number; field?: string } | null;
 };
 
+export type OpeningDetailRecord = {
+  openingId: string; sessionId: string; state: string; version: number;
+  startsAt: string; endsAt?: string; usableUntil: string; resourceCheckRef?: string;
+};
+
 export type OperationsData = {
   openings?: OpeningSummary[];
+  opening?: OpeningDetailRecord;
   offers?: OfferSummary[];
   moves?: MoveSummary[];
   sourceIssues?: { source: SourceSummary; issues: SourceIssue[] }[];
   candidates?: CandidateScreen;
+  candidatesError?: string;
   departures?: PriorityDeparture[];
   move?: MoveDetail;
   contact?: ContactDetail;
@@ -67,11 +74,12 @@ export type OperationsData = {
 export const canOperate = (api: WorkspaceAPI, ...capabilities: string[]) =>
   capabilities.some((capability) => api.session.capabilities.includes(capability));
 
-async function allowed<T>(read: () => Promise<T>): Promise<T | undefined> {
+async function allowed<T>(read: () => Promise<T>, ignore: number[] = [403]): Promise<T | undefined> {
   try {
     return await read();
   } catch (error) {
-    if ((error as { status?: number })?.status === 403) return undefined;
+    const status = (error as { status?: number })?.status;
+    if (status !== undefined && ignore.includes(status)) return undefined;
     throw error;
   }
 }
@@ -91,23 +99,38 @@ async function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Pro
 export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', id]: string[]): Promise<Partial<State>> {
   const operations: OperationsData = {};
   const jobs: Promise<void>[] = [];
-  const load = <K extends keyof OperationsData>(key: K, read: () => Promise<OperationsData[K]>) => {
-    jobs.push(allowed(read).then((data) => { operations[key] = data; }));
+  const load = <K extends keyof OperationsData>(key: K, read: () => Promise<OperationsData[K]>, ignore?: number[]) => {
+    jobs.push(allowed(read, ignore).then((data) => { operations[key] = data; }));
   };
 
   if ((role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
-    if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
+    if (canOperate(api, 'review_opening_candidates', 'approve_opening', 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources')) {
       load('openings', () => collect(api, '/openings'));
     }
     if (role === 'clerk' && canOperate(api, 'create_offer', 'record_offer_response')) {
       load('offers', () => collect(api, '/offers'));
     }
-    if (role === 'clerk' && page === 'openings' && id && canOperate(api, 'review_opening_candidates')) {
-      const path = `/openings/${encodeURIComponent(id)}/candidates`;
-      load('candidates', async () => {
-        const first = await api.get<CandidateScreen>(path);
-        return { ...first, items: await collect(api, path, first), nextCursor: null };
-      });
+    if (role === 'clerk' && page === 'openings' && id) {
+      if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
+        load('opening', () => api.get<OpeningDetailRecord>(`/openings/${encodeURIComponent(id)}`), [403, 404]);
+      }
+      if (canOperate(api, 'review_opening_candidates')) {
+        const path = `/openings/${encodeURIComponent(id)}/candidates`;
+        jobs.push((async () => {
+          try {
+            const first = await api.get<CandidateScreen>(path);
+            operations.candidates = { ...first, items: await collect(api, path, first), nextCursor: null };
+          } catch (error) {
+            const status = (error as { status?: number })?.status;
+            if (status === 403) return;
+            if (status === 404 || status === 409 || status === 422) {
+              operations.candidatesError = error instanceof Error ? error.message : 'Candidate screening is no longer open for this slot.';
+              return;
+            }
+            throw error;
+          }
+        })());
+      }
       if (canOperate(api, 'create_offer')) {
         load('departures', async () => (await api.get<{ items: PriorityDeparture[] }>('/priority-departures?state=all'))
           .items.filter((item) => item.openingId === id));
@@ -123,11 +146,11 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
     }
     if (page === 'moves' && id) {
       const path = `/moves/${encodeURIComponent(id)}`;
-      if (booking) load('move', () => api.get(path));
-      if (contact && !booking) load('contact', () => api.get(`${path}/patient-contact`));
+      if (booking) load('move', () => api.get(path), [403, 404]);
+      if (contact) load('contact', () => api.get(`${path}/patient-contact`), [403, 404, 409]);
     }
   }
-  if ((role === 'clerk' || role === 'manager') && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
+  if (['clerk', 'manager', 'booker'].includes(role) && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
     load('sourceIssues', async () => {
       const sources = await api.get<{ items: SourceSummary[] }>('/sources');
       const queues = await Promise.all(sources.items.map(async (source) => {

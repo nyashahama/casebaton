@@ -1,7 +1,7 @@
 import type { WorkspaceAPI } from './api';
 import { ApiError } from './api';
 import { DAY } from './time';
-import type { Case, Role, Session, State, Task, TaskKind } from './types';
+import type { Case, ReleasedBooking, Role, Session, State, Task, TaskKind } from './types';
 
 type DirectoryCase = {
   id: string; label: string; procedure: string; side: string; priority: string; practice: string;
@@ -19,7 +19,8 @@ export type CaseFacts = {
 
 type TaskRow = NonNullable<Task['live']> & {
   taskId: string; caseId: string; state: Task['state']; ownerStaffId: string | null;
-  ownerRole: string | null; escalationOwnerId: string | null; dueAt: string;
+  ownerName?: string | null; ownerRole: string | null; escalationOwnerId: string | null;
+  escalationOwnerName?: string | null; dueAt: string;
 };
 
 const kinds: Record<string, [TaskKind, string]> = {
@@ -67,10 +68,12 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
 
   const detailId = rest[0] === 'tasks' ? rest[1] : '';
   const taskState = rest[0] === 'done' ? 'closed' : rest[0] === 'worklist' ? 'all' : 'open';
+  const releasedBookings: ReleasedBooking[] = [];
   const [directory, tasks, detail] = await Promise.all([
     role !== 'pharmacy' && capabilities.includes('view_case')
       ? allPages<DirectoryCase>(async (cursor) => {
-        const page = await api.get<{ cases: DirectoryCase[]; nextCursor: string }>(`/workspace?after=${encodeURIComponent(cursor)}`);
+        const page = await api.get<{ cases: DirectoryCase[]; releasedBookings?: ReleasedBooking[]; nextCursor: string }>(`/workspace?after=${encodeURIComponent(cursor)}`);
+        if (!cursor && page.releasedBookings) releasedBookings.push(...page.releasedBookings);
         return { items: page.cases, nextCursor: page.nextCursor };
       }) : [],
     capabilities.includes('manage_task') ? allPages<TaskRow>((cursor) =>
@@ -80,6 +83,7 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       throw error;
     }) : undefined,
   ]);
+  state.releasedBookings = releasedBookings;
 
   const sessions = new Map<string, Session>();
   for (const row of directory) {
@@ -127,8 +131,10 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     const [kind, title] = kinds[row.kind] ?? ['identity', row.kind.replaceAll('_', ' ')];
     return {
       id: row.taskId, kind, title, caseId: row.caseId, detail: state.cases[row.caseId]?.label ?? row.caseId,
-      ownerRole: role, ownerId: row.ownerStaffId ?? staffId, due: minute(row.dueAt), state: row.state,
-      escalation: row.escalationOwnerId ?? '—', history: [], live: row,
+      ownerRole: role, ownerId: row.ownerStaffId ?? staffId, ownerName: row.ownerName ?? undefined,
+      ownerTeam: row.ownerRole ? row.ownerRole.replaceAll('_', ' ') : undefined,
+      due: minute(row.dueAt), state: row.state,
+      escalation: row.escalationOwnerName ?? row.escalationOwnerId ?? '—', history: [], live: row,
     };
   });
   if (rest[0] === 'worklist' && capabilities.includes('view_worklist')) {

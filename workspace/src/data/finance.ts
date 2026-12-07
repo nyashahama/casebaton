@@ -15,10 +15,25 @@ export function caseOutcomePath(id: string) {
   return `/cases/${recordId(id)}/outcomes`;
 }
 
+export type RegisterOutcomeEntry = {
+  registerEntryId?: string;
+  registerRevisionId: string;
+  revision?: number;
+  epochId?: string;
+  operationRef: string;
+  sessionId?: string;
+  bookingId?: string | null;
+  moveId?: string | null;
+  procedureCode?: string;
+  side?: string;
+  disposition: string;
+  happenedAt: string;
+};
+
 export type CaseOutcomes = {
   caseId: string;
   caseVersion: number;
-  register?: { registerRevisionId: string; operationRef: string; disposition: string; happenedAt: string }[];
+  register?: RegisterOutcomeEntry[];
   finance?: Posting[];
 };
 
@@ -30,6 +45,7 @@ export type Posting = {
   amountMinor: number;
   postedOn: string;
   settledOn: string | null;
+  reversesPostingId?: string | null;
 };
 
 export function formatPostingAmount({ currency, amountMinor }: Pick<Posting, 'currency' | 'amountMinor'>) {
@@ -51,15 +67,51 @@ type CollectionInput = {
   postedOn: string;
 };
 
-export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput) {
-  const { amount, ...finance } = input;
+export type FinancePostingKind = 'collection' | 'consumables' | 'lens' | 'staffing' | 'overtime' | 'coordination' | 'service';
+
+function parsePositiveMinor(amount: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) throw new Error('Enter a positive amount with up to two decimal places.');
   const [whole, fraction = ''] = amount.split('.');
   const amountMinor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error('Enter a valid positive amount.');
+  return amountMinor;
+}
+
+export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput) {
+  return recordFinancePosting(api, outcome, { ...input, kind: 'collection' });
+}
+
+export function recordFinancePosting(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput & { kind: FinancePostingKind }) {
+  const { amount, kind, ...finance } = input;
+  const amountMinor = parsePositiveMinor(amount);
   return api.post(caseOutcomePath(outcome.caseId), {
     kind: 'finance',
-    finance: { ...finance, kind: 'collection', sourceObservationId: recordId(finance.sourceObservationId), amountMinor },
+    finance: { ...finance, kind, sourceObservationId: recordId(finance.sourceObservationId), amountMinor },
+  }, outcome.caseVersion);
+}
+
+type ReversalInput = {
+  sourceObservationId: string;
+  postingRef: string;
+  postedOn: string;
+  reverses: Pick<Posting, 'postingId' | 'currency' | 'amountMinor'>;
+};
+
+export function recordReversal(api: WorkspaceAPI, outcome: CaseOutcomes, input: ReversalInput) {
+  if (!Number.isSafeInteger(input.reverses.amountMinor) || input.reverses.amountMinor <= 0) {
+    throw new Error('Only positive postings can be reversed.');
+  }
+  return api.post(caseOutcomePath(outcome.caseId), {
+    kind: 'finance',
+    finance: {
+      sourceObservationId: recordId(input.sourceObservationId),
+      postingRef: input.postingRef,
+      kind: 'reversal',
+      currency: input.reverses.currency,
+      amountMinor: -input.reverses.amountMinor,
+      postedOn: input.postedOn,
+      reversesPostingId: recordId(input.reverses.postingId),
+    },
   }, outcome.caseVersion);
 }
 
@@ -79,7 +131,13 @@ export type FormerSlot = {
   revision: number;
 };
 
-export type SlotDispositions = { moveId: string; version: number; items: FormerSlot[] };
+export type SlotDispositions = {
+  moveId: string;
+  version: number;
+  hasOriginSlot?: boolean;
+  hasDestinationSlot?: boolean;
+  items: FormerSlot[];
+};
 
 export function slotDispositionPath(id: string) {
   return `/moves/${recordId(id)}/slot-dispositions`;
@@ -88,16 +146,18 @@ export function slotDispositionPath(id: string) {
 type DispositionInput = {
   disposition: string;
   sourceObservationId: string;
+  endpointKind?: 'origin' | 'destination';
   successorOpeningId?: string;
   registerRevisionId?: string;
 };
 
 export function recordFormerSlot(api: WorkspaceAPI, move: SlotDispositions, input: DispositionInput) {
-  const previousRevisionId = move.items.find((item) => item.endpointKind === 'origin')?.slotRevisionId;
+  const endpointKind = input.endpointKind ?? 'origin';
+  const previousRevisionId = move.items.find((item) => item.endpointKind === endpointKind)?.slotRevisionId;
   return api.post(slotDispositionPath(move.moveId), {
     ...input,
     sourceObservationId: recordId(input.sourceObservationId),
-    endpointKind: 'origin',
+    endpointKind,
     previousRevisionId,
   }, move.version);
 }
