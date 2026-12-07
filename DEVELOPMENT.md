@@ -68,7 +68,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | --- | --- | --- |
 | Go | 1.26.11 | Build the migrator and run Go tests. The Makefile selects the toolchain from `go.mod`. |
 | Node and npm | 24.15.0 and 11.12.1 | Build the staff browser with the dependency versions in `staffweb/package-lock.json`. |
-| PostgreSQL server and client | 18.6 with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
+| PostgreSQL server and client | 18.6 or a later 18.x minor release with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
 | Python | 3.14.4 with `venv` and pip | Manage local databases, run the verification scripts and render the handbook. |
 | Python-Markdown | 3.10.2 | Render the handbook. The wheel and its SHA-256 appear in `requirements-dev.txt`. |
 | Graphviz and DejaVu Sans | 14.1.2 and 2.37 | Reproduce the nine diagrams. The reference host supplies `graphviz` and `fonts-dejavu-core`. |

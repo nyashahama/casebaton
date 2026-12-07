@@ -22,7 +22,8 @@ APP_USER = "casebaton_app"
 DATABASE = "casebaton"
 # PostgreSQL uses this number in the socket filename even with TCP disabled.
 PORT = "5432"
-POSTGRES_VERSION = "18.6"
+POSTGRES_MAJOR = 18
+MIN_POSTGRES_MINOR = 6
 
 
 def postgres_bin():
@@ -36,9 +37,10 @@ def postgres_bin():
         ).strip())
     # The third word of "postgres (PostgreSQL) 18.6" is the version.
     version = subprocess.check_output([bin_dir / "postgres", "--version"], text=True).split()[2]
-    if version != POSTGRES_VERSION:
+    major, _, minor = version.partition('.')
+    if major != str(POSTGRES_MAJOR) or not minor.isdecimal() or int(minor) < MIN_POSTGRES_MINOR:
         raise SystemExit(
-            f"Use PostgreSQL {POSTGRES_VERSION}; found {version} in {bin_dir}. "
+            f"Use PostgreSQL {POSTGRES_MAJOR}.{MIN_POSTGRES_MINOR} or a later {POSTGRES_MAJOR}.x release; found {version} in {bin_dir}. "
             "Set THEATRE_PG_BIN to the pinned installation's bin directory."
         )
     return bin_dir
