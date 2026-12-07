@@ -194,11 +194,11 @@ function Preflight({ onSubmit }: { onSubmit: (payload: unknown) => Promise<void>
   })}>
     <Section title="Original arrangement">
       <Referenced label="Original arrangement reference" name="originRef" />
-      <ObservedAt name="originTime" />
+      <ObservedAt name="originTime" precision="milliseconds" />
     </Section>
     <Section title="New place">
       <Referenced label="Destination vacancy reference" name="destinationRef" />
-      <ObservedAt name="destinationTime" />
+      <ObservedAt name="destinationTime" precision="milliseconds" />
     </Section>
   </OperationForm>;
 }
@@ -224,7 +224,7 @@ function EndpointReadback({ label, name, dispositions, observations, zone }: {
       </select>
     </Field>}
     <Referenced label="Readback reference" name={`${name}-reference`} />
-    <ObservedAt name={`${name}-time`} />
+    <ObservedAt name={`${name}-time`} precision="milliseconds" />
   </Section>;
 }
 
