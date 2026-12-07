@@ -16,6 +16,10 @@ Release also withdraws funding, clinical, anaesthesia and resource work tied to 
 
 Expect `412 version_changed` if the observation has been replaced, `422 booking_unreleased` if the booking was not cancelled or deferred, and `422 release_needs_review` if source freshness, procedure or side needs review. The command records follow-up. Capacity needs a separate decision.
 
+### List released bookings
+
+`GET /released-bookings` is the release queue, with the same `record_release_follow_up` grant. It returns up to 100 `items`: future bookings whose current list row is cancelled or deferred, within the caller's case access, in slot order. Each item has `bookingId`, `bookingObservationId`, `caseId`, `caseLabel`, `disposition`, `sessionRef`, `startsAt`, `endsAt` and `observedAt`. It also has the follow-up's `followUpTaskId`, `followUpState` and `followUpOwnerName`, and `openingState` once a staffed opening covers the released time. Fields without a value are null.
+
 ## Approve a staffed opening
 
 `POST /openings` requires `approve_opening` at facility scope. Give the follow-up task ID, the same current booking observation ID and the reference and observation time for the theatre lead's room, team and capacity check. The cutoff must be in the future and no later than the start of the released slot.
@@ -86,6 +90,18 @@ The site policy must supply a `candidateReview` rule. It lists priority tiers in
 These values are for the synthetic rehearsal. A site without a valid rule returns `422 candidate_policy_required`. An unmapped clinical priority blocks the affected case. Blockers such as `funding_required`, `clinical_required` and `capacity_occupied` tell the client what to show. The response keeps source references and contact details in their original records.
 
 A fresh rehearsal database includes the example rule and lets the synthetic clerk review candidates. Use a fresh checkout for the example if your existing rehearsal already has its own policy.
+
+Each item also has `requests`: the evidence already asked for at this opening and not yet recorded, each with `kind`, `taskId`, `state`, `ownerName` and `dueAt`.
+
+### Request a candidate's opening evidence
+
+A candidate blocked by `funding_required`, `clinical_required`, `anaesthesia_required` or `resources_required` needs evidence for this opening's date. A clerk with `create_offer` sends `POST /openings/{openingId}/readiness-requests` with an `Idempotency-Key` and the kinds to ask for.
+
+```json
+{"caseId":"00000000-0000-4000-8000-000000000040","kinds":["clinical","anaesthesia"]}
+```
+
+Each kind becomes an opening task due when the opening stops being usable. Funding goes to the case's current funding liaison and clinical work to its clinical owner. Anaesthesia and resources go to the `anaesthetist` and `pharmacy` roles. The clinical owner is the escalation owner for anaesthesia and resources. A `201` returns `caseId`, `openingId` and `requests`. The owner records the evidence with `POST /cases/{caseId}/evidence` and the `openingId`, which resolves the task. Asking again leaves open work alone and reopens a resolved or withdrawn task. Expect `409 opening_unavailable` once the opening is no longer staffed or usable, and `422 invalid_readiness_request` for an unknown kind. The receipt operation is `request_opening_readiness`.
 
 ## Create a provisional offer
 

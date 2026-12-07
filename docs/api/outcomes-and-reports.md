@@ -16,7 +16,7 @@ A `201` returns the record IDs, `caseVersion` and `commandId`. Use the receipt o
 
 ## Record a move slot's disposition
 
-Use `GET /moves/{moveId}/slot-dispositions` with the same grant and case scope to read the move version and the latest revision for each endpoint.
+Use `GET /moves/{moveId}/slot-dispositions` with the same grant and case scope to read the move version and the latest revision for each endpoint. Its `choices` describe the former slot (`formerSlot`), the staffed `openings` that reuse exactly that time, and the `completions` registered within it, so a reviewer can choose them instead of typing record IDs. The database still checks the choice on save.
 
 Send `POST /moves/{moveId}/slot-dispositions` with the current **move** version in `If-Match`, an `Idempotency-Key`, `endpointKind` (`origin` or `destination`), `sourceObservationId` and `disposition`. The reviewer needs `record_slot_disposition` at facility scope, current access to the move's case and a `slot` source witness.
 

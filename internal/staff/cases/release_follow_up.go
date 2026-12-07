@@ -148,3 +148,76 @@ func LockReleasedBooking(r *http.Request, tx *sql.Tx, a core.Actor, bookingID, o
 	}
 	return booking, nil
 }
+
+// ReleasedBookingRow is one hospital release still waiting for its staffed-time decision.
+type ReleasedBookingRow struct {
+	BookingID     string    `json:"bookingId"`
+	ObservationID string    `json:"bookingObservationId"`
+	CaseID        string    `json:"caseId"`
+	CaseLabel     string    `json:"caseLabel"`
+	Disposition   string    `json:"disposition"`
+	SessionRef    string    `json:"sessionRef"`
+	StartsAt      time.Time `json:"startsAt"`
+	EndsAt        time.Time `json:"endsAt"`
+	ObservedAt    time.Time `json:"observedAt"`
+	TaskID        *string   `json:"followUpTaskId"`
+	TaskState     *string   `json:"followUpState"`
+	TaskOwner     *string   `json:"followUpOwnerName"`
+	OpeningState  *string   `json:"openingState"`
+}
+
+// ListReleasedBookings is the manager's release queue: future booked time the hospital list now
+// shows as cancelled or deferred, with the released patient's follow-up and any opening made from it.
+func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
+	if err := core.RequireFacilityCommand(r, tx, a, ReleaseFollowUpOperation); err != nil {
+		return core.Reply{}, err
+	}
+	rows, err := tx.QueryContext(r.Context(), `
+		SELECT b.id,o.id,c.id,c.waiting_list_ref,o.disposition,s.session_ref,lower(o.slot),upper(o.slot),obs.observed_at,
+		       t.id,CASE WHEN t.id IS NOT NULL THEN effective_task_state(t) END,
+		       CASE WHEN t.id IS NOT NULL THEN coalesce(`+core.DisplayNameSQL("owner")+`,initcap(replace(t.owner_role,'_',' '))) END,
+		       opening.state
+		FROM booking b
+		JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
+		JOIN operative_case c ON (c.facility_id,c.id)=(b.facility_id,b.case_id)
+		JOIN theatre_session s ON (s.facility_id,s.id)=(o.facility_id,o.session_id)
+		JOIN source_observation obs ON (obs.facility_id,obs.id)=(o.facility_id,o.source_observation_id)
+		LEFT JOIN LATERAL (
+			SELECT * FROM work_task t
+			WHERE (t.facility_id,t.booking_id)=(b.facility_id,b.id) AND t.context_kind='booking'
+			  AND t.requirement_kind IN ('displacement_follow_up','patient_follow_up')
+			ORDER BY t.requirement_kind LIMIT 1
+		) t ON true
+		LEFT JOIN staff owner ON (owner.facility_id,owner.id)=(t.facility_id,t.owner_staff_id)
+		LEFT JOIN LATERAL (
+			SELECT n.state FROM capacity_release rel
+			JOIN booking_endpoint e ON (e.facility_id,e.id)=(rel.facility_id,rel.endpoint_id)
+			JOIN opening n ON (n.facility_id,n.release_id)=(rel.facility_id,rel.id)
+			WHERE (e.facility_id,e.session_id)=(o.facility_id,o.session_id) AND e.slot && o.slot
+			ORDER BY n.approved_at DESC LIMIT 1
+		) opening ON true
+		WHERE b.facility_id=$1 AND o.disposition IN ('cancelled','deferred') AND upper(o.slot)>statement_timestamp()
+		  AND staff_allowed($2,'view_case','case',c.id)
+		ORDER BY lower(o.slot),b.id LIMIT 100
+	`, a.FacilityID, a.StaffID)
+	if err != nil {
+		return core.Reply{}, err
+	}
+	defer rows.Close()
+	items := []ReleasedBookingRow{}
+	for rows.Next() {
+		var row ReleasedBookingRow
+		if err := rows.Scan(&row.BookingID, &row.ObservationID, &row.CaseID, &row.CaseLabel, &row.Disposition, &row.SessionRef,
+			&row.StartsAt, &row.EndsAt, &row.ObservedAt, &row.TaskID, &row.TaskState, &row.TaskOwner, &row.OpeningState); err != nil {
+			return core.Reply{}, err
+		}
+		items = append(items, row)
+	}
+	if err := rows.Err(); err != nil {
+		return core.Reply{}, err
+	}
+	if err := core.AuditAccess(r, tx, a, "booking", "allowed"); err != nil {
+		return core.Reply{}, err
+	}
+	return core.Reply{Body: map[string]any{"items": items}}, nil
+}

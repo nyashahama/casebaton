@@ -89,6 +89,10 @@ func TestOpeningPilotFromIntakeToRegister(t *testing.T) {
 
 	t.Log("Use B's vacated slot for C, whose verified origin is the waiting list")
 	late := p.releaseAndApprove(bb, second)
+	choices := p.get("supervisor", "/moves/"+bMove["moveId"].(string)+"/slot-dispositions")["choices"].(map[string]any)
+	if openings := choices["openings"].([]any); len(openings) != 1 || openings[0].(map[string]any)["openingId"] != late["openingId"] {
+		p.t.Fatalf("the former slot does not offer its successor opening: %v", choices)
+	}
 	p.recordSlot(bMove, "origin", "staffed_opening", "successorOpeningId", late["openingId"])
 	p.optIn(c)
 	cMove := p.offerAndInstruct(c, late, nil, waiting["endpointId"])
@@ -377,14 +381,25 @@ func (p *pilotWorkflow) releaseAndApprove(b pilotBooking, s pilotSession) pilotF
 	release := p.get("booker", path)
 	confirmed := p.post("booker", path, "release-"+b.reference, "", 201,
 		pilotFields{"bookingObservationId": release["bookingObservationId"]})
+	queued := p.row("booker", "/released-bookings", "items", "bookingId", b.id)
+	if queued["followUpTaskId"] != confirmed["taskId"] || queued["openingState"] != nil || queued["caseId"] != b.patient.id {
+		p.t.Fatalf("the release queue lost the released booking or its follow-up: %v", queued)
+	}
 	taskPath := "/tasks/" + confirmed["taskId"].(string)
 	task := p.get("booker", taskPath)
+	if task["ownerName"] == "" || task["ownerName"] == nil {
+		p.t.Fatalf("the follow-up task does not name its owner: %v", task)
+	}
 	p.post("booker", taskPath+"/actions", "follow-up-"+b.reference, pilotVersion(task["version"]), 200,
 		pilotFields{"action": "resolve", "reason": "hospital follow-up recorded"})
-	return p.post("booker", "/openings", "approve-"+b.reference, "", 201, pilotFields{
+	opening := p.post("booker", "/openings", "approve-"+b.reference, "", 201, pilotFields{
 		"followUpTaskId": confirmed["taskId"], "bookingObservationId": release["bookingObservationId"],
 		"resourceCheckRef": "hospital/resources/" + s.reference, "observedAt": p.now(), "usableUntil": s.start,
 	})
+	if queued := p.row("booker", "/released-bookings", "items", "bookingId", b.id); queued["openingState"] != "staffed" {
+		p.t.Fatalf("the release queue does not show the approved opening: %v", queued)
+	}
+	return opening
 }
 
 func (p *pilotWorkflow) caseVersion(c pilotCase) string {
@@ -407,6 +422,22 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 	candidateView := p.get("clerk", path+"/candidates")
 	serviceDate := candidateView["serviceDate"].(string)
 	openingVersion := int64(candidateView["openingVersion"].(float64))
+	// The clerk asks each owner for the evidence this opening needs. Each request is an owned task.
+	asked := p.post("clerk", path+"/readiness-requests", "ask-"+c.patient, "", 201, pilotFields{
+		"caseId": c.id, "kinds": []string{"funding", "clinical", "anaesthesia", "resources"},
+	})["requests"].([]any)
+	if len(asked) != 4 {
+		p.t.Fatalf("expected four evidence requests for %s: %v", c.patient, asked)
+	}
+	for _, raw := range asked {
+		request := raw.(map[string]any)
+		if request["ownerName"] == "" || request["state"] != "open" {
+			p.t.Fatalf("evidence request has no owner: %v", request)
+		}
+	}
+	if pending := p.row("clerk", path+"/candidates", "items", "caseId", c.id)["requests"].([]any); len(pending) != 4 {
+		p.t.Fatalf("candidate screen does not show the open requests: %v", pending)
+	}
 	version := p.caseVersion(c)
 	for _, kind := range []string{"funding", "clinical", "anaesthesia", "resources"} {
 		issuer, status, actor, plan := "theatre", "verified", "supervisor", ""
@@ -422,6 +453,9 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 		version = pilotVersion(e["caseVersion"])
 	}
 	candidate := p.row("clerk", path+"/candidates", "items", "caseId", c.id)
+	if requests := candidate["requests"].([]any); len(requests) != 0 {
+		p.t.Fatalf("recorded evidence did not close the requests: %v", requests)
+	}
 	if candidate["eligible"] != true || candidate["bookingId"] != originBooking ||
 		(waitingEndpoint != nil && candidate["originObservationId"] != waitingEndpoint) {
 		p.t.Fatalf("wrong origin or eligibility for %s: %v", c.patient, candidate)
@@ -436,6 +470,11 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 		pilotVersion(offer["version"]), 201, pilotFields{"decision": "accepted", "respondentRef": "patient/verified", "authorityRef": "hospital/identity-checked"})
 	movePath := "/moves/" + accepted["moveId"].(string)
 	move := p.get("booker", movePath)
+	origin, destination := move["origin"].(map[string]any), move["destination"].(map[string]any)
+	if destination["disposition"] != "vacant" || destination["sessionRef"] == nil ||
+		(originBooking != nil && origin["disposition"] != "booked") || (originBooking == nil && origin["waitingListRef"] != c.waiting) {
+		p.t.Fatalf("the booker cannot see both ends of the move: %v %v", origin, destination)
+	}
 	submitted := p.post("booker", movePath+"/submit", "submit-"+c.patient, pilotVersion(move["version"]), 201, pilotFields{
 		"origin":      pilotFields{"reference": "hospital/preflight/origin", "observedAt": p.now()},
 		"destination": pilotFields{"reference": "hospital/preflight/vacancy", "observedAt": p.now()},

@@ -4,7 +4,7 @@ Submit an accepted move, hand the instruction to the named hospital booker, reco
 
 ## Submit a prepared move
 
-Use `GET /moves/{moveId}` to read the move and its `ETag`. A current facility grant to submit or reconcile moves and case access are required. The signed-in booker sends `POST /moves/{moveId}/submit` with the quoted move version in `If-Match` and an `Idempotency-Key`.
+Use `GET /moves/{moveId}` to read the move and its `ETag`. Its `origin` and `destination` describe both places so the booker can check them in the hospital system. Each has a `disposition` and either a `sessionRef` with `start` and `end`, or a `waitingListRef`. Before submission they come from the offer; afterwards, from the endpoints the move was checked against. They carry no booking instruction. A current facility grant to submit or reconcile moves and case access are required. The signed-in booker sends `POST /moves/{moveId}/submit` with the quoted move version in `If-Match` and an `Idempotency-Key`.
 
 ```json
 {
