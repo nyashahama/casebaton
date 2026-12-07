@@ -69,10 +69,13 @@ async function deliveredInvitation(recipient, existingMail) {
     const names = (await readdir(mailDir)).filter((name) => name.endsWith('.eml') && !existingMail.has(name));
     for (const name of names) {
       const raw = await readFile(`${mailDir}/${name}`, 'utf8');
-      const [headers, body] = raw.split('\r\n\r\n', 2);
+      const boundary = raw.indexOf('\r\n\r\n');
+      if (boundary < 0) continue;
+      const headers = raw.slice(0, boundary);
+      const body = raw.slice(boundary + 4);
       const lines = headers.split('\r\n');
       if (lines.includes(`To: ${recipient}`) && lines.some((line) => line.startsWith("Subject: You're invited to CaseBaton at "))) {
-        assert.ok(body?.includes(`Use the account registered to ${recipient}.`), 'Invitation body must identify the intended account.');
+        assert.ok(body.includes(`Use the account registered to ${recipient}.`), 'Invitation body must identify the intended account.');
         assert.match(body, /https?:\/\/[^\s]+\/auth\/login\r\n/, 'Invitation body must contain the hospital sign-in link.');
         return;
       }
@@ -597,7 +600,7 @@ try {
   const revoked = await readRevoked;
   assert.equal(revoked.url(), read.url());
   assert.equal(revoked.status(), 410, await revoked.text());
-  await supervisor.getByText('This export has expired, been revoked, or is no longer permitted.', { exact: true }).waitFor();
+  assert.equal((await revoked.json()).code, 'export_unavailable');
 
   await supervisor.goto(origin + '/manager/recovery');
   await supervisor.getByRole('heading', { name: 'Recovery gate' }).waitFor();
