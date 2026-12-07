@@ -2,7 +2,7 @@
 // patient's follow-up comes first; then a manager can approve the time as a staffed opening,
 // and the clerk offers it from Openings. See docs/api/openings-and-offers.md.
 import { useState } from 'react';
-import { canOperate, type OpeningSummary, type ReleasedBooking } from '../data/operations';
+import { canOperate, needsOpeningApproval, type OpeningSummary, type ReleasedBooking } from '../data/operations';
 import { useStore } from '../data/store';
 import { Btn, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, ZonedTime } from './operation-ui';
@@ -46,10 +46,15 @@ export function LiveReleases() {
             <small>{release.caseLabel} {release.disposition} on the list checked {dateTime(release.observedAt, zone)}</small>
             <small>{release.followUpTaskId ? `Follow-up with ${release.followUpOwnerName}: ${sentence(release.followUpState ?? '').toLowerCase()}` : 'No follow-up recorded yet'}</small>
           </span>
-          {release.openingState ? <Pill tone={openingTone[release.openingState as keyof typeof openingTone] ?? 'plain'}>{sentence(`opening ${release.openingState}`)}</Pill>
-            : !release.followUpTaskId ? <Btn size="sm" onClick={() => void recordFollowUp(release)}>Record follow-up</Btn>
-              : canApprove ? <Btn size="sm" variant="primary" onClick={() => setApproval(release)}>Approve staffed time</Btn>
-                : <Pill tone="warn">Awaiting approval</Pill>}
+          <div className="actions">
+            {release.openingState && <Pill tone={openingTone[release.openingState as keyof typeof openingTone] ?? 'plain'}>{sentence(`opening ${release.openingState}`)}</Pill>}
+            {needsOpeningApproval(release) && (
+              !release.followUpTaskId ? <Btn size="sm" onClick={() => void recordFollowUp(release)}>Record follow-up</Btn>
+                : release.followUpState === 'withdrawn' ? <Pill tone="warn">Follow-up withdrawn</Pill>
+                  : canApprove ? <Btn size="sm" variant="primary" onClick={() => setApproval(release)}>Approve staffed time</Btn>
+                    : <Pill tone="warn">Awaiting approval</Pill>
+            )}
+          </div>
         </div>)}</div>}
     </Section>}
     <Section title="Staffed openings">

@@ -11,6 +11,10 @@ export type ReleasedBooking = {
   sessionRef: string; startsAt: string; endsAt: string; observedAt: string;
   followUpTaskId: string | null; followUpState: string | null; followUpOwnerName: string | null; openingState: string | null;
 };
+export function needsOpeningApproval({ openingState }: Pick<ReleasedBooking, 'openingState'>): boolean {
+  return openingState === null || openingState === 'withdrawn';
+}
+
 export type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
 export type OfferSummary = {
   offerId: string; caseId: string; openingId: string; state: string; version: number; expiresAt: string;
