@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { WorkspaceAPI } from '../data/api';
 import {
-  caseOutcomePath, formatPostingAmount, isRecordId, recordCollection, recordFormerSlot, recordReversal, recordSettlement, slotDispositionPath,
-  type CaseOutcomes, type Posting, type SlotDispositions,
+  awaitsRemittance, caseOutcomePath, formatPostingAmount, isRecordId, postingAmountInput, recordFinancePosting, recordFormerSlot, recordReversal,
+  recordSettlement, remainingPostingMinor, slotDispositionPath, type CaseOutcomes, type FinancePostingKind, type Posting, type SlotDispositions,
 } from '../data/finance';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Segmented, Stats } from '../ui/ui';
 import { dateTime, ObservedAt } from './operation-ui';
@@ -299,14 +299,12 @@ const postingKinds: { value: FinancePostingKind; label: string }[] = [
 ];
 
 function CaseLedger({ api, record, refresh }: { api: WorkspaceAPI; record: CaseOutcomes; refresh: () => Promise<void> }) {
-  // A collection to record, a posting to settle, or a posting to reverse.
-  const [dialog, setDialog] = useState<null | 'collection' | Posting | { reverse: Posting }>(null);
+  const [dialog, setDialog] = useState<LedgerDialog>(null);
   const [filter, setFilter] = useState<'open' | 'all'>('all');
   const [stale, setStale] = useState(false);
   const finance = record.finance;
-  const reversedIds = new Set(finance?.flatMap((p) => p.reversesPostingId ? [p.reversesPostingId] : []) ?? []);
-  const isOutstanding = (posting: Posting) => posting.kind === 'collection' && !posting.settledOn && !reversedIds.has(posting.postingId);
-  const canReverse = (posting: Posting) => posting.kind !== 'reversal' && posting.amountMinor > 0 && !reversedIds.has(posting.postingId);
+  const isOutstanding = (posting: Posting) => awaitsRemittance(posting, finance ?? []);
+  const remaining = (posting: Posting) => remainingPostingMinor(posting, finance ?? []);
   const rows = finance?.filter((posting) => filter === 'all' || isOutstanding(posting));
   const zone = api.session.timeZone;
   if (stale) return <Notice tone="warn">Look up this case again to view the saved update.</Notice>;
@@ -328,52 +326,73 @@ function CaseLedger({ api, record, refresh }: { api: WorkspaceAPI; record: CaseO
       </span>}>
         <Stats items={[
           { label: 'Awaiting remittance', value: finance.filter(isOutstanding).length, tone: 'info' },
-          { label: 'Settled collections', value: finance.filter((posting) => posting.kind === 'collection' && posting.settledOn && !reversedIds.has(posting.postingId)).length, tone: 'ok' },
+          { label: 'Settled collections', value: finance.filter((posting) => posting.kind === 'collection' && posting.settledOn && remaining(posting) > 0).length, tone: 'ok' },
           { label: 'Reversals', value: finance.filter((posting) => posting.kind === 'reversal').length },
         ]} />
         <div className="filters"><Segmented label="Show postings" value={filter} onChange={setFilter} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'Awaiting remittance' }]} /></div>
         {rows?.length ? <div className="rows">
-          {rows.map((posting) => <div key={posting.postingId} className="row">
-            <span className="row-main">
-              <strong className="num">{posting.postingRef}</strong>
-              <small>{labelOf(posting.kind)} · {formatPostingAmount(posting)}</small>
-              <small>Posted on {posting.postedOn}</small>
-              {posting.settledOn && <small>Settled on {posting.settledOn}</small>}
-              {reversedIds.has(posting.postingId) && <small>Reversed</small>}
-            </span>
-            <span className="actions">
-              {reversedIds.has(posting.postingId) && <Pill tone="plain">Reversed</Pill>}
-              {isOutstanding(posting) && <Btn size="sm" onClick={() => setDialog({ mode: 'settlement', posting })}>Record settlement</Btn>}
-              {canReverse(posting) && <Btn size="sm" variant="ghost" onClick={() => setDialog({ mode: 'reversal', posting })}>Reverse</Btn>}
-            </span>
-            {isOutstanding(posting) && <Btn size="sm" onClick={() => setDialog(posting)}>Record settlement</Btn>}
-            {posting.kind !== 'reversal' && <Btn size="sm" variant="ghost" onClick={() => setDialog({ reverse: posting })}>Reverse</Btn>}
-          </div>)}
+          {rows.map((posting) => {
+            const balance = remaining(posting);
+            const partiallyReversed = balance > 0 && balance < posting.amountMinor;
+            return <div key={posting.postingId} className="row">
+              <span className="row-main">
+                <strong className="num">{posting.postingRef}</strong>
+                <small>{labelOf(posting.kind)} · {formatPostingAmount(posting)}</small>
+                <small>Posted on {posting.postedOn}</small>
+                {posting.settledOn && <small>Settled on {posting.settledOn}</small>}
+                {partiallyReversed && <small>{formatPostingAmount({ ...posting, amountMinor: balance })} remaining</small>}
+              </span>
+              <span className="actions">
+                {Number.isSafeInteger(posting.amountMinor) && posting.amountMinor > 0 && balance === 0 && <Pill tone="plain">Reversed</Pill>}
+                {partiallyReversed && <Pill tone="plain">Partially reversed</Pill>}
+                {isOutstanding(posting) && <Btn size="sm" onClick={() => setDialog({ mode: 'settlement', posting })}>Record settlement</Btn>}
+                {balance > 0 && <Btn size="sm" variant="ghost" onClick={() => setDialog({ mode: 'reversal', posting })}>Reverse</Btn>}
+              </span>
+            </div>;
+          })}
         </div> : <Empty title="No matching ledger postings" />}
       </Section>}
       {dialog && <EvidenceDialog api={api} kind="finance"
-        title={dialog === 'collection' ? 'Record a ledger collection' : 'reverse' in dialog ? `Reverse ${dialog.reverse.postingRef}` : `Record settlement for ${dialog.postingRef}`}
-        label={dialog === 'collection' ? 'Record collection' : 'reverse' in dialog ? 'Record reversal' : 'Record settlement'}
+        title={dialog.mode === 'posting'
+          ? (dialog.kind === 'collection' ? 'Record a ledger collection' : 'Record a ledger posting')
+          : dialog.mode === 'reversal'
+            ? `Reverse posting ${dialog.posting.postingRef}`
+            : `Record settlement for ${dialog.posting.postingRef}`}
+        label={dialog.mode === 'posting'
+          ? (dialog.kind === 'collection' ? 'Record collection' : 'Record posting')
+          : dialog.mode === 'reversal' ? 'Record reversal' : 'Record settlement'}
         onClose={() => setDialog(null)} onStale={() => setStale(true)} refresh={refresh}
-        submit={(form, observation) => dialog === 'collection'
-          ? recordCollection(api, record, {
-            postingRef: formValue(form, 'reference'), amount: formValue(form, 'amount'), currency: 'ZAR',
-            postedOn: formValue(form, 'date'), sourceObservationId: observation,
-          })
-          : 'reverse' in dialog ? recordReversal(api, record, {
-            postingRef: formValue(form, 'reference'), amount: formValue(form, 'amount'), currency: dialog.reverse.currency,
-            postedOn: formValue(form, 'date'), sourceObservationId: observation, reversesPostingId: dialog.reverse.postingId,
-          })
-          : recordSettlement(api, record, {
-            postingId: dialog.postingId, settledOn: formValue(form, 'date'), sourceObservationId: observation,
-          })}
+        submit={(form, observation) => {
+          if (dialog.mode === 'settlement') {
+            return recordSettlement(api, record, {
+              postingId: dialog.posting.postingId, settledOn: formValue(form, 'date'), sourceObservationId: observation,
+            });
+          }
+          const input = {
+            sourceObservationId: observation, postingRef: formValue(form, 'postingRef'),
+            amount: formValue(form, 'amount'), postedOn: formValue(form, 'date'),
+          };
+          return dialog.mode === 'reversal'
+            ? recordReversal(api, record, { ...input, posting: dialog.posting })
+            : recordFinancePosting(api, record, { ...input, kind: dialog.kind === 'collection' ? 'collection'
+              : formValue(form, 'postingKind') as FinancePostingKind, currency: 'ZAR' });
+        }}
       >
-        {dialog !== 'collection' && 'reverse' in dialog && <p className="body-sm">
-          Backs out all or part of {dialog.reverse.postingRef} ({formatPostingAmount(dialog.reverse)}). The original posting stays on the ledger.</p>}
-        {(dialog === 'collection' || 'reverse' in dialog) && <>
+        {dialog.mode === 'posting' && <>
+          {dialog.kind !== 'collection' && <Field label="Cost type"><select name="postingKind" defaultValue={dialog.kind}>
+            {postingKinds.filter((kind) => kind.value !== 'collection').map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}
+          </select></Field>}
+          <Field label="Posting reference"><input name="postingRef" required maxLength={200} /></Field>
           <Field label="Amount (ZAR)" hint="Use a decimal point for cents."><input name="amount" inputMode="decimal" required /></Field>
         </>}
-        <Field label={dialog === 'collection' || 'reverse' in dialog ? 'Posting date' : 'Settlement date'}><input name="date" type="date" required /></Field>
+        {dialog.mode === 'reversal' && <>
+          <Field label="Reversal posting reference"><input name="postingRef" required maxLength={200} /></Field>
+          <Field label={`Amount (${dialog.posting.currency})`}
+            hint={`${formatPostingAmount({ ...dialog.posting, amountMinor: remaining(dialog.posting) })} available to reverse.`}>
+            <input name="amount" inputMode="decimal" required defaultValue={postingAmountInput({ ...dialog.posting, amountMinor: remaining(dialog.posting) })} />
+          </Field>
+        </>}
+        <Field label={dialog.mode === 'settlement' ? 'Settlement date' : 'Posting date'}><input name="date" type="date" required /></Field>
       </EvidenceDialog>}
     </>
   );
@@ -433,23 +452,34 @@ function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record:
   const [stale, setStale] = useState(false);
   const [disposition, setDisposition] = useState('unresolved');
   const zone = api.session.timeZone;
-  const slot = record.choices?.formerSlot;
-  const openings = record.choices?.openings ?? [];
-  const completions = record.choices?.completions ?? [];
+  const activeChoices = edit === 'origin' ? record.choices : record.destinationChoices;
+  const openings = activeChoices?.openings ?? [];
+  const completions = activeChoices?.completions ?? [];
   if (stale) return <Notice tone="warn">Look up this move again to view the saved update.</Notice>;
-  const endpoints: { kind: 'origin' | 'destination'; title: string }[] = [
-    { kind: 'origin', title: 'Former slot (origin)' },
-    { kind: 'destination', title: 'New slot (destination)' },
-  ];
+  const endpoints = [
+    { kind: 'origin', title: 'Former slot (origin)', hasSlot: record.hasOriginSlot, slot: record.choices?.formerSlot },
+    { kind: 'destination', title: 'New slot (destination)', hasSlot: record.hasDestinationSlot, slot: record.destinationChoices?.formerSlot },
+  ] as const;
   return (
     <>
-      <Section title="Former slot">
-        <div className="rows"><div className="row">
-          <span className="row-icon"><Icon name="calendar" size={14} /></span>
-          <span className="row-main"><strong>{former ? dispositions[former.disposition as keyof typeof dispositions] ?? labelOf(former.disposition) : 'No outcome recorded'}</strong>
-            <small>{slot?.start ? `${slot.sessionRef}, ${dateTime(slot.start, zone)}` : slot?.waitingListRef ? `Waiting list ${slot.waitingListRef}` : 'Former place'}{former && ` · revision ${former.revision}`}</small></span>
-          <Btn size="sm" onClick={() => { setDisposition(former?.disposition ?? 'unresolved'); setEdit(true); }}>{former ? 'Revise outcome' : 'Record outcome'}</Btn>
-        </div></div>
+      <Section title="Move slot dispositions">
+        <div className="rows">{endpoints.map(({ kind, title, hasSlot, slot }) => {
+          const current = record.items.find((item) => item.endpointKind === kind);
+          return <div className="row" key={kind}>
+            <span className="row-icon"><Icon name="calendar" size={14} /></span>
+            <span className="row-main">
+              {hasSlot === false
+                ? <strong>{title}: No staffed slot{slot?.waitingListRef ? ' (waiting-list placement)' : ''}</strong>
+                : <strong>{title}: {current ? dispositions[current.disposition as keyof typeof dispositions] ?? labelOf(current.disposition) : 'No outcome recorded'}</strong>}
+              {slot?.start && <small>{slot.sessionRef} · {dateTime(slot.start, zone)}</small>}
+              {slot?.waitingListRef && <small>Waiting list {slot.waitingListRef}</small>}
+              {current && <small>Revision {current.revision}</small>}
+            </span>
+            {hasSlot !== false && <Btn size="sm" onClick={() => { setDisposition(current?.disposition ?? 'unresolved'); setEdit(kind); }}>
+              {current ? 'Revise outcome' : 'Record outcome'}
+            </Btn>}
+          </div>;
+        })}</div>
       </Section>
       {edit && <EvidenceDialog api={api} kind="slot"
         title={edit === 'origin' ? 'Record former slot outcome' : 'Record destination slot outcome'}

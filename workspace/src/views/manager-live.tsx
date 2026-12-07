@@ -77,7 +77,7 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: stri
       </span>
       {roster.canManage && !editing && <Btn size="sm" onClick={() => {
         setStaffId(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
-        setUntil(shiftEnd());
+        setUntil(shiftEnd(api.session.timeZone));
         setEditing(true);
       }}>{holder ? 'Change' : 'Assign'}</Btn>}
       {editing && <span className="duty-edit">
