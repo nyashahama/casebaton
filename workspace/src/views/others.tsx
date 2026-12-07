@@ -1,6 +1,6 @@
 import { navigate } from '../router';
 import { LiveAudit, LiveMembers } from './admin-live';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../data/store';
 import { dayLabel, dayTime, greeting, longDay, rand, time, when } from '../data/time';
 import type { Capability, FinanceState, Member, RegisterEntry, Role, Task } from '../data/types';
@@ -12,6 +12,7 @@ import {
 import { MoveRow, isOpen } from './common';
 import { LiveFormerSlots, LiveReconciliation } from './finance';
 import { LiveConnectors } from './financeReports';
+import { CaseVerificationPanel } from './task-actions';
 
 /* ================= Hospital booker ================= */
 
@@ -82,12 +83,47 @@ export function Requests() {
       </Section>
       {done.length > 0 && (
         <Section title="Reserved">
-          <div className="rows">{done.map((t) => { const c = state.cases[t.caseId!]; return <div key={t.id} className="row"><span className="row-icon"><Icon name="check" size={14} /></span><span className="row-main"><strong>{c.lens}</strong><small><span className="ref num">{c.id}</span> · {t.history.at(-1)?.what}</small></span></div>; })}</div>
+          <div className="rows">{done.map((t) => {
+            if (api) return (
+              <button key={t.id} className="row row-btn" onClick={() => navigate(`/pharmacy/tasks/${t.id}`)}>
+                <span className="row-icon"><Icon name="check" size={14} /></span>
+                <span className="row-main"><strong>{t.title}</strong><small>{t.caseId}</small></span>
+                <TaskStatePill state={t.state} />
+              </button>
+            );
+            const c = state.cases[t.caseId!];
+            return <div key={t.id} className="row"><span className="row-icon"><Icon name="check" size={14} /></span><span className="row-main"><strong>{c.lens}</strong><small><span className="ref num">{c.id}</span> · {t.history.at(-1)?.what}</small></span></div>;
+          })}</div>
         </Section>
       )}
+      {api && api.session.capabilities.includes('verify_resources') && <PharmacyResourceRecorder />}
       <LensModal t={sel} onClose={() => setSel(null)} />
     </>
   );
+}
+
+type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
+
+function PharmacyResourceRecorder() {
+  const { api } = useStore();
+  const [cases, setCases] = useState<PharmacyCaseRef[]>([]);
+  const [caseId, setCaseId] = useState('');
+  useEffect(() => {
+    if (!api) return;
+    api.get<{ cases: PharmacyCaseRef[] }>('/workspace').then((page) => setCases(page.cases), () => setCases([]));
+  }, [api]);
+  const chosen = cases.find((c) => c.id === caseId);
+  return <Section title="Verify resources for a booking or staffed opening" note="Case reference, procedure and side only. Patient details stay restricted.">
+    <Card>
+      <Field label="Case reference">
+        <select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
+          <option value="">Choose a case reference</option>
+          {cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {c.procedure} · {c.side}</option>)}
+        </select>
+      </Field>
+    </Card>
+    {chosen && <CaseVerificationPanel key={chosen.id} caseId={chosen.id} bookingId={chosen.bookingId} allowedKinds={['resources']} />}
+  </Section>;
 }
 
 function LensModal({ t, onClose }: { t: Task | null; onClose: () => void }) {

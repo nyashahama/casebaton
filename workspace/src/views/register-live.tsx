@@ -1,32 +1,51 @@
 // The theatre register records what actually happened to each operation, from the hospital's
 // register. Reports and finance build on these entries. A cohort freezes which sessions and
 // cases a pilot report compares.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { WorkspaceAPI } from '../data/api';
-import { caseOutcomePath, type CaseOutcomes } from '../data/finance';
+import { caseOutcomePath, type CaseOutcomes, type RegisterOutcomeEntry } from '../data/finance';
+import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
-import { Btn, Card, Empty, Field, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { Btn, Card, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { recordWitness, useWitnessSources, WitnessFields } from './finance';
 import { dateTime, field, OperationForm, sentence, ZonedTime } from './operation-ui';
+
+type SourceSession = SourceSummary['sessions'][number];
+type DirectoryCaseItem = { id: string; label: string; priority: string; waitingSince: string };
+
+function toLocalInput(iso: string) {
+  const date = new Date(iso);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
 
 export function LiveRegister() {
   const { api, state } = useStore();
   const sources = useWitnessSources(api!);
+  const [sourceSessions, setSourceSessions] = useState<SourceSession[]>([]);
   const [caseId, setCaseId] = useState('');
   const [record, setRecord] = useState<CaseOutcomes>();
+  const [revising, setRevising] = useState<RegisterOutcomeEntry>();
   const [saved, setSaved] = useState('');
   // The current revision being corrected, if any. A correction keeps the register operation reference.
   const [correcting, setCorrecting] = useState<NonNullable<CaseOutcomes['register']>[number]>();
   const cases = Object.values(state.cases).filter((c) => c.slot).sort((a, b) => (a.label ?? '').localeCompare(b.label ?? ''));
   const chosen = state.cases[caseId];
+  const zone = api!.session.timeZone;
   const load = async (id: string) => {
     setRecord(undefined);
-    if (id) setRecord(await api!.get<CaseOutcomes>(caseOutcomePath(id)));
+    setLoadError('');
+    if (!id) return;
+    try {
+      setRecord(await api!.get<CaseOutcomes>(caseOutcomePath(id)));
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : 'Register outcomes could not be loaded.');
+    }
   };
   return (
     <>
-      <PageHead title="Theatre register" sub="Record each operation’s outcome from the hospital register. Reports and finance reconciliation use these entries." />
+      <PageHead title="Theatre register" sub="Record or correct each operation’s outcome from the hospital register. Reports and finance reconciliation use these entries." />
       {saved && <Notice tone="ok" icon="check">{saved}</Notice>}
+      {loadError && <Notice tone="risk">{loadError}</Notice>}
       <Card>
         <Field label="Booked case">
           <select value={caseId} onChange={(e) => { setCaseId(e.target.value); setSaved(''); setCorrecting(undefined); void load(e.target.value); }}>
@@ -76,6 +95,57 @@ export function LiveRegister() {
             <p className="body-sm">{correcting ? `Replaces the current entry for ${correcting.operationRef}. The earlier revision stays in the audit history. ` : ''}Procedure {sentence(chosen.procedure).toLowerCase()}, {chosen.eye.toLowerCase()} eye, in the booked session. Correct the case first if the register differs.</p>
             <WitnessFields sources={sources} what="Register record" />
           </OperationForm></Card>)}
+        <Modal open={!!revising} onClose={() => setRevising(undefined)} title={revising && `Correct register entry ${revising.operationRef}`} wide>
+          {revising && sources && sources.length > 0 && <OperationForm label="Save register correction" onCancel={() => setRevising(undefined)} onSubmit={async (values) => {
+            const targetCaseId = field(values, 'targetCaseId') || chosen.id;
+            const targetCase = state.cases[targetCaseId] ?? chosen;
+            const reassigning = targetCaseId !== chosen.id;
+            const targetVersion = reassigning
+              ? (await api!.get<CaseOutcomes>(caseOutcomePath(targetCaseId))).caseVersion
+              : record.caseVersion;
+            const observation = await recordWitness(api!, field(values, 'sourceId') || sources[0].sourceId, 'register', values);
+            const sessionId = field(values, 'sessionId') || revising.sessionId || chosen.slot?.sessionId || '';
+            await api!.post(caseOutcomePath(targetCaseId), {
+              kind: 'register',
+              register: {
+                sourceObservationId: observation,
+                operationRef: revising.operationRef,
+                previousRevisionId: revising.registerRevisionId,
+                ...(reassigning && { previousCaseId: chosen.id, caseCorrectionRef: field(values, 'caseCorrectionRef') }),
+                sessionId,
+                procedureCode: targetCase.procedure,
+                side: targetCase.eye.toLowerCase(),
+                disposition: field(values, 'disposition'),
+                happenedAt: new Date(field(values, 'happenedAt')).toISOString(),
+              },
+            }, targetVersion);
+            setRevising(undefined);
+            setSaved(`Register correction saved for ${revising.operationRef}.`);
+            await load(chosen.id);
+          }}>
+            <div className="form-row">
+              <Field label="Corrected outcome"><select name="disposition" required defaultValue={revising.disposition}>
+                <option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+                <option value="deferred">Deferred</option><option value="voided">Voided</option>
+              </select></Field>
+              <Field label="Happened at"><input name="happenedAt" type="datetime-local" required defaultValue={toLocalInput(revising.happenedAt)} /></Field>
+            </div>
+            <div className="form-row">
+              <Field label="Staffed session"><select name="sessionId" required defaultValue={revising.sessionId ?? chosen.slot?.sessionId ?? ''}>
+                {sourceSessions.map((s) => <option key={s.sessionId} value={s.sessionId}>
+                  {s.sessionRef} · {s.roomRef} · {dateTime(s.startsAt, zone)}
+                </option>)}
+              </select></Field>
+              <Field label="Assigned case"><select name="targetCaseId" defaultValue={chosen.id}>
+                {cases.map((c) => <option key={c.id} value={c.id}>{c.label ?? c.id} · {c.eye}</option>)}
+              </select></Field>
+            </div>
+            <Field label="Case correction reference (required only if changing the assigned case)">
+              <input name="caseCorrectionRef" maxLength={200} />
+            </Field>
+            <WitnessFields sources={sources} what="Register correction" />
+          </OperationForm>}
+        </Modal>
       </>}
     </>
   );
@@ -83,12 +153,32 @@ export function LiveRegister() {
 
 /** Define a reporting cohort from the sessions and cases this account can see. */
 export function CohortForm({ api, onSaved }: { api: WorkspaceAPI; onSaved: () => void }) {
-  const { state } = useStore();
   const [open, setOpen] = useState(false);
+  const [sourceSessions, setSourceSessions] = useState<SourceSession[]>();
+  const [directoryCases, setDirectoryCases] = useState<DirectoryCaseItem[]>();
+  const [loadError, setLoadError] = useState('');
   const [sessions, setSessions] = useState<string[]>([]);
   const [cases, setCases] = useState<string[]>([]);
+  const [eligibility, setEligibility] = useState<'included' | 'excluded' | 'missing_evidence'>('included');
   const toggle = (list: string[], set: (next: string[]) => void, id: string) => set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
-  if (!state.sessions.length) return null;
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    setLoadError('');
+    Promise.all([
+      api.get<{ items: SourceSummary[] }>('/sources'),
+      api.get<{ cases: DirectoryCaseItem[] }>('/workspace'),
+    ]).then(([sourcesRes, workspaceRes]) => {
+      if (!active) return;
+      setSourceSessions(sourcesRes.items.flatMap((s) => s.sessions));
+      setDirectoryCases(workspaceRes.cases);
+    }, (error: unknown) => {
+      if (active) setLoadError(error instanceof Error ? error.message : 'Sessions and cases could not be loaded.');
+    });
+    return () => { active = false; };
+  }, [api, open]);
+
   if (!open) return <div className="actions"><Btn icon="plus" onClick={() => setOpen(true)}>Define a cohort</Btn></div>;
   const zone = api.session.timeZone;
   return (

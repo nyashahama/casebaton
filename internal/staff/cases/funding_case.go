@@ -60,6 +60,9 @@ func CaseDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 		return core.Reply{}, err
 	}
 	facts, evidence, err := readFundingTarget(ctx, tx, a, caseID, booking, opening, canVerify)
+	if errors.Is(err, sql.ErrNoRows) && opening == "" && booking == nil {
+		facts, evidence, err = readUnbookedCase(ctx, tx, a, caseID, canVerify)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return core.Reply{}, core.Problem(404, "not_found")
 	}
@@ -95,6 +98,34 @@ func readFundingCase(ctx context.Context, tx *sql.Tx, a core.Actor, caseID strin
 	err := tx.QueryRowContext(ctx, fundingCaseSQL, a.FacilityID, caseID, bookingID, includeEvidence, a.FacilityCode).
 		Scan(&f.CaseID, &f.CaseLabel, &f.CaseVersion, &f.BookingID, &f.BookingDate, &f.StartsAt, &f.PlanID, &f.ProviderID, &f.Procedure, &f.Side,
 			&f.TaskID, &f.TaskState, &f.FundingStatus, &f.HoldReason, &f.HoldOwner, &f.SessionID, &f.PolicyID, &evidence)
+	return f, evidence, err
+}
+
+func readUnbookedCase(ctx context.Context, tx *sql.Tx, a Actor, caseID string, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {
+	var f fundingCaseFacts
+	var evidence []byte
+	err := tx.QueryRowContext(ctx, `
+		SELECT c.id,c.waiting_list_ref,c.version,(now() AT TIME ZONE f.timezone)::date::text,c.waiting_since,
+		       c.plan_ref,c.procedure_code,c.side,'needs_verification','booking_not_current',sc.policy_id,
+		       CASE WHEN $3::boolean THEN coalesce((
+		         SELECT jsonb_agg(jsonb_build_object('evidenceId',e.id,'status',e.status,'issuer',e.issuer,
+		           'sourceRef',coalesce(e.item_ref,o.source_locator),'observedAt',o.observed_at,
+		           'scope',jsonb_build_object('facilityId',$4::text,'planId',e.plan_ref,'providerId',p.source_ref,
+		             'procedure',e.procedure_code,'side',e.side,'validFrom',lower(e.valid_dates),
+		             'validThrough',upper(e.valid_dates)-1)) ORDER BY e.recorded_at DESC,e.id)
+		         FROM readiness_evidence e
+		         JOIN source_observation o ON (o.facility_id,o.id)=(e.facility_id,e.source_observation_id)
+		         LEFT JOIN facility_resource p ON (p.facility_id,p.id)=(e.facility_id,e.provider_id)
+		         WHERE (e.facility_id,e.case_id,e.kind)=($1,c.id,'funding')
+		           AND e.booking_id IS NULL AND e.opening_id IS NULL
+		       ),'[]'::jsonb) ELSE '[]'::jsonb END
+		FROM operative_case c
+		JOIN facility f ON f.id=c.facility_id
+		LEFT JOIN site_control sc ON sc.facility_id=c.facility_id
+		WHERE (c.facility_id,c.id)=($1,$2)
+	`, a.FacilityID, caseID, includeEvidence, a.FacilityCode).
+		Scan(&f.CaseID, &f.CaseLabel, &f.CaseVersion, &f.BookingDate, &f.StartsAt,
+			&f.PlanID, &f.Procedure, &f.Side, &f.FundingStatus, &f.HoldReason, &f.PolicyID, &evidence)
 	return f, evidence, err
 }
 

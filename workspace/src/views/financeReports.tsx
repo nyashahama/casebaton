@@ -3,6 +3,7 @@ import type { WorkspaceAPI } from '../data/api';
 import { formatReportMeasure, readCohorts, type ReportCohort, type ReportMeasure, type SessionReport } from '../data/finance';
 import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { labelOf } from './finance';
+import { dateTime } from './operation-ui';
 import { CohortForm } from './register-live';
 
 type ReportRun = { runId: string; revision: number; sourceAsOf: string };
@@ -54,17 +55,27 @@ function CohortReport({ api, cohort, onPrepared }: {
   cohort: ReportCohort;
   onPrepared: (run: ReportRun) => void;
 }) {
-  const revision = cohort.latestRevision;
+  const latest = cohort.latestRevision;
+  const [selectedRevision, setSelectedRevision] = useState<number | null>(latest);
+  const revision = selectedRevision != null && latest != null && selectedRevision <= latest ? selectedRevision : latest;
   const [report, setReport] = useState<SessionReport>();
   const [loadError, setLoadError] = useState<{ revision: number; message: string }>();
   const [commandError, setCommandError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const zone = api.session.timeZone;
+  useEffect(() => {
+    const remaining = Date.parse(cohort.analysisCutoff) - Date.now();
+    if (remaining <= 0 || remaining > 86_400_000) return;
+    const timer = window.setTimeout(() => setNow(Date.now()), remaining + 150);
+    return () => window.clearTimeout(timer);
+  }, [cohort.analysisCutoff]);
   useEffect(() => {
     if (revision == null) return;
     let active = true;
     const query = new URLSearchParams({ cohortId: cohort.cohortId, revision: String(revision) });
     void api.get<SessionReport>(`/reports/sessions?${query}`).then((result) => {
-      if (active) setReport(result);
+      if (active) { setReport(result); setLoadError(undefined); }
     }, (error: unknown) => {
       if (active) setLoadError({ revision, message: showError(error) });
     });
@@ -81,6 +92,7 @@ function CohortReport({ api, cohort, onPrepared }: {
         sourceAsOf,
         ...(cohort.latestRunId && { previousRunId: cohort.latestRunId }),
       });
+      setSelectedRevision(run.revision);
       onPrepared(run);
     } catch (error) {
       setCommandError(showError(error));
@@ -89,20 +101,27 @@ function CohortReport({ api, cohort, onPrepared }: {
     }
   }
 
-  const cutoffPassed = Date.parse(cohort.analysisCutoff) <= Date.now();
+  const cutoffPassed = Date.parse(cohort.analysisCutoff) <= now;
   const canPrepare = cutoffPassed && api.session.capabilities.includes('prepare_session_report');
   return (
     <>
       <Section title="Cohort details" aside={canPrepare && <Btn disabled={saving} onClick={() => void prepare()}>
-        {saving ? 'Preparing…' : revision ? 'Prepare new revision' : 'Prepare report'}
+        {saving ? 'Preparing…' : latest ? 'Prepare new revision' : 'Prepare report'}
       </Btn>}>
         <Card><KV items={[
           ['Definition reference', cohort.definitionRef],
           ['First included date', cohort.windowStart],
           ['End date (exclusive)', cohort.windowEndExclusive],
-          ['Analysis cutoff', new Date(cohort.analysisCutoff).toLocaleString()],
-          ['Source cutoff', cohort.latestSourceAsOf ? new Date(cohort.latestSourceAsOf).toLocaleString() : '—'],
+          ['Analysis cutoff', dateTime(cohort.analysisCutoff, zone)],
+          ['Source cutoff', report?.sourceAsOf ? dateTime(report.sourceAsOf, zone) : cohort.latestSourceAsOf ? dateTime(cohort.latestSourceAsOf, zone) : '—'],
         ]} /></Card>
+        {latest != null && latest > 1 && <Card><Field label="Report revision">
+          <select value={String(revision ?? latest)} onChange={(event) => setSelectedRevision(Number(event.target.value))}>
+            {Array.from({ length: latest }, (_, index) => latest - index).map((rev) => (
+              <option key={rev} value={String(rev)}>Revision {rev}{rev === latest ? ' (latest)' : ''}</option>
+            ))}
+          </select>
+        </Field></Card>}
         {commandError && <Notice tone="risk">{commandError}</Notice>}
       </Section>
       {revision == null ? <Empty title="No report revision prepared">{!cutoffPassed && 'This cohort’s analysis cutoff has not passed.'}</Empty>

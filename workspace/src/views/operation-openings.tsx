@@ -38,11 +38,14 @@ const missingEvidence = (candidate: OpeningCandidate) =>
 
 export function LiveOpeningDetail({ id }: { id: string }) {
   const { state, api } = useStore();
-  const { openings, offers, candidates, departures } = state.operations ?? {};
-  const opening = openings?.find((item) => item.openingId === id);
+  const { openings, opening: detail, offers, candidates, candidatesError, departures } = state.operations ?? {};
+  const opening = openings?.find((item) => item.openingId === id) ?? (detail?.openingId === id ? detail : undefined);
   const offer = offers?.find((item) => item.openingId === id);
   const [selected, select] = useState<OpeningCandidate>();
   const [asking, ask] = useState<OpeningCandidate>();
+  const [verifying, verify] = useState<OpeningCandidate>();
+  const [responseNotice, setResponseNotice] = useState<{ text: string; moveId?: string }>();
+  const canVerifyAny = canOperate(api!, 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources');
   // The latest review for a candidate at this opening version, if any.
   const departureFor = (candidate: OpeningCandidate): PriorityDeparture | undefined =>
     departures?.find((d) => d.caseId === candidate.caseId && d.openingVersion === candidates?.openingVersion && !d.offerId);
@@ -62,11 +65,16 @@ export function LiveOpeningDetail({ id }: { id: string }) {
   const first = candidates?.items.find((candidate) => candidate.eligible);
   const canOffer = canOperate(api!, 'create_offer') && offers !== undefined && !offer &&
     !!candidates?.offersEnabled && !candidates.holdReason && Date.parse(candidates.usableUntil) > Date.now();
+  const stateTone = opening?.state === 'staffed' ? 'ok' : opening?.state === 'filled' ? 'info' : 'plain';
 
   return <>
     <PageHead back={{ to: '/clerk/openings', label: 'Openings' }}
       title={opening ? showDate(opening.startsAt) : 'Opening'}
-      sub={candidates?.serviceDate} aside={opening && <Pill tone="ok">Staffed</Pill>} />
+      sub={candidates?.serviceDate} aside={opening && <Pill tone={stateTone}>{words(opening.state)}</Pill>} />
+    {responseNotice && <Notice tone="ok" icon="check">
+      {responseNotice.text}{' '}
+      {responseNotice.moveId && <Link to={`/clerk/moves/${responseNotice.moveId}`} className="link">Open move</Link>}
+    </Notice>}
     <div className="split">
       <div className="split-main">
         {offer && <Card className="offer-card">
@@ -111,8 +119,12 @@ export function LiveOpeningDetail({ id }: { id: string }) {
             </div>)}</div>}
         </Section>
       </div>
-      {candidates && <aside className="split-side"><Card>
-        <KV items={[[ 'Service date', candidates.serviceDate ], ['Usable until', showDate(candidates.usableUntil)]]} />
+      {(candidates || opening) && <aside className="split-side"><Card>
+        <KV items={[
+          ...(candidates ? [['Service date', candidates.serviceDate] as [string, string]] : []),
+          ['Usable until', showDate(candidates?.usableUntil ?? opening!.usableUntil)],
+          ...(opening ? [['Status', words(opening.state)] as [string, string]] : []),
+        ]} />
       </Card></aside>}
     </div>
     <Modal open={!!selected} title={selected && `Offer to ${selected.caseLabel}`} onClose={() => select(undefined)}
@@ -140,17 +152,28 @@ export function LiveOpeningDetail({ id }: { id: string }) {
         </Field>
       </OperationForm>}
     </Modal>
-    {offer && responding && <OfferResponse offer={offer} onClose={() => respond(false)} />}
+    <Modal open={!!verifying} title={verifying && `Record opening evidence for ${verifying.caseLabel}`} onClose={() => verify(undefined)} wide>
+      {verifying && <CaseVerificationPanel caseId={verifying.caseId} fixedOpeningId={id} onSaved={() => verify(undefined)} />}
+    </Modal>
+    {offer && responding && <OfferResponse offer={offer} onClose={() => respond(false)} onDone={(reply) => {
+      setResponseNotice(reply.decision === 'accepted'
+        ? { text: 'Offer accepted. A booking move has been prepared for the hospital booker.', moveId: reply.moveId }
+        : { text: 'Offer declined. The patient keeps their existing place.' });
+    }} />}
   </>;
 }
 
-function OfferResponse({ offer, onClose }: { offer: OfferSummary; onClose: () => void }) {
+function OfferResponse({ offer, onClose, onDone }: {
+  offer: OfferSummary; onClose: () => void; onDone: (reply: { decision: string; moveId?: string }) => void;
+}) {
   const { api } = useStore();
   return <Modal open onClose={onClose} title="Record offer response">
     <OperationForm label="Record response" onCancel={onClose} onSubmit={async (values) => {
-      await api!.post(`/offers/${offer.offerId}/responses`, {
-        decision: field(values, 'decision'), respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
+      const decision = field(values, 'decision');
+      const reply = await api!.post<{ moveId?: string }>(`/offers/${offer.offerId}/responses`, {
+        decision, respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
       }, offer.version);
+      onDone({ decision, moveId: reply.moveId });
       onClose();
       api!.refresh();
     }}>

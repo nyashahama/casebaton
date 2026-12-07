@@ -48,7 +48,7 @@ export function LiveDuty({ api }: { api: WorkspaceAPI }) {
             <div className="rows">{roster.dutyCodes.map((code) =>
               <DutyRow key={code} api={api} code={code} roster={roster} onSaved={reload} />)}</div>
           </Section>
-          <HandoverEditor api={api} roster={roster} onSaved={reload} />
+          <HandoverEditor key={roster.handover?.revision ?? 0} api={api} roster={roster} onSaved={reload} />
         </div>
         <aside className="split-side">
           <Card>
@@ -75,7 +75,11 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: stri
         <small>{holder ? `${holder.name} until ${dateTime(holder.until, api.session.timeZone)}` : `Uncovered · ${note}`}</small>
         {error && <small className="risk-text">{error}</small>}
       </span>
-      {roster.canManage && !editing && <Btn size="sm" onClick={() => setEditing(true)}>{holder ? 'Change' : 'Assign'}</Btn>}
+      {roster.canManage && !editing && <Btn size="sm" onClick={() => {
+        setStaffId(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
+        setUntil(shiftEnd());
+        setEditing(true);
+      }}>{holder ? 'Change' : 'Assign'}</Btn>}
       {editing && <span className="duty-edit">
         <select aria-label={`${label} holder`} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
           {roster.staff.map((p) => <option key={p.staffId} value={p.staffId}>{p.name}</option>)}
@@ -98,7 +102,7 @@ function HandoverEditor({ api, roster, onSaved }: { api: WorkspaceAPI; roster: R
   const { busy, error, run } = useOperation();
   return (
     <Section title="Handover note" note={saved ? `Saved by ${saved.writtenBy}, ${dateTime(saved.writtenAt, api.session.timeZone)}` : 'Nothing saved yet'}>
-      {error && <Notice tone="risk">{error}</Notice>}
+      {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={onSaved}>Reload</Btn></Notice>}
       {roster.canManage ? <>
         <textarea className="handover" rows={6} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)}
           placeholder="What the next shift needs: uncertain moves, missing replies, people to call back." />
@@ -140,7 +144,7 @@ export function LiveReviews({ api, role }: { api: WorkspaceAPI; role: 'manager' 
         ? 'Offering a time ahead of a higher-priority eligible patient needs a reason and a second person’s review.'
         : 'Your requests to offer an opening out of priority order, and the reviewer’s decision.'} />
       <div className="filters"><Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Awaiting review' }, { value: 'all', label: 'All' }]} /></div>
-      {error && <Notice tone="risk">{error}</Notice>}
+      {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={reload}>Reload</Btn></Notice>}
       {!value ? <p role="status">Loading reviews…</p> : value.items.length === 0 ? <Empty title={filter === 'open' ? 'Nothing awaiting review' : 'No priority reviews yet'} /> : (
         <div className="stack">{value.items.map((d) => (
           <Card key={d.id}>
@@ -177,7 +181,7 @@ function Decide({ api, departure, onSaved }: { api: WorkspaceAPI; departure: Pri
   if (mine) return <p className="muted small">You made this request. Another reviewer must decide.</p>;
   return (
     <>
-      {error && <Notice tone="risk">{error}</Notice>}
+      {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={onSaved}>Reload</Btn></Notice>}
       <div className="review-act">
         <Field label="Review note"><input value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Required to decline" /></Field>
         <Btn variant="primary" disabled={busy} onClick={() => void decide('approved')}>Approve</Btn>

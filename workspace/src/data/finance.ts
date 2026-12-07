@@ -15,6 +15,21 @@ export function caseOutcomePath(id: string) {
   return `/cases/${recordId(id)}/outcomes`;
 }
 
+export type RegisterOutcomeEntry = {
+  registerEntryId?: string;
+  registerRevisionId: string;
+  revision?: number;
+  epochId?: string;
+  operationRef: string;
+  sessionId?: string;
+  bookingId?: string | null;
+  moveId?: string | null;
+  procedureCode?: string;
+  side?: string;
+  disposition: string;
+  happenedAt: string;
+};
+
 export type CaseOutcomes = {
   caseId: string;
   caseVersion: number;
@@ -66,7 +81,32 @@ export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input
   const amountMinor = minorUnits(amount);
   return api.post(caseOutcomePath(outcome.caseId), {
     kind: 'finance',
-    finance: { ...finance, kind: 'collection', sourceObservationId: recordId(finance.sourceObservationId), amountMinor },
+    finance: { ...finance, kind, sourceObservationId: recordId(finance.sourceObservationId), amountMinor },
+  }, outcome.caseVersion);
+}
+
+type ReversalInput = {
+  sourceObservationId: string;
+  postingRef: string;
+  postedOn: string;
+  reverses: Pick<Posting, 'postingId' | 'currency' | 'amountMinor'>;
+};
+
+export function recordReversal(api: WorkspaceAPI, outcome: CaseOutcomes, input: ReversalInput) {
+  if (!Number.isSafeInteger(input.reverses.amountMinor) || input.reverses.amountMinor <= 0) {
+    throw new Error('Only positive postings can be reversed.');
+  }
+  return api.post(caseOutcomePath(outcome.caseId), {
+    kind: 'finance',
+    finance: {
+      sourceObservationId: recordId(input.sourceObservationId),
+      postingRef: input.postingRef,
+      kind: 'reversal',
+      currency: input.reverses.currency,
+      amountMinor: -input.reverses.amountMinor,
+      postedOn: input.postedOn,
+      reversesPostingId: recordId(input.reverses.postingId),
+    },
   }, outcome.caseVersion);
 }
 
@@ -114,16 +154,18 @@ export function slotDispositionPath(id: string) {
 type DispositionInput = {
   disposition: string;
   sourceObservationId: string;
+  endpointKind?: 'origin' | 'destination';
   successorOpeningId?: string;
   registerRevisionId?: string;
 };
 
 export function recordFormerSlot(api: WorkspaceAPI, move: SlotDispositions, input: DispositionInput) {
-  const previousRevisionId = move.items.find((item) => item.endpointKind === 'origin')?.slotRevisionId;
+  const endpointKind = input.endpointKind ?? 'origin';
+  const previousRevisionId = move.items.find((item) => item.endpointKind === endpointKind)?.slotRevisionId;
   return api.post(slotDispositionPath(move.moveId), {
     ...input,
     sourceObservationId: recordId(input.sourceObservationId),
-    endpointKind: 'origin',
+    endpointKind,
     previousRevisionId,
   }, move.version);
 }

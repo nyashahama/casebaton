@@ -19,6 +19,7 @@ const openingTone = { staffed: 'ok', filled: 'info', withdrawn: 'plain' } as con
 export function LiveReleases() {
   const { api, state } = useStore();
   const queue = state.operations?.openings;
+  const released = state.releasedBookings ?? [];
   const [withdraw, setWithdraw] = useState<OpeningSummary>();
   const [approval, setApproval] = useState<Release>();
   const [confirmation, setConfirmation] = useState('');

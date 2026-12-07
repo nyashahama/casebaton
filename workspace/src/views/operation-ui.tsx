@@ -8,6 +8,7 @@ export const words = (value: string) => value.replaceAll('_', ' ').replaceAll('-
 export const sentence = (value: string) => words(value).replace(/^./, (initial) => initial.toUpperCase());
 export const dateTime = (value: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
+export const nowIsoSeconds = () => new Date().toISOString();
 
 export function Referenced({ label, name = 'reference' }: { label: string; name?: string }) {
   return <Field label={label}><input name={name} required maxLength={512} /></Field>;
