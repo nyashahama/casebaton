@@ -113,7 +113,7 @@ func loadContactFacts(ctx context.Context, tx *sql.Tx, a Actor, m moveRecord, o 
 	return f, err
 }
 
-func (s *server) authorisePatientContact(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+func (e effects) authorisePatientContact(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	var input contactProof
 	if err := readCommandBody(r, &input); err != nil {
 		return Reply{}, err
@@ -125,7 +125,7 @@ func (s *server) authorisePatientContact(r *http.Request, tx *sql.Tx, a Actor) (
 	reply, err := runMoveCommand(r, tx, a, authorisePatientContactOperation, input, func(m moveRecord, o offerRecord) (siteCommandResult, error) {
 		var result siteCommandResult
 		var err error
-		result, instruction, err = s.tryPatientContact(r, tx, a, m, o, input)
+		result, instruction, err = e.tryPatientContact(r, tx, a, m, o, input)
 		return result, err
 	})
 	if err != nil || instruction == nil {
@@ -143,7 +143,7 @@ func (s *server) authorisePatientContact(r *http.Request, tx *sql.Tx, a Actor) (
 	return reply, nil
 }
 
-func (s *server) tryPatientContact(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, input contactProof) (siteCommandResult, *patientContactInstruction, error) {
+func (e effects) tryPatientContact(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord, input contactProof) (siteCommandResult, *patientContactInstruction, error) {
 	if err := requireEffectsOpen(a); err != nil {
 		return siteCommandResult{}, nil, err
 	}
@@ -185,7 +185,7 @@ func (s *server) tryPatientContact(r *http.Request, tx *sql.Tx, a Actor, m moveR
 	if err != nil {
 		return result, nil, moveStateError(err, "contact_disabled")
 	}
-	journal, ok := s.site.BookingJournal.(ContactEffectJournal)
+	journal, ok := e.journal.(ContactEffectJournal)
 	if !ok {
 		return result, nil, saveContactCallback(ctx, tx, a, m, o, result.body, verifyContactRecordReason)
 	}

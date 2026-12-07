@@ -215,7 +215,7 @@ type inviteInput struct {
 }
 
 // inviteMember records the invitation and queues its email in the same transaction.
-func (s *server) inviteMember(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+func inviteMember(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	var input inviteInput
 	if err := readCommandBody(r, &input); err != nil {
 		return Reply{}, err

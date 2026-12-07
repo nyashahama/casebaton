@@ -59,7 +59,7 @@ func (s *server) sessionCookie() *http.Cookie {
 
 func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, subject string, expires time.Time) error {
 	ctx := r.Context()
-	generation, err := s.staffGeneration(ctx)
+	generation, err := staffGeneration(ctx, s.site.BookingJournal)
 	if err != nil {
 		return err
 	}
@@ -99,7 +99,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 
 func (s *server) actor(ctx context.Context, tx *sql.Tx, token string, r *http.Request) (Actor, error) {
 	a := Actor{FacilityID: s.site.FacilityID, FacilityCode: s.site.FacilityCode}
-	generation, err := s.staffGeneration(ctx)
+	generation, err := staffGeneration(ctx, s.site.BookingJournal)
 	if err != nil {
 		return a, err
 	}

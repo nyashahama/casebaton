@@ -58,8 +58,9 @@ func (j *DirectoryBookingJournal) markers(ctx context.Context, facilityID string
 	return markers, nil
 }
 
-func (s *server) staffGeneration(ctx context.Context) (int64, error) {
-	journal, ok := s.site.BookingJournal.(recoveryJournal)
+// staffGeneration reads the recovery generation from the journal. Without a recovery journal it is 1.
+func staffGeneration(ctx context.Context, effects BookingEffectJournal) (int64, error) {
+	journal, ok := effects.(recoveryJournal)
 	if !ok {
 		return 1, nil
 	}

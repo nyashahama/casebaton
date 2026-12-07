@@ -9,6 +9,7 @@ import (
 // Handler serves staff pages and the API on the same origin.
 func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s := newServer(db, site, assets)
+	fx := effects{journal: site.BookingJournal}
 	const prefix = "/v1/facilities/{facility}"
 	// Hospital lists, sources and verified intake
 	s.mux.HandleFunc("POST "+prefix+"/sources/{source}/sessions", s.withStaff("theatre_session", registerIntakeSession))
@@ -55,13 +56,13 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	s.mux.HandleFunc("GET "+prefix+"/moves", s.withStaff("booking_move", listOperationalMoves))
 	s.mux.HandleFunc("GET "+prefix+"/moves/{move}", s.withStaff("booking_move", moveDetail))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/submit", s.withStaff("booking_move", submitMove))
-	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", s.issueMoveInstruction))
+	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/execution-instructions", s.withStaff("booking_move", fx.issueMoveInstruction))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/reconciliations", s.withStaff("booking_move", reconcileMove))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/slot-dispositions", s.withStaff("booking_move", recordSlotDisposition))
 	s.mux.HandleFunc("GET "+prefix+"/moves/{move}/slot-dispositions", s.withStaff("booking_move", getSlotDispositions))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/withdrawals", s.withStaff("booking_move", withdrawPreparedMove))
 	s.mux.HandleFunc("GET "+prefix+"/moves/{move}/patient-contact", s.withStaff("contact_attempt", patientContactDetail))
-	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/patient-contact", s.withStaff("contact_attempt", s.authorisePatientContact))
+	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/patient-contact", s.withStaff("contact_attempt", fx.authorisePatientContact))
 	s.mux.HandleFunc("POST "+prefix+"/moves/{move}/patient-contact/{attempt}/outcomes", s.withStaff("contact_outcome", recordPatientContact))
 
 	// Register, finance and reports
@@ -74,9 +75,9 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 
 	// Recovery and restricted export
 	s.mux.HandleFunc("GET "+prefix+"/recovery", s.withStaff("recovery", recoveryDetail))
-	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews", s.withStaff("recovery", s.scanRecovery))
+	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews", s.withStaff("recovery", fx.scanRecovery))
 	s.mux.HandleFunc("POST "+prefix+"/recovery/reviews/{review}/resolutions", s.withStaff("recovery", resolveRecovery))
-	s.mux.HandleFunc("POST "+prefix+"/recovery/releases", s.withStaff("recovery", s.releaseRecovery))
+	s.mux.HandleFunc("POST "+prefix+"/recovery/releases", s.withStaff("recovery", fx.releaseRecovery))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/exports", s.withStaff("case", prepareCaseExport))
 	s.mux.HandleFunc("GET "+prefix+"/exports/{export}", s.withStaff("case_export", caseExportDetail))
 	s.mux.HandleFunc("POST "+prefix+"/exports/{export}/revocations", s.withStaff("case_export", revokeCaseExport))
@@ -84,7 +85,7 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	// Site membership, duty and handover, departures from priority order and the finance queue
 	s.mux.HandleFunc("GET "+prefix+"/members", s.withStaff("staff_membership", listMembers))
 	s.mux.HandleFunc("POST "+prefix+"/members/{staff}/actions", s.withStaff("staff_membership", recordMemberAction))
-	s.mux.HandleFunc("POST "+prefix+"/invitations", s.withStaff("staff_invitation", s.inviteMember))
+	s.mux.HandleFunc("POST "+prefix+"/invitations", s.withStaff("staff_invitation", inviteMember))
 	s.mux.HandleFunc("POST "+prefix+"/invitations/{invitation}/withdrawals", s.withStaff("staff_invitation", withdrawInvitation))
 	s.mux.HandleFunc("GET "+prefix+"/audit", s.withStaff("audit_event", readAuditLog))
 	s.mux.HandleFunc("GET "+prefix+"/duty", s.withStaff("duty_assignment", dutyRoster))

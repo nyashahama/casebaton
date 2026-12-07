@@ -55,7 +55,7 @@ func recoveryVersion(r *http.Request, a Actor) error {
 	return nil
 }
 
-func (s *server) scanRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+func (e effects) scanRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireRecoveryManager(r, tx, a); err != nil {
 		return Reply{}, err
 	}
@@ -92,7 +92,7 @@ func (s *server) scanRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, erro
 		if !common.Equal(input.CommonPoint) {
 			return siteCommandResult{}, problem(http.StatusConflict, "common_point_changed")
 		}
-		pending, err := s.syncRecoveryMarkers(ctx, tx, a, common)
+		pending, err := e.syncRecoveryMarkers(ctx, tx, a, common)
 		return siteCommandResult{target: strconv.FormatInt(a.RecoveryGeneration, 10),
 			body: map[string]any{"generation": a.RecoveryGeneration, "pendingReviews": pending}}, err
 	})
@@ -114,8 +114,8 @@ func lockRecoveryGate(ctx context.Context, tx *sql.Tx, a Actor) (time.Time, erro
 	return common, err
 }
 
-func (s *server) syncRecoveryMarkers(ctx context.Context, tx *sql.Tx, a Actor, common time.Time) (int, error) {
-	journal, ok := s.site.BookingJournal.(recoveryJournal)
+func (e effects) syncRecoveryMarkers(ctx context.Context, tx *sql.Tx, a Actor, common time.Time) (int, error) {
+	journal, ok := e.journal.(recoveryJournal)
 	if !ok {
 		return 0, problem(http.StatusServiceUnavailable, "recovery_journal_unavailable")
 	}
@@ -137,7 +137,7 @@ func (s *server) syncRecoveryMarkers(ctx context.Context, tx *sql.Tx, a Actor, c
 			return 0, err
 		}
 	}
-	generation, err := s.staffGeneration(ctx)
+	generation, err := staffGeneration(ctx, e.journal)
 	if err != nil {
 		return 0, err
 	}
@@ -206,7 +206,7 @@ func resolveRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	})
 }
 
-func (s *server) releaseRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+func (e effects) releaseRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := requireRecoveryManager(r, tx, a); err != nil {
 		return Reply{}, err
 	}
@@ -233,7 +233,7 @@ func (s *server) releaseRecovery(r *http.Request, tx *sql.Tx, a Actor) (Reply, e
 		if err != nil {
 			return siteCommandResult{}, err
 		}
-		pending, err := s.syncRecoveryMarkers(ctx, tx, a, common)
+		pending, err := e.syncRecoveryMarkers(ctx, tx, a, common)
 		if err != nil {
 			return siteCommandResult{}, err
 		}

@@ -113,3 +113,9 @@ func (j *DirectoryBookingJournal) markEffect(ctx context.Context, facilityID, ef
 	}
 	return name, true, nil
 }
+
+// effects carries the journal to the endpoints that can set a hospital change in motion:
+// booking instructions, patient contact and recovery. A nil journal issues no instructions.
+type effects struct {
+	journal BookingEffectJournal
+}

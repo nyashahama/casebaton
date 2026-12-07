@@ -17,7 +17,7 @@ type oneTimeMoveInstruction struct {
 	Endpoints   json.RawMessage `json:"endpoints"`
 }
 
-func (s *server) issueMoveInstruction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
+func (e effects) issueMoveInstruction(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	var input struct{}
 	if err := readCommandBody(r, &input); err != nil {
 		return Reply{}, err
@@ -27,7 +27,7 @@ func (s *server) issueMoveInstruction(r *http.Request, tx *sql.Tx, a Actor) (Rep
 		saved := siteCommandResult{target: m.ID, body: moveCommandBody(m)}
 		saved.body["instructionStatus"] = "verify_hospital_record"
 		var err error
-		instruction, err = s.tryMoveHandoff(r, tx, a, m, o)
+		instruction, err = e.tryMoveHandoff(r, tx, a, m, o)
 		return saved, err
 	})
 	if err != nil || instruction == nil {
@@ -45,9 +45,9 @@ func (s *server) issueMoveInstruction(r *http.Request, tx *sql.Tx, a Actor) (Rep
 	return reply, nil
 }
 
-func (s *server) tryMoveHandoff(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord) (*oneTimeMoveInstruction, error) {
+func (e effects) tryMoveHandoff(r *http.Request, tx *sql.Tx, a Actor, m moveRecord, o offerRecord) (*oneTimeMoveInstruction, error) {
 	ctx := r.Context()
-	if a.EffectsFenced || m.State != "submitted" || m.executorID == nil || *m.executorID != a.StaffID || s.site.BookingJournal == nil {
+	if a.EffectsFenced || m.State != "submitted" || m.executorID == nil || *m.executorID != a.StaffID || e.journal == nil {
 		return nil, nil
 	}
 	var attempt string
@@ -66,7 +66,7 @@ func (s *server) tryMoveHandoff(r *http.Request, tx *sql.Tx, a Actor, m moveReco
 		return nil, err
 	}
 	// A marker may already exist even when the database lost the handoff.
-	ref, fresh, err := s.site.BookingJournal.MarkBooking(ctx, a.FacilityID, m.OperationKey, a.RecoveryGeneration)
+	ref, fresh, err := e.journal.MarkBooking(ctx, a.FacilityID, m.OperationKey, a.RecoveryGeneration)
 	if err != nil || !fresh {
 		return nil, nil
 	}
