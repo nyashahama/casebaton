@@ -47,7 +47,7 @@ export function TaskRow({ t, onOpen, masked, showOwner = true }: { t: Task; onOp
         </small>
       </span>
       {showOwner && <span className="row-owner">{ownerText(t)}</span>}
-      <TaskStatePill state={t.state} />
+      <span className="row-state"><TaskStatePill state={t.state} /></span>
       <Icon name="chevron" size={13} className="row-go" />
     </button>
   );
@@ -304,7 +304,7 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
                       <strong>{hidden ? 'Funding status only' : r.summary}</strong>
                       <small>{r.state === 'verified' ? <>{r.verifier} · {r.at ? when(r.at, state.clock) : ''}{r.source && !hidden ? <> · <span className="num">{r.source}</span></> : null}</> : <>Owner: {r.owner}{r.source && !hidden ? <> · <span className="num">{r.source}</span></> : null}</>}</small>
                     </span>
-                    <span className="req-valid">{r.validFor && !hidden && <small>Valid for</small>}{!hidden && r.validFor}</span>
+                    <span className="req-valid">{r.validFor && !hidden && <small>{r.state === 'needed' || r.state === 'recheck' ? 'Needed for' : 'Valid for'}</small>}{!hidden && r.validFor}</span>
                     <Pill tone={reqStateTone(r.state)}>{reqStateWord(r.state)}</Pill>
                   </div>
                 );
@@ -395,7 +395,7 @@ export function MoveRow({ m }: { m: Move }) {
         <small className="num">{dayTime(m.from.start)} → {dayTime(m.to.start)}</small>
       </span>
       <span className="row-owner">{person(m.bookerId).name} · {m.state === 'prepared' ? `accepted ${ago(m.acceptedAt, state.clock)}` : m.submittedAt ? `submitted ${ago(m.submittedAt, state.clock)}` : ''}</span>
-      <MovePill s={m.state} />
+      <span className="row-state"><MovePill s={m.state} /></span>
       <Icon name="chevron" size={13} className="row-go" />
     </Link>
   );
