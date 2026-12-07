@@ -95,7 +95,7 @@ Install the backup schedule and run the fresh-cluster drill using the [backup an
 
 | Asset | Backup mechanism | Retention | Protection |
 | --- | --- | --- | --- |
-| PostgreSQL 18 (`deploy/data/postgres`) | Continuous WAL archiving (PITR, RPO ≤ 15 min) + encrypted nightly `pg_dump -Fc` | Site-approved retention (e.g., 35 days) | Separate encrypted backup boundary with separate credentials |
+| PostgreSQL 18 (`deploy/data/postgres`) | WAL upload every 5 minutes for point-in-time recovery (RPO target ≤ 15 min), nightly physical base and encrypted `pg_dump -Fc` every 10 minutes | Site-approved retention (e.g., 35 days) | Separate encrypted backup boundary with separate credentials |
 | Independent booking journal (`deploy/data/journal`) | Independently protected filesystem / regional object-lock storage surviving DB rollback | Covers full reconciliation & audit window | Write-once markers (`0600` in `0700` dir); separate key/storage owner |
 | Erasure suppression register | Replicated outside primary DB | Permanent suppression digest | Reapplied immediately on any restore before opening writes |
 | Configuration & secrets | `deploy/compose.yaml`, `Caddyfile`, `env.example` in Git; `secrets/*` & `site.json` in operator secret store | Versioned on change | Owner-only (`0600`), never committed |

@@ -9,7 +9,7 @@ make run
 make test
 ```
 
-`make setup` checks the native tools, creates `.venv`, installs the hash-locked Markdown package and verifies the Go modules. The first setup needs access to the package archives. `make build` embeds the SQL migrations and Git revision in `bin/casebaton-migrate`. Run `bin/casebaton-migrate --version` to check the revision and compiler. A locally edited checkout adds `-dirty` to the revision.
+`make setup` checks the native tools, creates `.venv`, installs the hash-locked handbook and contract packages and verifies the Go modules. The first setup needs access to the package archives. `make build` embeds the SQL migrations and Git revision in `bin/casebaton-migrate`. Run `bin/casebaton-migrate --version` to check the revision and compiler. A locally edited checkout adds `-dirty` to the revision.
 
 `make run` starts this checkout’s database, applies all pending migrations as a non-superuser owner and provisions the application grants. Use `make sql` to inspect the schema as its owner, or `make app-sql` to exercise a command as the restricted service. These commands in `make sql` show the installed versions and tables.
 

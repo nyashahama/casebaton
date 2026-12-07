@@ -4233,7 +4233,7 @@ operator intervention. Delayed retries join the waiting count when they become d
 <tbody>
 <tr>
 <td>PostgreSQL 18 (<code>deploy/data/postgres</code>)</td>
-<td>Continuous WAL archiving (PITR, RPO ≤ 15 min) + encrypted nightly <code>pg_dump -Fc</code></td>
+<td>WAL upload every 5 minutes for point-in-time recovery (RPO target ≤ 15 min), nightly physical base and encrypted <code>pg_dump -Fc</code> every 10 minutes</td>
 <td>Site-approved retention (e.g., 35 days)</td>
 <td>Separate encrypted backup boundary with separate credentials</td>
 </tr>
@@ -7830,7 +7830,7 @@ make build
 make run
 make test
 </code></pre>
-<p><code>make setup</code> checks the native tools, creates <code>.venv</code>, installs the hash-locked Markdown package and verifies the Go modules. The first setup needs access to the package archives. <code>make build</code> embeds the SQL migrations and Git revision in <code>bin/casebaton-migrate</code>. Run <code>bin/casebaton-migrate --version</code> to check the revision and compiler. A locally edited checkout adds <code>-dirty</code> to the revision.</p>
+<p><code>make setup</code> checks the native tools, creates <code>.venv</code>, installs the hash-locked handbook and contract packages and verifies the Go modules. The first setup needs access to the package archives. <code>make build</code> embeds the SQL migrations and Git revision in <code>bin/casebaton-migrate</code>. Run <code>bin/casebaton-migrate --version</code> to check the revision and compiler. A locally edited checkout adds <code>-dirty</code> to the revision.</p>
 <p><code>make run</code> starts this checkout’s database, applies all pending migrations as a non-superuser owner and provisions the application grants. Use <code>make sql</code> to inspect the schema as its owner, or <code>make app-sql</code> to exercise a command as the restricted service. These commands in <code>make sql</code> show the installed versions and tables.</p>
 <pre><code class="language-sql">SELECT version, name FROM public.schema_migrations ORDER BY version;
 \dt casebaton.*
