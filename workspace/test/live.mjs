@@ -540,8 +540,14 @@ try {
   await clerkCalls.getByText('PHONE-URG', { exact: true }).waitFor();
   await clerkCalls.getByLabel('Contact outcome').selectOption('delivered');
   await clerkCalls.getByLabel('Hospital contact result reference').fill('CALL-DELIVERED-1');
+  const outcomeReply = clerkCalls.waitForResponse((res) => res.url().endsWith('/outcomes') && res.request().method() === 'POST');
   await clerkCalls.getByRole('button', { name: 'Record contact outcome' }).click();
+  const recordedOutcome = await outcomeReply;
+  assert.ok(recordedOutcome.ok(), await recordedOutcome.text());
+  await clerkCalls.getByText('No confirmed moves awaiting patient contact', { exact: true }).waitFor();
+  await clerkCalls.goto(origin + `/clerk/calls?c=${moveId}`);
   await clerkCalls.getByText('Recorded outcome · Delivered', { exact: true }).waitFor();
+  assert.equal(await clerkCalls.getByText('Authorised channel', { exact: true }).count(), 0);
   await closePage(clerkCalls);
 
   // 10. FR-11: Register outcome + correction (supervisor), Finance collection + reversal + settlement + query + origin/destination slot dispositions (finance)
