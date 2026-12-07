@@ -58,7 +58,7 @@ export function ago(m: number, now: number) {
 }
 
 export function greeting(now: number) {
-  const h = Math.floor((now % DAY) / 60);
+  const h = Math.floor((((now % DAY) + DAY) % DAY) / 60);
   return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
 }
 

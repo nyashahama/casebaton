@@ -172,6 +172,10 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 	if err := core.RequireFacilityCommand(r, tx, a, ReleaseFollowUpOperation); err != nil {
 		return core.Reply{}, err
 	}
+	limit, at, last, err := core.ReadPage(r)
+	if err != nil {
+		return core.Reply{}, err
+	}
 	rows, err := tx.QueryContext(r.Context(), `
 		SELECT b.id,o.id,c.id,c.waiting_list_ref,o.disposition,s.session_ref,lower(o.slot),upper(o.slot),obs.observed_at,
 		       t.id,CASE WHEN t.id IS NOT NULL THEN effective_task_state(t) END,
@@ -198,8 +202,9 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 		) opening ON true
 		WHERE b.facility_id=$1 AND o.disposition IN ('cancelled','deferred') AND upper(o.slot)>statement_timestamp()
 		  AND staff_allowed($2,'view_case','case',c.id)
-		ORDER BY lower(o.slot),b.id LIMIT 100
-	`, a.FacilityID, a.StaffID)
+		  AND ($3::timestamptz IS NULL OR (lower(o.slot),b.id)>($3,$4::uuid))
+        ORDER BY lower(o.slot),b.id LIMIT $5
+	`, a.FacilityID, a.StaffID, at, last, limit+1)
 	if err != nil {
 		return core.Reply{}, err
 	}
@@ -219,5 +224,11 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 	if err := core.AuditAccess(r, tx, a, "booking", "allowed"); err != nil {
 		return core.Reply{}, err
 	}
-	return core.Reply{Body: map[string]any{"items": items}}, nil
+	var next *string
+	if len(items) > limit {
+		items = items[:limit]
+		last := items[limit-1]
+		next = core.NextTaskCursor(last.StartsAt, last.BookingID)
+	}
+	return core.Reply{Body: map[string]any{"items": items, "nextCursor": next}}, nil
 }

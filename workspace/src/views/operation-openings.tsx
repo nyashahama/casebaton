@@ -3,6 +3,7 @@ import { canOperate, createScreenedOffer, type OpeningCandidate, type OfferSumma
 import { useStore } from '../data/store';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { CaseVerificationPanel } from './task-actions';
 import { dateTime, field, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 export function LiveOpenings() {
@@ -38,11 +39,14 @@ const missingEvidence = (candidate: OpeningCandidate) =>
 
 export function LiveOpeningDetail({ id }: { id: string }) {
   const { state, api } = useStore();
-  const { openings, offers, candidates, departures } = state.operations ?? {};
-  const opening = openings?.find((item) => item.openingId === id);
+  const { openings, opening: detail, offers, candidates, candidatesError, departures } = state.operations ?? {};
+  const opening = openings?.find((item) => item.openingId === id) ?? (detail?.openingId === id ? detail : undefined);
   const offer = offers?.find((item) => item.openingId === id);
   const [selected, select] = useState<OpeningCandidate>();
   const [asking, ask] = useState<OpeningCandidate>();
+  const [verifying, verify] = useState<OpeningCandidate>();
+  const [responseNotice, setResponseNotice] = useState<{ text: string; moveId?: string }>();
+  const canVerifyAny = canOperate(api!, 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources');
   // The latest review for a candidate at this opening version, if any.
   const departureFor = (candidate: OpeningCandidate): PriorityDeparture | undefined =>
     departures?.find((d) => d.caseId === candidate.caseId && d.openingVersion === candidates?.openingVersion && !d.offerId);
@@ -62,11 +66,16 @@ export function LiveOpeningDetail({ id }: { id: string }) {
   const first = candidates?.items.find((candidate) => candidate.eligible);
   const canOffer = canOperate(api!, 'create_offer') && offers !== undefined && !offer &&
     !!candidates?.offersEnabled && !candidates.holdReason && Date.parse(candidates.usableUntil) > Date.now();
+  const stateTone = opening?.state === 'staffed' ? 'ok' : opening?.state === 'filled' ? 'info' : 'plain';
 
   return <>
     <PageHead back={{ to: '/clerk/openings', label: 'Openings' }}
       title={opening ? showDate(opening.startsAt) : 'Opening'}
-      sub={candidates?.serviceDate} aside={opening && <Pill tone="ok">Staffed</Pill>} />
+      sub={candidates?.serviceDate} aside={opening && <Pill tone={stateTone}>{words(opening.state)}</Pill>} />
+    {responseNotice && <Notice tone="ok" icon="check">
+      {responseNotice.text}{' '}
+      {responseNotice.moveId && <Link to={`/clerk/moves/${responseNotice.moveId}`} className="link">Open move</Link>}
+    </Notice>}
     <div className="split">
       <div className="split-main">
         {offer && <Card className="offer-card">
@@ -81,38 +90,50 @@ export function LiveOpeningDetail({ id }: { id: string }) {
           {candidates?.holdReason && <Notice tone="warn">{sentence(candidates.holdReason)}</Notice>}
           {candidates && !candidates.offersEnabled && <Notice>Offers are paused for this facility.</Notice>}
           {requestError && <Notice tone="risk">{requestError}</Notice>}
-          {candidates === undefined ? <Empty title="Candidate screening is unavailable for this account" /> :
+          {candidatesError ? <Notice tone="warn">{candidatesError}</Notice> :
+            candidates === undefined ? <Empty title="Candidate screening is unavailable for this account" /> :
             candidates.items.length === 0 ? <Empty title="No candidates to screen" /> :
-            <div className="rows">{candidates.items.map((candidate, index) => <div key={candidate.caseId} className="row cand">
-              <span className="cand-rank num">{index + 1}</span>
-              <span className="row-main">
-                <strong>{candidate.caseLabel}</strong>
-                <small>{sentence(candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : candidate.priority)}</small>
-                {!!candidate.requests?.length && <small>Requested: {candidate.requests.map((request) =>
-                  `${words(request.kind)} from ${request.ownerName} by ${showDate(request.dueAt)}`).join(' · ')}</small>}
-              </span>
-              {(() => {
-                const departure = departureFor(candidate);
-                if (canOffer && candidate.originObservationId && (first?.caseId === candidate.caseId || departure?.decision === 'approved')) {
-                  return <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>;
-                }
-                if (departure && !departure.decision) return <Pill tone="warn">Priority review pending</Pill>;
-                if (departure?.decision === 'declined') return <Pill tone="plain" >Review declined</Pill>;
-                if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
-                  return <Btn size="sm" onClick={() => ask(candidate)}>Ask to offer out of order</Btn>;
-                }
-                const unrequested = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
-                if (canOperate(api!, 'create_offer') && unrequested.length) {
-                  return <Btn size="sm" onClick={() => void requestEvidence(candidate)}>Request {unrequested.map(words).join(', ')}</Btn>;
-                }
-                if (candidate.requests?.length) return <Pill tone="info">Evidence requested</Pill>;
-                return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
-              })()}
-            </div>)}</div>}
+            <div className="rows">{candidates.items.map((candidate, index) => {
+              const departure = departureFor(candidate);
+              const canVerify = canVerifyAny && !candidate.eligible && opening?.state === 'staffed';
+              return <div key={candidate.caseId} className="row cand">
+                <span className="cand-rank num">{index + 1}</span>
+                <span className="row-main">
+                  <strong>{candidate.caseLabel}</strong>
+                  <small>{sentence(candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : candidate.priority)}</small>
+                  {departure?.decision === 'declined' && departure.decisionNote && <small>Review declined: {departure.decisionNote}</small>}
+                  {!!candidate.requests?.length && <small>Requested: {candidate.requests.map((request) =>
+                    `${words(request.kind)} from ${request.ownerName} by ${showDate(request.dueAt)}`).join(' · ')}</small>}
+                </span>
+                <div className="actions">
+                  {canVerify && <Btn size="sm" variant="ghost" onClick={() => verify(candidate)}>Verify</Btn>}
+                  {(() => {
+                    if (canOffer && candidate.eligible && candidate.originObservationId && (first?.caseId === candidate.caseId || departure?.decision === 'approved')) {
+                      return <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>;
+                    }
+                    if (departure && !departure.decision) return <Pill tone="warn">Priority review pending</Pill>;
+                    if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
+                      return <Btn size="sm" onClick={() => ask(candidate)}>{departure?.decision === 'declined' ? 'Ask again' : 'Ask to offer out of order'}</Btn>;
+                    }
+                    if (departure?.decision === 'declined') return <Pill tone="plain">Review declined</Pill>;
+                    const unrequested = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
+                    if (canOperate(api!, 'create_offer') && unrequested.length) {
+                      return <Btn size="sm" onClick={() => void requestEvidence(candidate)}>Request {unrequested.map(words).join(', ')}</Btn>;
+                    }
+                    if (candidate.requests?.length) return <Pill tone="info">Evidence requested</Pill>;
+                    return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
+                  })()}
+                </div>
+              </div>;
+            })}</div>}
         </Section>
       </div>
-      {candidates && <aside className="split-side"><Card>
-        <KV items={[[ 'Service date', candidates.serviceDate ], ['Usable until', showDate(candidates.usableUntil)]]} />
+      {(candidates || opening) && <aside className="split-side"><Card>
+        <KV items={[
+          ...(candidates ? [['Service date', candidates.serviceDate] as [string, string]] : []),
+          ['Usable until', showDate(candidates?.usableUntil ?? opening!.usableUntil)],
+          ...(opening ? [['Status', words(opening.state)] as [string, string]] : []),
+        ]} />
       </Card></aside>}
     </div>
     <Modal open={!!selected} title={selected && `Offer to ${selected.caseLabel}`} onClose={() => select(undefined)}
@@ -140,17 +161,28 @@ export function LiveOpeningDetail({ id }: { id: string }) {
         </Field>
       </OperationForm>}
     </Modal>
-    {offer && responding && <OfferResponse offer={offer} onClose={() => respond(false)} />}
+    <Modal open={!!verifying} title={verifying && `Record opening evidence for ${verifying.caseLabel}`} onClose={() => verify(undefined)} wide>
+      {verifying && <CaseVerificationPanel caseId={verifying.caseId} fixedOpeningId={id} onSaved={() => verify(undefined)} />}
+    </Modal>
+    {offer && responding && <OfferResponse offer={offer} onClose={() => respond(false)} onDone={(reply) => {
+      setResponseNotice(reply.decision === 'accepted'
+        ? { text: 'Offer accepted. A booking move has been prepared for the hospital booker.', moveId: reply.moveId }
+        : { text: 'Offer declined. The patient keeps their existing place.' });
+    }} />}
   </>;
 }
 
-function OfferResponse({ offer, onClose }: { offer: OfferSummary; onClose: () => void }) {
+function OfferResponse({ offer, onClose, onDone }: {
+  offer: OfferSummary; onClose: () => void; onDone: (reply: { decision: string; moveId?: string }) => void;
+}) {
   const { api } = useStore();
   return <Modal open onClose={onClose} title="Record offer response">
     <OperationForm label="Record response" onCancel={onClose} onSubmit={async (values) => {
-      await api!.post(`/offers/${offer.offerId}/responses`, {
-        decision: field(values, 'decision'), respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
+      const decision = field(values, 'decision');
+      const reply = await api!.post<{ moveId?: string }>(`/offers/${offer.offerId}/responses`, {
+        decision, respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
       }, offer.version);
+      onDone({ decision, moveId: reply.moveId });
       onClose();
       api!.refresh();
     }}>

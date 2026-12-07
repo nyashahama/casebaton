@@ -19,7 +19,8 @@ export type CaseFacts = {
 
 type TaskRow = NonNullable<Task['live']> & {
   taskId: string; caseId: string; state: Task['state']; ownerStaffId: string | null;
-  ownerRole: string | null; escalationOwnerId: string | null; dueAt: string;
+  ownerName?: string | null; ownerRole: string | null; escalationOwnerId: string | null;
+  escalationOwnerName?: string | null; dueAt: string;
 };
 
 const kinds: Record<string, [TaskKind, string]> = {

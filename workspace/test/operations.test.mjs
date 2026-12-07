@@ -40,3 +40,77 @@ test('creates an offer against the exact screened observations and opening versi
   await createScreenedOffer(api, screen, candidate);
   assert.deepEqual(command, ['/openings/opening/offers', { caseId: 'case', caseVersion: 4, policyId: 'policy', permissionVersion: 2, originObservationId: 'origin', destinationObservationId: 'destination' }, 3]);
 });
+
+test('handles filled or closed opening candidates gracefully and loads contact alongside booking grants', async () => {
+  const api = {
+    session: { capabilities: ['review_opening_candidates', 'approve_opening'] },
+    async get(path) {
+      if (path === '/openings') return { items: [], nextCursor: null };
+      if (path === '/openings/op-1') return { openingId: 'op-1', state: 'filled', version: 2, startsAt: '2026-08-12T08:00:00Z', usableUntil: '2026-08-12T08:00:00Z' };
+      if (path === '/openings/op-1/candidates') throw Object.assign(new Error('This opening is no longer staffed.'), { status: 409 });
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations: opData } = await loadOperations(api, 'clerk', ['openings', 'op-1']);
+  assert.equal(opData?.opening?.state, 'filled');
+  assert.equal(opData?.candidates, undefined);
+  assert.equal(opData?.candidatesError, 'This opening is no longer staffed.');
+
+  const dualApi = {
+    session: { capabilities: ['reconcile_booking_move', 'record_patient_contact'] },
+    async get(path) {
+      if (path === '/moves') return { items: [], nextCursor: null };
+      if (path === '/moves/m-1') return { moveId: 'm-1', state: 'confirmed', version: 3 };
+      if (path === '/moves/m-1/patient-contact') return { moveId: 'm-1', contactStatus: 'ready_for_verification', version: 3 };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations: moveData } = await loadOperations(dualApi, 'manager', ['moves', 'm-1']);
+  assert.equal(moveData?.move?.state, 'confirmed');
+  assert.equal(moveData?.contact?.contactStatus, 'ready_for_verification');
+});
+
+test('pharmacy verification can select cases beyond the first directory page', async () => {
+  const paths = [];
+  const api = {
+    session: { capabilities: ['verify_resources'] },
+    async get(path) {
+      paths.push(path);
+      if (path === '/workspace') return { cases: [{ id: 'one' }], nextCursor: 'cursor+/=' };
+      if (path === '/workspace?after=cursor%2B%2F%3D') return { cases: [{ id: 'two' }], nextCursor: '' };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations } = await loadOperations(api, 'pharmacy', []);
+  assert.deepEqual(operations?.pharmacyCases?.map(({ id }) => id), ['one', 'two']);
+  assert.equal(paths.length, 2);
+});
+
+test('the manager release queue follows the dedicated released-bookings cursor', async () => {
+  const api = {
+    session: { capabilities: ['record_release_follow_up'] },
+    async get(path) {
+      if (path === '/released-bookings') return { items: [{ bookingId: 'one' }], nextCursor: 'cursor+/' };
+      if (path === '/released-bookings?cursor=cursor%2B%2F') return { items: [{ bookingId: 'two' }], nextCursor: null };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations } = await loadOperations(api, 'manager', ['releases']);
+  assert.deepEqual(operations?.releases?.map(({ bookingId }) => bookingId), ['one', 'two']);
+});
+
+test('saving a contact outcome immediately discards the one-time instructions', async () => {
+  const { recordContactOutcome } = await import('../src/data/operations.ts');
+  const active = { instruction: { usableUntil: '2026-12-08T11:00:00Z' }, contactStatus: 'authorised', version: 2 };
+  const updated = recordContactOutcome(active, { outcome: 'not_reached', version: 3, nextReviewAt: '2026-12-08T11:30:00Z' });
+  assert.equal(updated.instruction, undefined);
+  assert.equal(updated.contactStatus, 'outcome_recorded');
+  assert.equal(updated.version, 3);
+  assert.equal(updated.nextReviewAt, '2026-12-08T11:30:00Z');
+});
+
+test('withdrawn openings leave released time available for a new approval', async () => {
+  const { needsOpeningApproval } = await import('../src/data/operations.ts');
+  const awaitingApproval = [null, 'withdrawn', 'staffed', 'filled'].map((openingState) => needsOpeningApproval({ openingState }));
+  assert.deepEqual(awaitingApproval, [true, true, false, false]);
+});

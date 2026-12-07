@@ -3,6 +3,7 @@ package staff
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -71,12 +72,23 @@ func TestSiteAdministration(t *testing.T) {
 	}
 
 	page := supervisor("GET", "/audit?limit=3", "", "", "", 200)
-	if len(page["items"].([]any)) != 3 || page["nextCursor"] == nil {
+	firstItems := page["items"].([]any)
+	if len(firstItems) != 3 || page["nextCursor"] == nil {
 		t.Fatalf("audit first page: %v", page)
 	}
-	next := supervisor("GET", "/audit?limit=3&before="+page["nextCursor"].(string), "", "", "", 200)
-	if len(next["items"].([]any)) == 0 || next["items"].([]any)[0].(map[string]any)["id"] == page["items"].([]any)[0].(map[string]any)["id"] {
-		t.Fatalf("audit cursor did not advance: %v", next)
+	next := supervisor("GET", "/audit?limit=3&cursor="+url.QueryEscape(page["nextCursor"].(string)), "", "", "", 200)
+	nextItems := next["items"].([]any)
+	if len(nextItems) == 0 {
+		t.Fatalf("audit cursor returned empty second page: %v", next)
+	}
+	seen := map[any]bool{}
+	for _, row := range firstItems {
+		seen[row.(map[string]any)["id"]] = true
+	}
+	for _, row := range nextItems {
+		if seen[row.(map[string]any)["id"]] {
+			t.Fatalf("audit cursor repeated an earlier row: page1=%v page2=%v", page, next)
+		}
 	}
 }
 

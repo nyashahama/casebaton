@@ -42,12 +42,16 @@ type assignee struct {
 	Name    string `json:"name"`
 }
 
-const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
-	t.owner_staff_id,t.owner_role,t.escalation_owner_id,t.due_at,t.evidence_id`
+func taskFields() string {
+	return `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
+	t.owner_staff_id,coalesce((SELECT ` + core.DisplayNameSQL("s") + ` FROM staff s WHERE (s.facility_id,s.id)=(t.facility_id,t.owner_staff_id)),initcap(replace(t.owner_role,'_',' ')),''),
+    t.owner_role,t.escalation_owner_id,coalesce((SELECT ` + core.DisplayNameSQL("s") + ` FROM staff s WHERE (s.facility_id,s.id)=(t.facility_id,t.escalation_owner_id)),''),
+    t.due_at,t.evidence_id`
+}
 
 func (t *assignedTask) scan(row interface{ Scan(...any) error }) error {
 	return row.Scan(&t.TaskID, &t.CaseID, &t.Kind, &t.Context, &t.BookingID, &t.OpeningID, &t.Version, &t.State,
-		&t.OwnerStaffID, &t.OwnerRole, &t.EscalationOwnerID, &t.DueAt, &t.EvidenceID)
+		&t.OwnerStaffID, &t.OwnerName, &t.OwnerRole, &t.EscalationOwnerID, &t.EscalationOwnerName, &t.DueAt, &t.EvidenceID)
 }
 
 // A role-owned task can only be claimed by a current holder of that role for the case.
@@ -63,7 +67,7 @@ func ListAssignedTasks(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, e
 		return core.Reply{}, core.Problem(400, "invalid_task_state")
 	}
 	rows, err := tx.QueryContext(r.Context(), `
-		SELECT `+taskFields+` FROM work_task t WHERE t.facility_id=$1
+		SELECT `+taskFields()+` FROM work_task t WHERE t.facility_id=$1
 		  AND ($6='all' OR ((effective_task_state(t) IN ('resolved','withdrawn')) = ($6='closed')))
 		  AND ($3::timestamptz IS NULL OR (t.due_at,t.id)>($3,$4::uuid))
 		  AND `+taskAssignedSQL+`
@@ -122,7 +126,7 @@ func TaskDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 		}
 		item.ClinicalReview = review
 	}
-	if err := readTaskPeople(r, tx, a, &item); err != nil {
+	if err := readTaskAssignees(r, tx, a, &item); err != nil {
 		return core.Reply{}, err
 	}
 	if err := core.AuditAccess(r, tx, a, "work_task", "allowed"); err != nil {
@@ -131,17 +135,9 @@ func TaskDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 	return core.Reply{Body: item}, nil
 }
 
-// readTaskPeople names the owner and escalation owner and lists who could take the task over.
-func readTaskPeople(r *http.Request, tx *sql.Tx, a core.Actor, item *assignedTask) error {
+// readTaskAssignees lists who could take the task over.
+func readTaskAssignees(r *http.Request, tx *sql.Tx, a core.Actor, item *assignedTask) error {
 	ctx := r.Context()
-	err := tx.QueryRowContext(ctx, `
-		SELECT coalesce((SELECT `+core.DisplayNameSQL("s")+` FROM staff s WHERE (s.facility_id,s.id)=($1,$2::uuid)),
-		                initcap(replace($3,'_',' ')),''),
-		       coalesce((SELECT `+core.DisplayNameSQL("s")+` FROM staff s WHERE (s.facility_id,s.id)=($1,$4::uuid)),'')
-	`, a.FacilityID, item.OwnerStaffID, item.OwnerRole, item.EscalationOwnerID).Scan(&item.OwnerName, &item.EscalationOwnerName)
-	if err != nil {
-		return err
-	}
 	// Evidence work goes only to people who could record that evidence themselves.
 	verify := ""
 	switch item.Kind {
@@ -173,7 +169,7 @@ func readAssignedTask(r *http.Request, tx *sql.Tx, a core.Actor, taskID string, 
 	if !core.UUIDPattern.MatchString(taskID) {
 		return core.Problem(404, "not_found")
 	}
-	query := `SELECT ` + taskFields + ` FROM work_task t WHERE (t.facility_id,t.id)=($1,$3) AND ` + taskAssignedSQL + `
+	query := `SELECT ` + taskFields() + ` FROM work_task t WHERE (t.facility_id,t.id)=($1,$3) AND ` + taskAssignedSQL + `
 		AND staff_allowed($2,'view_case','case',t.case_id) AND staff_allowed($2,'manage_task','case',t.case_id)`
 	if lock {
 		query += " FOR UPDATE OF t"
@@ -301,7 +297,7 @@ func applyTaskAction(r *http.Request, tx *sql.Tx, a core.Actor, id, caseID strin
 	}
 	err := item.scan(tx.QueryRowContext(r.Context(), `
 		UPDATE work_task t SET state=$3,owner_staff_id=$4,owner_role=NULL,changed_by=$5,reason=$6,evidence_id=$7
-		WHERE (t.facility_id,t.id)=($1,$2) RETURNING `+taskFields,
+		WHERE (t.facility_id,t.id)=($1,$2) RETURNING `+taskFields(),
 		a.FacilityID, id, state, owner, a.StaffID, input.Reason, evidenceID))
 	if err != nil {
 		return core.CommandResult{}, err

@@ -130,7 +130,7 @@ function TopBar({ role, onMenu }: { role: Role; onMenu: () => void }) {
 }
 
 function Search({ role, meId }: { role: Role; meId: string }) {
-  const { state } = useStore();
+  const { state, api } = useStore();
   const [q, setQ] = useState('');
   const [focus, setFocus] = useState(false);
   const allowed = role !== 'pharmacy' && role !== 'finance' && role !== 'admin';
@@ -148,7 +148,7 @@ function Search({ role, meId }: { role: Role; meId: string }) {
       <Icon name="search" size={14} />
       <input
         type="search"
-        placeholder={allowed ? 'Search cases by reference or initials' : 'Search is limited to your requests'}
+        placeholder={allowed ? (api ? 'Search cases by reference' : 'Search cases by reference or initials') : 'Search is limited to your requests'}
         aria-label="Search cases"
         value={q}
         disabled={!allowed}

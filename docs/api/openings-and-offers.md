@@ -18,7 +18,7 @@ Expect `412 version_changed` if the observation has been replaced, `422 booking_
 
 ### List released bookings
 
-`GET /released-bookings` is the release queue, with the same `record_release_follow_up` grant. It returns up to 100 `items`: future bookings whose current list row is cancelled or deferred, within the caller's case access, in slot order. Each item has `bookingId`, `bookingObservationId`, `caseId`, `caseLabel`, `disposition`, `sessionRef`, `startsAt`, `endsAt` and `observedAt`. It also has the follow-up's `followUpTaskId`, `followUpState` and `followUpOwnerName`, and `openingState` once a staffed opening covers the released time. Fields without a value are null.
+`GET /released-bookings` is the release queue, with the same `record_release_follow_up` grant. Use `limit` (1–100) and pass `nextCursor` back as `cursor` until it is null. Each page lists future bookings whose current list row is cancelled or deferred, within the caller's case access, in slot order. Each item has `bookingId`, `bookingObservationId`, `caseId`, `caseLabel`, `disposition`, `sessionRef`, `startsAt`, `endsAt` and `observedAt`. It also has the follow-up's `followUpTaskId`, `followUpState` and `followUpOwnerName`, and `openingState` once a staffed opening covers the released time. Fields without a value are null.
 
 ## Approve a staffed opening
 

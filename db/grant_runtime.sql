@@ -41,7 +41,7 @@ GRANT EXECUTE ON FUNCTION lock_intake_source(uuid,uuid,timestamptz) TO :"runtime
 GRANT SELECT ON opening_review TO :"runtime_role";
 
 -- The service reads the site rules. A site administrator makes changes to them.
-GRANT SELECT ON facility, staff, staff_grant, site_policy, site_control, practice, source_system, source_epoch,
+GRANT SELECT ON finance_reversal_balance, facility, staff, staff_grant, site_policy, site_control, practice, source_system, source_epoch,
     facility_resource, funding_authority, case_revision, task_revision, funding_worklist TO :"runtime_role";
 -- Record a correction as a new entry so an earlier decision can still be read.
 GRANT SELECT, INSERT ON person, source_entity, identity_link_revision, source_observation, booking_observation,

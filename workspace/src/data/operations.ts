@@ -6,6 +6,16 @@ type Page<T> = { items: T[]; nextCursor: string | null };
 export type OpeningSummary = {
   openingId: string; sessionId: string; state: string; version: number; startsAt: string; usableUntil: string;
 };
+export type ReleasedBooking = {
+  bookingId: string; bookingObservationId: string; caseId: string; caseLabel: string; disposition: string;
+  sessionRef: string; startsAt: string; endsAt: string; observedAt: string;
+  followUpTaskId: string | null; followUpState: string | null; followUpOwnerName: string | null; openingState: string | null;
+};
+export function needsOpeningApproval({ openingState }: Pick<ReleasedBooking, 'openingState'>): boolean {
+  return openingState === null || openingState === 'withdrawn';
+}
+
+export type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
 export type OfferSummary = {
   offerId: string; caseId: string; openingId: string; state: string; version: number; expiresAt: string;
 };
@@ -27,7 +37,7 @@ export type PriorityDeparture = {
   decidedBy: string | null; decidedAt: string | null; offerId: string | null;
 };
 export type MoveSummary = {
-  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact';
+  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact' | 'history';
 };
 /** One end of a move: a list slot, or a waiting-list place. */
 export type MoveEnd = { disposition: string; sessionRef?: string; start?: string; end?: string; waitingListRef?: string };
@@ -46,6 +56,10 @@ export type ContactDetail = MoveDetail & {
   permissionId?: string; attemptId?: string; attemptOwnerStaffId?: string; outcome?: string;
   instruction?: { channel: string; verifiedChannelRef: string; startsAt: string; endsAt: string; usableUntil: string };
 };
+export function recordContactOutcome(contact: ContactDetail, result: Partial<ContactDetail>): ContactDetail {
+  return { ...contact, nextReviewAt: undefined, ...result, instruction: undefined, reason: undefined, contactStatus: 'outcome_recorded' };
+}
+
 export type SourceSummary = {
   sourceId: string; sourceRef: string; activeEpochId: string | null; activeEpochKey: string | null;
   sessions: { sessionId: string; sessionRef: string; startsAt: string; endsAt: string; roomRef: string; providerRef: string | null }[];
@@ -59,12 +73,21 @@ export type ImportStatus = {
   problem: { code: string; record?: number; field?: string } | null;
 };
 
+export type OpeningDetailRecord = {
+  openingId: string; sessionId: string; state: string; version: number;
+  startsAt: string; endsAt?: string; usableUntil: string; resourceCheckRef?: string;
+};
+
 export type OperationsData = {
   openings?: OpeningSummary[];
+  releases?: ReleasedBooking[];
+  pharmacyCases?: PharmacyCaseRef[];
+  opening?: OpeningDetailRecord;
   offers?: OfferSummary[];
   moves?: MoveSummary[];
   sourceIssues?: { source: SourceSummary; issues: SourceIssue[] }[];
   candidates?: CandidateScreen;
+  candidatesError?: string;
   departures?: PriorityDeparture[];
   move?: MoveDetail;
   contact?: ContactDetail;
@@ -73,52 +96,84 @@ export type OperationsData = {
 export const canOperate = (api: WorkspaceAPI, ...capabilities: string[]) =>
   capabilities.some((capability) => api.session.capabilities.includes(capability));
 
-async function allowed<T>(read: () => Promise<T>): Promise<T | undefined> {
+async function allowed<T>(read: () => Promise<T>, ignore: number[] = [403]): Promise<T | undefined> {
   try {
     return await read();
   } catch (error) {
-    if ((error as { status?: number })?.status === 403) return undefined;
+    const status = (error as { status?: number })?.status;
+    if (status !== undefined && ignore.includes(status)) return undefined;
     throw error;
   }
 }
 
-async function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
-  const page = first ?? await api.get<Page<T>>(path);
+async function collectPages<T>(read: (cursor: string) => Promise<Page<T>>, first?: Page<T>): Promise<T[]> {
+  const page = first ?? await read('');
   const items = [...page.items];
   let cursor = page.nextCursor;
   while (cursor) {
-    const next = await api.get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
+    const next = await read(cursor);
     items.push(...next.items);
     cursor = next.nextCursor;
   }
   return items;
 }
 
+export function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
+  const separator = path.includes('?') ? '&' : '?';
+  return collectPages((cursor) => api.get(cursor ? `${path}${separator}cursor=${encodeURIComponent(cursor)}` : path), first);
+}
+
 export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', id]: string[]): Promise<Partial<State>> {
   const operations: OperationsData = {};
   const jobs: Promise<void>[] = [];
-  const load = <K extends keyof OperationsData>(key: K, read: () => Promise<OperationsData[K]>) => {
-    jobs.push(allowed(read).then((data) => { operations[key] = data; }));
+  const load = <K extends keyof OperationsData>(key: K, read: () => Promise<OperationsData[K]>, ignore?: number[]) => {
+    jobs.push(allowed(read, ignore).then((data) => { operations[key] = data; }));
   };
 
   if ((role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
-    if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
+    if (canOperate(api, 'review_opening_candidates', 'approve_opening', 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources')) {
       load('openings', () => collect(api, '/openings'));
     }
     if (role === 'clerk' && canOperate(api, 'create_offer', 'record_offer_response')) {
       load('offers', () => collect(api, '/offers'));
     }
-    if (role === 'clerk' && page === 'openings' && id && canOperate(api, 'review_opening_candidates')) {
-      const path = `/openings/${encodeURIComponent(id)}/candidates`;
-      load('candidates', async () => {
-        const first = await api.get<CandidateScreen>(path);
-        return { ...first, items: await collect(api, path, first), nextCursor: null };
-      });
+    if (role === 'clerk' && page === 'openings' && id) {
+      if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
+        load('opening', () => api.get<OpeningDetailRecord>(`/openings/${encodeURIComponent(id)}`), [403, 404]);
+      }
+      if (canOperate(api, 'review_opening_candidates')) {
+        const path = `/openings/${encodeURIComponent(id)}/candidates`;
+        jobs.push((async () => {
+          try {
+            const first = await api.get<CandidateScreen>(path);
+            operations.candidates = { ...first, items: await collect(api, path, first), nextCursor: null };
+          } catch (error) {
+            const status = (error as { status?: number })?.status;
+            if (status === 403) return;
+            if (status === 404 || status === 409 || status === 422) {
+              operations.candidatesError = error instanceof Error ? error.message : 'Candidate screening is no longer open for this slot.';
+              return;
+            }
+            throw error;
+          }
+        })());
+      }
       if (canOperate(api, 'create_offer')) {
         load('departures', async () => (await api.get<{ items: PriorityDeparture[] }>('/priority-departures?state=all'))
           .items.filter((item) => item.openingId === id));
       }
     }
+  }
+
+  if (role === 'manager' && ['', 'releases'].includes(page) && canOperate(api, 'record_release_follow_up')) {
+    load('releases', () => collect(api, '/released-bookings'));
+  }
+  if (role === 'pharmacy' && page === '' && canOperate(api, 'verify_resources')) {
+    load('pharmacyCases', () => collectPages(async (cursor) => {
+      const path = cursor ? `/workspace?after=${encodeURIComponent(cursor)}` : '/workspace';
+      const page = await api.get<{ cases: PharmacyCaseRef[]; nextCursor: string }>(path);
+      return { items: page.cases.map(({ id, label, procedure, side, bookingId }) => ({ id, label, procedure, side, bookingId })), nextCursor: page.nextCursor };
+    }));
   }
 
   if (['clerk', 'manager', 'booker'].includes(role)) {
@@ -129,11 +184,11 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
     }
     if (page === 'moves' && id) {
       const path = `/moves/${encodeURIComponent(id)}`;
-      if (booking) load('move', () => api.get(path));
-      if (contact && !booking) load('contact', () => api.get(`${path}/patient-contact`));
+      if (booking) load('move', () => api.get(path), [403, 404]);
+      if (contact) load('contact', () => api.get(`${path}/patient-contact`), [403, 404, 409]);
     }
   }
-  if ((role === 'clerk' || role === 'manager') && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
+  if (['clerk', 'manager', 'booker'].includes(role) && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
     load('sourceIssues', async () => {
       const sources = await api.get<{ items: SourceSummary[] }>('/sources');
       const queues = await Promise.all(sources.items.map(async (source) => {

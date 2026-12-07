@@ -1,45 +1,31 @@
 // Releases: booked time the hospital list now shows as cancelled or deferred. The released
 // patient's follow-up comes first; then a manager can approve the time as a staffed opening,
 // and the clerk offers it from Openings. See docs/api/openings-and-offers.md.
-import { useCallback, useEffect, useState } from 'react';
-import { canOperate, type OpeningSummary } from '../data/operations';
+import { useState } from 'react';
+import { canOperate, needsOpeningApproval, type OpeningSummary, type ReleasedBooking } from '../data/operations';
 import { useStore } from '../data/store';
 import { Btn, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, ZonedTime } from './operation-ui';
-
-/** One released booking from GET /released-bookings. */
-type Release = {
-  bookingId: string; bookingObservationId: string; caseId: string; caseLabel: string; disposition: string;
-  sessionRef: string; startsAt: string; endsAt: string; observedAt: string;
-  followUpTaskId: string | null; followUpState: string | null; followUpOwnerName: string | null; openingState: string | null;
-};
 
 const openingTone = { staffed: 'ok', filled: 'info', withdrawn: 'plain' } as const;
 
 export function LiveReleases() {
   const { api, state } = useStore();
-  const queue = state.operations?.openings;
+  const { openings: queue, releases } = state.operations ?? {};
   const [withdraw, setWithdraw] = useState<OpeningSummary>();
-  const [approval, setApproval] = useState<Release>();
+  const [approval, setApproval] = useState<ReleasedBooking>();
   const [confirmation, setConfirmation] = useState('');
-  const [releases, setReleases] = useState<Release[]>();
   const [error, setError] = useState('');
   const zone = api!.session.timeZone;
   const canFollowUp = canOperate(api!, 'record_release_follow_up');
   const canApprove = canOperate(api!, 'approve_opening');
-  const load = useCallback(() => {
-    if (!canFollowUp) return;
-    api!.get<{ items: Release[] }>('/released-bookings').then((page) => { setReleases(page.items); setError(''); },
-      (failure: unknown) => setError(failure instanceof Error ? failure.message : 'Released bookings could not be loaded.'));
-  }, [api, canFollowUp]);
-  useEffect(load, [load]);
   const done = (message: string) => {
     setConfirmation(message);
-    load();
+    setError('');
     api!.refresh();
   };
 
-  async function recordFollowUp(release: Release) {
+  async function recordFollowUp(release: ReleasedBooking) {
     try {
       await api!.post(`/bookings/${release.bookingId}/release-follow-up`, { bookingObservationId: release.bookingObservationId });
       done(`Follow-up recorded for ${release.caseLabel}.`);
@@ -53,17 +39,22 @@ export function LiveReleases() {
     {confirmation && <Notice tone="ok">{confirmation}</Notice>}
     {error && <Notice tone="risk">{error}</Notice>}
     {canFollowUp && <Section title="Released bookings" note="From the latest published hospital lists">
-      {releases === undefined ? <Empty title="Loading released bookings…" /> : !releases.length ? <Empty title="No released bookings" /> :
+      {releases === undefined ? <Empty title="The released booking queue is unavailable for this account" /> : !releases.length ? <Empty title="No released bookings" /> :
         <div className="rows">{releases.map((release) => <div className="row" key={release.bookingId}>
           <span className="row-main">
             <strong>{release.sessionRef} · {dateTime(release.startsAt, zone)}</strong>
             <small>{release.caseLabel} {release.disposition} on the list checked {dateTime(release.observedAt, zone)}</small>
             <small>{release.followUpTaskId ? `Follow-up with ${release.followUpOwnerName}: ${sentence(release.followUpState ?? '').toLowerCase()}` : 'No follow-up recorded yet'}</small>
           </span>
-          {release.openingState ? <Pill tone={openingTone[release.openingState as keyof typeof openingTone] ?? 'plain'}>{sentence(`opening ${release.openingState}`)}</Pill>
-            : !release.followUpTaskId ? <Btn size="sm" onClick={() => void recordFollowUp(release)}>Record follow-up</Btn>
-              : canApprove ? <Btn size="sm" variant="primary" onClick={() => setApproval(release)}>Approve staffed time</Btn>
-                : <Pill tone="warn">Awaiting approval</Pill>}
+          <div className="actions">
+            {release.openingState && <Pill tone={openingTone[release.openingState as keyof typeof openingTone] ?? 'plain'}>{sentence(`opening ${release.openingState}`)}</Pill>}
+            {needsOpeningApproval(release) && (
+              !release.followUpTaskId ? <Btn size="sm" onClick={() => void recordFollowUp(release)}>Record follow-up</Btn>
+                : release.followUpState === 'withdrawn' ? <Pill tone="warn">Follow-up withdrawn</Pill>
+                  : canApprove ? <Btn size="sm" variant="primary" onClick={() => setApproval(release)}>Approve staffed time</Btn>
+                    : <Pill tone="warn">Awaiting approval</Pill>
+            )}
+          </div>
         </div>)}</div>}
     </Section>}
     <Section title="Staffed openings">

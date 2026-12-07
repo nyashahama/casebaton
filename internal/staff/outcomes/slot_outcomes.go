@@ -56,13 +56,20 @@ func appendSlotDisposition(r *http.Request, tx *sql.Tx, a core.Actor, m offers.M
 	if _, _, _, err := readOutcomeSource(r, tx, a, in.SourceObservationID, sources.SlotWitnessKind); err != nil {
 		return result, err
 	}
-	var endpointID string
+	var endpointID sql.NullString
+	var hasSlot bool
 	err := tx.QueryRowContext(ctx, `
-		SELECT CASE $3 WHEN 'origin' THEN origin_endpoint_id ELSE destination_endpoint_id END
-		FROM offer WHERE (facility_id,id)=($1,$2)
-	`, a.FacilityID, o.ID, in.EndpointKind).Scan(&endpointID)
+		SELECT e.id::text, coalesce(e.slot IS NOT NULL, false)
+		FROM offer o
+		LEFT JOIN booking_endpoint e ON (e.facility_id,e.id)=(o.facility_id,
+			CASE $3 WHEN 'origin' THEN o.origin_endpoint_id ELSE o.destination_endpoint_id END)
+		WHERE (o.facility_id,o.id)=($1,$2)
+	`, a.FacilityID, o.ID, in.EndpointKind).Scan(&endpointID, &hasSlot)
 	if err != nil {
 		return result, err
+	}
+	if !endpointID.Valid || !hasSlot {
+		return result, core.Problem(http.StatusUnprocessableEntity, "outcome_evidence_mismatch")
 	}
 	if in.RegisterRevisionID != "" {
 		var performedCase string
@@ -102,7 +109,7 @@ func appendSlotDisposition(r *http.Request, tx *sql.Tx, a core.Actor, m offers.M
 			source_observation_id,disposition,successor_opening_id,register_revision_id,recorded_by_staff_id)
 		VALUES ($1,$2,$3,$4,$5,nullif($6,'')::uuid,$7,$8,nullif($9,'')::uuid,nullif($10,'')::uuid,$11)
 		RETURNING id
-	`, a.FacilityID, m.ID, in.EndpointKind, endpointID, revision, previous, in.SourceObservationID, in.Disposition,
+	`, a.FacilityID, m.ID, in.EndpointKind, endpointID.String, revision, previous, in.SourceObservationID, in.Disposition,
 		in.SuccessorOpeningID, in.RegisterRevisionID, a.StaffID).Scan(&id)
 	if err != nil {
 		return result, outcomeConstraint(err)

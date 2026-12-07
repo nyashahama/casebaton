@@ -19,7 +19,7 @@ export type LiveSession = {
 };
 
 type Grant = { role: string; capability: string };
-type Problem = { code?: string; reason?: string; signInUrl?: string };
+type Problem = { code?: string; reason?: string; owner?: string; signInUrl?: string };
 
 // What staff read when the service refuses a command. Unlisted codes fall back to their words.
 const messages: Record<string, string> = {
@@ -41,6 +41,9 @@ const messages: Record<string, string> = {
   invalid_duty: 'Choose a duty, an active member and an end time within 14 days.',
   query_closed: 'This query has already been answered.',
   offers_disabled: 'The site has not enabled offers yet.',
+  booking_disabled: 'The site has not enabled booking moves yet.',
+  contact_disabled: 'The site has not enabled patient contact yet.',
+  exports_disabled: 'The site has not enabled restricted exports yet.',
   resource_claimed: 'Another offer already holds this patient or time.',
   capacity_needs_review: 'The hospital list does not confirm this time yet. Check that the latest list shows the same room and surgeon, has no open issues and was checked recently.',
   capacity_occupied: 'This time already overlaps a booking, an offer or another opening.',
@@ -93,7 +96,8 @@ const messages: Record<string, string> = {
 
 export class ApiError extends Error {
   constructor(public status: number, public problem: Problem) {
-    super(problem.reason || (problem.code && messages[problem.code]) || problem.code?.replaceAll('_', ' ') || `Request failed (${status})`);
+    const base = problem.reason || (problem.code && messages[problem.code]) || problem.code?.replaceAll('_', ' ') || `Request failed (${status})`;
+    super(problem.owner ? `${base} (owner: ${problem.owner})` : base);
   }
 }
 
@@ -132,6 +136,7 @@ export async function readSession(): Promise<LiveSession> {
 export type WorkspaceAPI = {
   session: LiveSession;
   get<T>(path: string): Promise<T>;
+  receipt<T>(operation: string, key: string): Promise<T>;
   post<T>(path: string, body: unknown, version?: number, key?: string): Promise<T>;
   refresh(): void;
 };
@@ -145,6 +150,9 @@ export function workspaceAPI(session: LiveSession, refresh: () => void, expired:
   return {
     session, refresh,
     get: (path) => send(path),
+    receipt: (operation, key) => send('/command-receipt', {
+      headers: { 'Command-Operation': operation, 'Idempotency-Key': key },
+    }),
     async post<T>(path: string, body: unknown, version?: number, key?: string) {
       const form = body instanceof FormData;
       const headers = new Headers({

@@ -110,23 +110,32 @@ func GetSlotDispositions(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply,
 	}
 	// Offer the former slot and the records an outcome can cite, so nobody types record IDs.
 	// The database still checks each choice when the outcome is saved.
-	var choices json.RawMessage
-	err = tx.QueryRowContext(ctx, `
-		WITH former AS (
+	readChoices := func(kind string) (bool, json.RawMessage, error) {
+		var slot bool
+		var choices json.RawMessage
+		err := tx.QueryRowContext(ctx, `
+		WITH endpoint AS (
 			SELECT e.* FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
-			JOIN booking_endpoint e ON (e.facility_id,e.id)=(o.facility_id,o.origin_endpoint_id)
+			JOIN booking_endpoint e ON (e.facility_id,e.id)=(o.facility_id,CASE WHEN $3='origin' THEN o.origin_endpoint_id ELSE o.destination_endpoint_id END)
 			WHERE (m.facility_id,m.id)=($1,$2)
 		)
-		SELECT jsonb_build_object(
+		SELECT EXISTS(SELECT FROM endpoint WHERE slot IS NOT NULL),jsonb_build_object(
 		    'formerSlot',(SELECT jsonb_strip_nulls(jsonb_build_object('sessionRef',s.session_ref,'start',lower(f.slot),'end',upper(f.slot),
-		        'waitingListRef',f.waiting_list_ref)) FROM former f LEFT JOIN theatre_session s ON (s.facility_id,s.id)=(f.facility_id,f.session_id)),
+		        'waitingListRef',f.waiting_list_ref)) FROM endpoint f LEFT JOIN theatre_session s ON (s.facility_id,s.id)=(f.facility_id,f.session_id)),
 		    'openings',coalesce((SELECT jsonb_agg(jsonb_build_object('openingId',n.id,'state',n.state,'approvedAt',n.approved_at) ORDER BY n.approved_at DESC)
-		        FROM former f JOIN booking_endpoint e ON e.facility_id=f.facility_id AND same_endpoint_scope(f,e)
+		        FROM endpoint f JOIN booking_endpoint e ON e.facility_id=f.facility_id AND same_endpoint_scope(f,e)
 		        JOIN opening n ON (n.facility_id,n.destination_endpoint_id)=(e.facility_id,e.id)),'[]'::jsonb),
 		    'completions',coalesce((SELECT jsonb_agg(jsonb_build_object('registerRevisionId',r.id,'happenedAt',r.happened_at) ORDER BY r.happened_at)
-		        FROM former f JOIN operative_register_revision r ON (r.facility_id,r.session_id)=(f.facility_id,f.session_id)
+		        FROM endpoint f JOIN operative_register_revision r ON (r.facility_id,r.session_id)=(f.facility_id,f.session_id)
 		        WHERE r.disposition='completed' AND f.slot @> r.happened_at),'[]'::jsonb))
-	`, a.FacilityID, m.ID).Scan(&choices)
+	`, a.FacilityID, m.ID, kind).Scan(&slot, &choices)
+		return slot, choices, err
+	}
+	hasOrigin, choices, err := readChoices("origin")
+	if err != nil {
+		return core.Reply{}, err
+	}
+	hasDestination, destinationChoices, err := readChoices("destination")
 	if err != nil {
 		return core.Reply{}, err
 	}
@@ -134,5 +143,5 @@ func GetSlotDispositions(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply,
 		return core.Reply{}, err
 	}
 	return core.Reply{Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(m.Version, 10))}},
-		Body: map[string]any{"moveId": m.ID, "version": m.Version, "items": rows, "choices": choices}}, nil
+		Body: map[string]any{"moveId": m.ID, "version": m.Version, "items": rows, "choices": choices, "hasOriginSlot": hasOrigin, "hasDestinationSlot": hasDestination, "destinationChoices": destinationChoices}}, nil
 }

@@ -8,7 +8,7 @@ The first release covers adult elective cataract surgery at one South African pr
 
 ## Quick start
 
-You need Linux, Go, Node, PostgreSQL 18 and Python 3. `make setup` checks the exact versions and says what is missing. [Tool versions](DEVELOPMENT.md#tools-for-this-revision)
+You need Linux, Go, Node, PostgreSQL 18 and Python 3. `make setup` checks the supported versions and says what is missing. [Tool versions](DEVELOPMENT.md#tools-for-this-revision)
 
 ```sh
 make setup     # install pinned dependencies
