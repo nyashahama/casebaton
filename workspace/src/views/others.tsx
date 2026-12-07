@@ -72,7 +72,7 @@ export function Requests() {
                   <Due due={t.due} />
                   <span className="row-main"><strong>{c.lens}</strong><small><span className="ref num">{c.id}</span> · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</small></span>
                   <span className="row-owner">{c.requirements.find((r) => r.kind === 'lens')?.summary}</span>
-                  <TaskStatePill state={t.state} />
+                  <span className="row-state"><TaskStatePill state={t.state} /></span>
                   <Icon name="chevron" size={13} className="row-go" />
                 </button>
               );
@@ -191,7 +191,8 @@ function DemoReconciliation() {
       {rows.length === 0 ? <Empty title="Nothing to reconcile" /> : groups.map((g) => (
         <Section key={g} title={g} note="session closed">
           <div className="table-wrap">
-            <table className="table">
+            <table className="table table-fixed">
+              <colgroup><col style={{ width: '15%' }} /><col style={{ width: '13%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '18%' }} /><col style={{ width: '24%' }} /></colgroup>
               <thead><tr><th>Case</th><th>Register</th><th>Episode</th><th>Ledger</th><th className="r">Amount</th><th>Status</th><th /></tr></thead>
               <tbody>
                 {rows.filter((r) => r.sessionLabel === g).map((r) => (
@@ -319,9 +320,9 @@ function DemoMembers() {
                 <td><Pill tone={m.status === 'active' ? 'ok' : m.status === 'invited' ? 'info' : 'plain'}>{m.status[0].toUpperCase() + m.status.slice(1)}</Pill></td>
                 <td className="muted small">{m.lastActive}</td>
                 <td className="cell-actions">
-                  {m.status !== 'suspended' && m.role !== 'other' && <Btn size="sm" onClick={() => setEdit(m)}>Grants</Btn>}
                   {m.staffId !== 'kabelo' && m.status === 'active' && <Btn size="sm" variant="ghost" onClick={() => act.setMemberStatus(m.staffId, 'suspended')}>Suspend</Btn>}
                   {m.status === 'suspended' && m.staffId !== 'support' && <Btn size="sm" variant="ghost" onClick={() => act.setMemberStatus(m.staffId, 'active')}>Restore</Btn>}
+                  {m.status !== 'suspended' && m.role !== 'other' && <Btn size="sm" onClick={() => setEdit(m)}>Grants</Btn>}
                 </td>
               </tr>
             ))}

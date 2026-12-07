@@ -259,7 +259,7 @@ export function Reviews() {
                 <Btn variant="primary" onClick={() => act.reviewOverride(o.id, 'accepted', notes[o.id] || 'Reason verified.')}>Accept</Btn>
                 <Btn onClick={() => act.reviewOverride(o.id, 'queried', notes[o.id] || 'Please add evidence for the reason.')}>Query</Btn>
               </div>
-            ) : <p className="muted small">{o.reviewNote}</p>}
+            ) : <p className="muted small review-note">{o.reviewNote}</p>}
           </Card>
         ))}
       </div>
