@@ -323,7 +323,7 @@ func readAuditLog(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if len(items) > limit {
 		items = items[:limit]
 		last := items[limit-1]
-		cursor := last.OccurredAt.Format(time.RFC3339Nano) + "_" + last.ID
+		cursor := last.OccurredAt.UTC().Format(time.RFC3339Nano) + "_" + last.ID
 		next = &cursor
 	}
 	// Reading the audit trail is itself recorded.

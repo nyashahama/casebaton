@@ -21,6 +21,17 @@ func listOperationalOpenings(r *http.Request, tx *sql.Tx, a Actor) (Reply, error
 		return Reply{}, err
 	}
 	if !ok {
+		for _, cap := range []string{"verify_funding", "verify_clinical", "verify_anaesthesia", "verify_resources"} {
+			ok, err = allowed(r.Context(), tx, a, cap, "any", nil)
+			if err != nil {
+				return Reply{}, err
+			}
+			if ok {
+				break
+			}
+		}
+	}
+	if !ok {
 		return Reply{}, problem(http.StatusForbidden, "not_permitted")
 	}
 	return readOperationalPage(r, tx, a, "opening", operationalOpeningsSQL)

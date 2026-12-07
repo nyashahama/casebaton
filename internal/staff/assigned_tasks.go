@@ -17,24 +17,28 @@ const clinicalListReviewKind = "clinical_list_review"
 const verifyClinical = "verify_clinical"
 
 type assignedTask struct {
-	TaskID            string              `json:"taskId"`
-	CaseID            string              `json:"caseId"`
-	Kind              string              `json:"kind"`
-	Context           string              `json:"context"`
-	BookingID         *string             `json:"bookingId"`
-	OpeningID         *string             `json:"openingId"`
-	Version           int64               `json:"version"`
-	State             string              `json:"state"`
-	OwnerStaffID      *string             `json:"ownerStaffId"`
-	OwnerRole         *string             `json:"ownerRole"`
-	EscalationOwnerID *string             `json:"escalationOwnerId"`
-	DueAt             time.Time           `json:"dueAt"`
-	EvidenceID        *string             `json:"evidenceId"`
-	ClinicalReview    *clinicalListReview `json:"clinicalReview,omitempty"`
+	TaskID              string              `json:"taskId"`
+	CaseID              string              `json:"caseId"`
+	Kind                string              `json:"kind"`
+	Context             string              `json:"context"`
+	BookingID           *string             `json:"bookingId"`
+	OpeningID           *string             `json:"openingId"`
+	Version             int64               `json:"version"`
+	State               string              `json:"state"`
+	OwnerStaffID        *string             `json:"ownerStaffId"`
+	OwnerName           *string             `json:"ownerName,omitempty"`
+	OwnerRole           *string             `json:"ownerRole"`
+	EscalationOwnerID   *string             `json:"escalationOwnerId"`
+	EscalationOwnerName *string             `json:"escalationOwnerName,omitempty"`
+	DueAt               time.Time           `json:"dueAt"`
+	EvidenceID          *string             `json:"evidenceId"`
+	ClinicalReview      *clinicalListReview `json:"clinicalReview,omitempty"`
 }
 
 const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
-	t.owner_staff_id,t.owner_role,t.escalation_owner_id,t.due_at,t.evidence_id`
+	t.owner_staff_id,(SELECT coalesce((SELECT display_name FROM staff_profile p WHERE (p.facility_id,p.staff_id)=(s.facility_id,s.id)),s.subject) FROM staff s WHERE (s.facility_id,s.id)=(t.facility_id,t.owner_staff_id)),
+	t.owner_role,t.escalation_owner_id,(SELECT coalesce((SELECT display_name FROM staff_profile p WHERE (p.facility_id,p.staff_id)=(s.facility_id,s.id)),s.subject) FROM staff s WHERE (s.facility_id,s.id)=(t.facility_id,t.escalation_owner_id)),
+	t.due_at,t.evidence_id`
 
 // Each queue uses its ordering timestamp and row ID as the cursor.
 func assignedPage(r *http.Request) (int, any, any, error) {
@@ -69,7 +73,7 @@ func assignedCursor(at time.Time, id string) *string {
 
 func (t *assignedTask) scan(row interface{ Scan(...any) error }) error {
 	return row.Scan(&t.TaskID, &t.CaseID, &t.Kind, &t.Context, &t.BookingID, &t.OpeningID, &t.Version, &t.State,
-		&t.OwnerStaffID, &t.OwnerRole, &t.EscalationOwnerID, &t.DueAt, &t.EvidenceID)
+		&t.OwnerStaffID, &t.OwnerName, &t.OwnerRole, &t.EscalationOwnerID, &t.EscalationOwnerName, &t.DueAt, &t.EvidenceID)
 }
 
 // A role-owned task can only be claimed by a current holder of that role for the case.

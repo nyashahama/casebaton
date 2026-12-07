@@ -89,6 +89,17 @@ func getSlotDispositions(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 	if err := holdCaseAccess(ctx, tx, a, "view_case", m.CaseID); err != nil {
 		return Reply{}, err
 	}
+	var hasOriginSlot, hasDestSlot bool
+	err = tx.QueryRowContext(ctx, `
+		SELECT coalesce(orig.slot IS NOT NULL, false), coalesce(dest.slot IS NOT NULL, false)
+		FROM offer o
+		LEFT JOIN booking_endpoint orig ON (orig.facility_id,orig.id)=(o.facility_id,o.origin_endpoint_id)
+		LEFT JOIN booking_endpoint dest ON (dest.facility_id,dest.id)=(o.facility_id,o.destination_endpoint_id)
+		WHERE (o.facility_id,o.id)=($1,$2)
+	`, a.FacilityID, m.OfferID).Scan(&hasOriginSlot, &hasDestSlot)
+	if err != nil {
+		return Reply{}, err
+	}
 	var rows json.RawMessage
 	err = tx.QueryRowContext(ctx, `
 		SELECT coalesce(jsonb_agg(jsonb_build_object('slotRevisionId',d.id,'endpointKind',d.endpoint_kind,
@@ -109,5 +120,9 @@ func getSlotDispositions(r *http.Request, tx *sql.Tx, a Actor) (Reply, error) {
 		return Reply{}, err
 	}
 	return Reply{Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(m.Version, 10))}},
-		Body: map[string]any{"moveId": m.ID, "version": m.Version, "items": rows}}, nil
+		Body: map[string]any{
+			"moveId": m.ID, "version": m.Version,
+			"hasOriginSlot": hasOriginSlot, "hasDestinationSlot": hasDestSlot,
+			"items": rows,
+		}}, nil
 }
