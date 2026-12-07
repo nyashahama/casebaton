@@ -1,8 +1,8 @@
 // Recovery gate management after a database restore (FR-13).
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../data/store';
-import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
-import { field, OperationForm, Referenced, words } from './operation-ui';
+import { Btn, Card, Empty, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { field, OperationForm, Referenced, words, ZonedTime } from './operation-ui';
 
 type RecoveryReview = {
   reviewId: string;
@@ -16,11 +16,6 @@ type RecoveryState = {
   generation: number;
   effectsFenced: boolean;
   reviews: RecoveryReview[];
-};
-
-const nowLocal = () => {
-  const now = new Date(Date.now() - 60_000);
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 
 export function LiveRecovery() {
@@ -62,11 +57,11 @@ export function LiveRecovery() {
           <Card>
             <OperationForm label="Scan journal markers" onSubmit={async (values) => {
               const res = await api.post<{ pendingReviews: number }>('/recovery/reviews',
-                { commonPoint: new Date(field(values, 'commonPoint')).toISOString() }, state.generation);
+                { commonPoint: field(values, 'commonPoint') }, state.generation);
               setStatus(`Journal scanned. ${res.pendingReviews} review(s) pending.`);
               load();
             }}>
-              <Field label="Common restore point"><input name="commonPoint" type="datetime-local" required defaultValue={nowLocal()} /></Field>
+              <ZonedTime label="Common restore point" name="commonPoint" withSeconds />
             </OperationForm>
           </Card>
         </Section>
