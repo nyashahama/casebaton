@@ -9,7 +9,7 @@ export GOTOOLCHAIN := go$(shell awk '/^go / {print $$2}' go.mod)
 # Ignore any Go workspace above this checkout.
 export GOWORK := off
 
-.PHONY: help setup build run sql app-sql stop test test-go test-docs test-api test-staff-browser staff staff-accounts staff-samples handbook workspace
+.PHONY: help setup build run sql app-sql stop test test-go test-docs test-api test-backup-restore test-staff-browser staff staff-accounts staff-samples handbook workspace
 
 # List the targets with their one-line descriptions.
 help:
@@ -24,6 +24,7 @@ setup: ## Check native tools and install pinned Python, Go and npm dependencies
 	go mod verify
 	npm --prefix staffweb ci --ignore-scripts --no-audit --no-fund
 	npm --prefix workspace ci --ignore-scripts --no-audit --no-fund
+	npm --prefix workspace/tools/openapi ci --ignore-scripts --no-audit --no-fund
 
 # Stamp the Git commit in worktrees too. Add -dirty when the checkout has local changes.
 build: staffweb/dist/index.html staffweb/dist/workspace/index.html ## Build bin/casebaton-migrate and bin/casebaton-staff
@@ -63,13 +64,12 @@ stop: ## Stop this checkout's database and keep its data
 	$(PYTHON) tools/dev_db.py stop
 
 # Build the migration binary for the schema checks and use fresh test clusters.
-test: build ## Run every check: vet, Go, browser unit, schema, claims, protocol and docs
+test: test-api ## Run API contracts, vet, Go, workspace tests, schema, protocol and docs
 	go vet -tags staffui -mod=readonly ./...
 	npm --prefix staffweb test
 	node --test workspace/test/*.test.mjs
 	$(PYTHON) tools/dev_db.py test-go
 	$(PYTHON) tools/check_schema.py
-	$(PYTHON) tools/check_staff.py
 	$(PYTHON) tools/check_claims.py
 	$(PYTHON) tools/check_protocol.py
 	$(MAKE) --no-print-directory test-docs
@@ -89,8 +89,14 @@ handbook: ## Rebuild docs/handbook.html and the diagrams after editing a chapter
 test-staff-browser: build ## Recover a lost save reply in Chrome
 	$(PYTHON) tools/check_staff.py --browser
 
-test-api: build ## Prove every API route over loopback HTTP and print observed statuses
+test-api: build ## Check every staff API route and observed response against OpenAPI
+	npm --prefix workspace run check:api
+	workspace/node_modules/.bin/tsc --noEmit -p workspace/tsconfig.json
+	$(PYTHON) -m unittest discover -s tools -p 'test_openapi_contract.py'
 	$(PYTHON) tools/check_staff.py --contracts
+
+test-backup-restore: build ## Restore encrypted PostgreSQL backups and reconcile lost effects locally
+	$(PYTHON) tools/check_backup_restore.py
 
 # Every role's workspace on fictional records, with no backend.
 workspace: ## Run the standalone workspace demo with no backend

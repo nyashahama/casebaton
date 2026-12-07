@@ -13,7 +13,7 @@ digraph Containers {
 
     caddy   [label="Caddy reverse proxy\nHTTPS TLS 1.3 · zstd/gzip", fillcolor="#f4f6f6", color="#393939"];
     staff   [label="casebaton-staff (Go 1.26, loopback 127.0.0.1:8090)\nEmbedded React UI · /v1 API · OIDC sessions\n3 workers: import · offer-expiry · email outbox", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
-    migrate [label="casebaton-migrate (Go 1.26, one-shot)\nMigrations 001–023 · grant_runtime · provision", fillcolor="#eeeeee", color="#393939"];
+    migrate [label="casebaton-migrate (Go 1.26, one-shot)\nMigrations 001–024 · grant_runtime · provision", fillcolor="#eeeeee", color="#393939"];
     db      [label="PostgreSQL 18.6 (network_mode: none)\n80 tables · 2 views · forced RLS · btree_gist\nUnix socket only (/run/postgresql)", shape=cylinder, fillcolor="#ffffff"];
     journal [label="Independent booking effect journal\nWrite-once O_CREAT|O_EXCL markers\nRecovery generation (survives DB restore)", shape=cylinder, fillcolor="#f4f6f6", color="#393939"];
 

@@ -29,7 +29,7 @@ hospital may issue a new booking number each time while `operative_case.id` stay
   `booking_move`, `offer_person_claim`, `offer_resource_claim`, and `delivery_attempt` also
   block `DELETE`.
 
-## Records (80 tables and 2 views across migrations `001`–`023`)
+## Records (80 tables and 2 views across migrations `001`–`024`)
 
 | Domain group | Tables / views | Identity & key constraints | Authoritative source |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@ hospital may issue a new booking number each time while `operative_case.id` stay
 | **Outcomes, finance & reports** (12) | `operative_register_entry`, `operative_register_revision`, `case_displacement`, `slot_disposition`, `finance_posting`, `finance_reversal_balance`, `finance_settlement`, `finance_query`, `reporting_cohort`, `reporting_cohort_session`, `reporting_cohort_case`, `report_run`, `report_measure` *(13)* | `operative_register_entry(facility, epoch, namespace, operation_ref)` unique; `finance_reversal_balance.remaining_minor >= 0`; `reporting_cohort.defined_at < analysis_cutoff_at`; `report_run` chained revisions | Operative register & finance ledger; frozen reporting cohorts |
 | **Delivery, audit & governance** (12) | `command_receipt`, `audit_event`, `inbox_event`, `outbox_event`, `delivery_attempt`, `outcome_discrepancy`, `restricted_export`, `retention_rule`, `rights_request`, `legal_hold`, `erasure_suppression`, `release_record`, `recovery_gate`, `recovery_review` *(14)* | `command_receipt(facility, principal, operation, idempotency_key)` unique; `inbox_event(facility, source, consumer, event_key)` unique; `recovery_gate(facility, generation)` PK | CaseBaton transactional governance + hospital information officer |
 
-*(Exact count: 13 + 11 + 8 + 17 + 4 + 13 + 14 = **80 tables** + **2 views** `funding_worklist` and `opening_review`, plus **71 functions** across `db/migrations/001`–`023`.)*
+*(Exact count: 13 + 11 + 8 + 17 + 4 + 13 + 14 = **80 tables** + **2 views** `funding_worklist` and `opening_review`, plus **71 functions** across `db/migrations/001`–`024`.)*
 
 ## Entity relationships
 
@@ -96,7 +96,7 @@ erDiagram
 
 ## PostgreSQL 18 schema guarantees
 
-**The authoritative DDL lives in `db/migrations/001`–`023` + [db/grant_runtime.sql](../../db/grant_runtime.sql).**
+**The authoritative DDL lives in `db/migrations/001`–`024` + [db/grant_runtime.sql](../../db/grant_runtime.sql).**
 Verified on every `make test` by `tools/check_schema.py` (6 SQL test suites in `db/tests/`,
 two-client races in `tools/schema_races.py`, `pg_dump -Fc` / `pg_restore` with per-table
 SHA-256 checksum parity), `tools/check_claims.py`, and `TestQueriesMatchSchema` (preparing
@@ -158,7 +158,7 @@ Case `D`, the tuple is `(F1, D, funding, booking, B17)` → task `T1`.
 
 ## Existing data and migrations
 
-- **Forward-only hash-checked migrations:** `db/migrations/NNN_lowercase_name.sql` (`001`–`023`),
+- **Forward-only hash-checked migrations:** `db/migrations/NNN_lowercase_name.sql` (`001`–`024`),
   embedded in `casebaton-migrate` (`db/embed.go`). `internal/migrate.Apply` acquires
   advisory lock `0x434153454241544f`, verifies every previously applied filename and
   SHA-256 digest against `public.schema_migrations`, executes pending SQL inside quoted

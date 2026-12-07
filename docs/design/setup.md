@@ -69,7 +69,7 @@ Reference host: non-root Linux (Ubuntu 26.04.1 LTS amd64) with `git`, `make`,
    random DB passwords, `journal/generation = 1`, `deploy/.env` and template `secrets/site.json`).
 3. Populate `deploy/.env`, `deploy/secrets/oidc_client_secret`, optional `smtp_password`,
    and approved `deploy/secrets/site.json`.
-4. Run `docker compose -f deploy/compose.yaml run --rm setup` (applies migrations `001`–`023`,
+4. Run `docker compose -f deploy/compose.yaml run --rm setup` (applies migrations `001`–`024`,
    `grant_runtime.sql`, and provisions the facility in `R0` shadow mode).
 5. Run `docker compose -f deploy/compose.yaml up -d --build` and verify OIDC + MFA sign-in
    at `https://<domain>/`.

@@ -1,7 +1,7 @@
 # 14 Domain contract (invariants, error codes, transitions and math)
 
 CaseBaton enforces its pure domain rules across two cooperating layers: PostgreSQL 18
-constraints/triggers/functions (`db/migrations/001`–`023`) and pure validation/orchestration
+constraints/triggers/functions (`db/migrations/001`–`024`) and pure validation/orchestration
 logic inside `internal/staff/{core,sources,cases,offers,outcomes,admin}`. Every rule below
 is verified by `db/tests/*.sql`, `tools/check_claims.py`, `tools/check_protocol.py`, and
 `internal/staff/*_test.go`.

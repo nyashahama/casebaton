@@ -145,7 +145,7 @@ Append-only table (`keep_history` trigger; `casebaton_app` has `INSERT` only, re
 via `SECURITY DEFINER read_audit()` requiring `view_audit`). Records every command commit
 (linked by `command_id` & `correlation_id`), sensitive read, invitation acceptance,
 background offer expiry, AND every `403`/`404` access denial (committed in a separate
-transaction `s.auditDenied` after main rollback). Keys/session IDs are hashed with SHA-256
+transaction `s.auditDenied` after main rollback). The response and JSON service log share the server-generated `audit_event.request_id`. Keys/session IDs are hashed with SHA-256
 (`core/audit.go`) so raw user inputs and scheme refs never enter audit logs.
 
 ## Secure development practices (NIST SSDF SP 800-218)

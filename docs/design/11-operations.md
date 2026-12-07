@@ -37,13 +37,35 @@ reached the hospital before the database stopped or rolled back.
 
 ## Monitoring, duty signals and logging
 
-Logs are structured plain-text lines containing ONLY route pattern and error type or
-PostgreSQL `SQLSTATE` (`server.go:130-136`) — **never** request bodies, cookies, patient
-IDs, scheme references or email addresses.
+The staff process emits one JSON record per HTTP request. `X-Request-ID` is a fresh
+server-generated UUID. The record includes the facility code, matched route template,
+status, elapsed milliseconds and, after authentication, the staff UUID. Failures may
+include a stable code, SQLSTATE or Go error type. Restrict access to these records.
+Bodies, raw URLs, cookies, names, patient references and email addresses stay out of
+service logs. A client that disconnects before its response is logged with
+`outcome=client_disconnected` and no HTTP status. Authorized investigators can join the ID to `audit_event.request_id`
+even when each retry refers to the same command.
+
+Caddy checks `GET /readyz` every ten seconds. Readiness checks that staff can read the current journal generation and that the
+runtime database role can read the configured facility within two seconds. A valid
+recovery fence keeps the service available for reconciliation. `GET /livez` checks
+the process. The private service listener serves three Prometheus gauges at
+`GET /internal/metrics`. The public Caddy route denies access to that path. From the
+Compose host, run the following command with the configured site hostname.
+
+```sh
+docker compose -f deploy/compose.yaml exec -T caddy wget -qO- \
+  --header 'Host: theatre.example.org' http://127.0.0.1:8090/internal/metrics
+```
+
+`casebaton_outbox_waiting` counts this facility's due email jobs and expired leases.
+`casebaton_outbox_oldest_waiting_seconds` measures from creation and returns zero
+for an empty queue. `casebaton_outbox_quarantined` counts failed jobs awaiting
+operator intervention. Delayed retries join the waiting count when they become due.
 
 | Signal | Immediate owner | Action / alert threshold |
 | --- | --- | --- |
-| Service liveness (`GET /` / synthetic monitor) | Platform operator | Alert on 2 consecutive probe failures during staffed hours |
+| Service liveness (`GET /livez`) and readiness (`GET /readyz`) | Platform operator | Alert on 2 consecutive probe failures during staffed hours |
 | HTTP 5xx rate / `SQLSTATE` error logs | Platform operator | Alert > 1% over 5 min; investigate DB or journal health |
 | `source_issue` count, stale `source_observation` age, rejected `roster_import` | Site integration owner / theatre clerk | Isolate bad export, keep last published revision live, resolve missing rows or conflicts |
 | Count & oldest age of `booking_move` in `unknown` / `conflict` | Theatre lead / hospital booker | Prioritise by time to session cutoff; verify both ends in hospital; carry explicitly across shift handover (`POST /handover`) |
@@ -68,6 +90,8 @@ IDs, scheme references or email addresses.
 | Database restored to earlier timestamp | Operator bumps `journal/generation`; old sessions `401`; `EffectsFenced = true` blocks offers/moves/contact | Supervisor reconciles all orphan markers via `UC22` |
 
 ## Backups and disaster recovery
+
+Install the backup schedule and run the fresh-cluster drill using the [backup and restore runbook](../backup-restore.md).
 
 | Asset | Backup mechanism | Retention | Protection |
 | --- | --- | --- | --- |
@@ -110,7 +134,7 @@ schedule:
    unsafe second offers across all 20 states, while weakened variants (`release_on_timeout`,
    `empty_means_rejected`) find immediate counterexamples.
 3. **Schema, 6 SQL suites, two-client races & dump/restore (`tools/check_schema.py`, `tools/schema_races.py`):**
-   exercises migrations `001`–`023`, `grant_runtime.sql`, concurrent first publications,
+   exercises migrations `001`–`024`, `grant_runtime.sql`, concurrent first publications,
    5-field task contention, stale funding CAS, and `pg_dump`/`pg_restore` SHA-256 table parity.
 4. **Go, HTTP contract & browser E2E (`make test-go`, `make test-api`, `make test-staff-browser`):**
    proves ≥ 250 prepared SQL queries, package boundaries, all 77 routes over loopback HTTP
