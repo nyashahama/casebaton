@@ -17,12 +17,27 @@ TOOLS = ROOT / "tools"
 # Each entry sets the chapter's link ID, source file and name in the contents.
 CHAPTERS = [
     ("overview", "docs/overview.md", "Overview"),
-    ("booking-protocol", "docs/design/booking-protocol.md", "Booking protocol"),
-    ("service", "docs/design/service.md", "Service and workstations"),
-    ("list-and-funding", "docs/design/list-and-funding.md", "List imports and funding checks"),
-    ("architecture", "docs/design/architecture.md", "System architecture"),
-    ("records", "docs/design/records.md", "Records and invariants"),
-    ("interfaces", "docs/design/interfaces.md", "Interfaces and contracts"),
+    ("design-index", "docs/design/README.md", "Design v2.0 index"),
+    ("01-context", "docs/design/01-context.md", "01 · Context and scope"),
+    ("02-use-cases", "docs/design/02-use-cases.md", "02 · Use cases and stories"),
+    ("03-quality", "docs/design/03-quality.md", "03 · Quality attributes"),
+    ("04-feasibility", "docs/design/04-feasibility.md", "04 · Feasibility and evaluation"),
+    ("05-architecture", "docs/design/05-architecture.md", "05 · Architecture and ADRs"),
+    ("06-data", "docs/design/06-data.md", "06 · Data model"),
+    ("07-rules", "docs/design/07-rules.md", "07 · Domain rules and protocol"),
+    ("08-interfaces", "docs/design/08-interfaces.md", "08 · Interfaces and contracts"),
+    ("09-interaction", "docs/design/09-interaction.md", "09 · Interaction and workspaces"),
+    ("10-security", "docs/design/10-security.md", "10 · Security, privacy and safety"),
+    ("11-operations", "docs/design/11-operations.md", "11 · Operations and verification"),
+    ("12-events", "docs/design/12-events.md", "12 · Events, receipts and audit"),
+    ("13-flows", "docs/design/13-flows.md", "13 · Flows and sequences"),
+    ("14-domain", "docs/design/14-domain.md", "14 · Domain specifications"),
+    ("15-jobs", "docs/design/15-jobs.md", "15 · Background jobs and workers"),
+    ("16-web", "docs/design/16-web.md", "16 · Web service implementation"),
+    ("17-frontend", "docs/design/17-frontend.md", "17 · Frontend implementation"),
+    ("18-runtime", "docs/design/18-runtime.md", "18 · Runtime and test harness"),
+    ("repo-layout", "docs/design/repo-layout.md", "Repository layout"),
+    ("setup", "docs/design/setup.md", "Site setup and qualification"),
     ("requirements", "docs/requirements.md", "Functional requirements"),
     ("api", "docs/api/README.md", "Staff API"),
     ("api-lists", "docs/api/lists-and-sources.md", "API: lists and sources"),
@@ -34,16 +49,10 @@ CHAPTERS = [
     ("api-outcomes", "docs/api/outcomes-and-reports.md", "API: outcomes and reports"),
     ("api-recovery", "docs/api/recovery-and-export.md", "API: recovery and export"),
     ("api-site", "docs/api/site-administration.md", "API: site administration and email"),
-    ("reporting-method", "docs/design/reporting-method.md", "Reporting method"),
     ("facility-setup", "docs/facility-setup.md", "Run a single facility"),
-    ("access-safety", "docs/design/access-safety.md", "Access and clinical safety"),
-    ("operations", "docs/design/operations.md", "Deployment and operations"),
-    ("evaluation", "docs/design/evaluation.md", "Evaluation and delivery"),
-    ("decisions", "docs/design/decisions.md", "Architecture decisions"),
     ("development", "DEVELOPMENT.md", "Developer workflow"),
     ("contributing", "CONTRIBUTING.md", "Contributing"),
     ("database", "db/README.md", "Database schema"),
-    ("verification", "docs/design/verification.md", "Verification and risks"),
     ("sources", "docs/design/sources.md", "Source notes"),
     ("glossary", "docs/glossary.md", "Glossary"),
 ]
@@ -86,8 +95,8 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
         anchors.add(key)
     elif target.is_file() and target.suffix == ".svg":
         link.set(attr, data_url("image/svg+xml", target.read_bytes()))
-    elif target.is_file() and target.suffix in {".py", ".sql"}:
-        # Keep the source bytes and filename when a reader downloads the example.
+    elif target.is_file() and target.suffix in {".py", ".sql", ".yaml"}:
+        # Keep the source bytes and filename when a reader downloads the example or contract.
         link.set(attr, data_url("text/plain;charset=utf-8", target.read_bytes()))
         link.set("download", target.name)
     else:

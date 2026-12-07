@@ -1,0 +1,30 @@
+digraph Deployment {
+  graph [rankdir=LR, bgcolor="white", pad=0.24, nodesep=0.36, ranksep=0.52, fontname="DejaVu Sans", compound=true];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=10.8, fontcolor="#191919", margin="0.16,0.10"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.3, arrowsize=0.7];
+
+  internet [label="Hospital workstations\nHTTPS :443", fillcolor="#f4f6f6", color="#393939"];
+
+  subgraph cluster_net {
+    label="Shared network namespace (service:caddy)"; fontname="DejaVu Sans"; fontsize=11; color="#555555"; style="rounded,dashed"; margin=14;
+    caddy [label="caddy:2\nPorts 80, 443/tcp+udp\nAuto TLS · encode zstd gzip", fillcolor="#f4f6f6"];
+    staff [label="casebaton-staff\ndistroless/static-debian12\n127.0.0.1:8090 · non-root UID\nPGUSER=casebaton_app", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+    caddy -> staff [label="127.0.0.1:8090"];
+  }
+
+  subgraph cluster_isolated {
+    label="Zero-network isolation (network_mode: none)"; fontname="DejaVu Sans"; fontsize=11; color="#555555"; style="rounded,dashed"; margin=14;
+    pg    [label="postgres:18-bookworm\n--auth-local=scram-sha-256\n--auth-host=reject\n./data/postgres", shape=cylinder];
+    setup [label="casebaton-setup (one-shot)\nPGUSER=casebaton_owner\nmigrate · grant · provision", fillcolor="#eeeeee"];
+    setup -> pg [label="/run/postgresql\nUnix socket", style=dashed];
+  }
+
+  journal [label="Independent storage\n./data/journal (0700)\ngeneration + markers", shape=cylinder, fillcolor="#f4f6f6", color="#393939"];
+  secrets [label="./secrets/* (0600)\npgpass · oidc · smtp · site.json", shape=note, fillcolor="#f4f6f6", color="#393939"];
+
+  internet -> caddy [label="TLS"];
+  staff -> pg [label="/run/postgresql\nshared Unix socket"];
+  staff -> journal [label="/srv/journal (rw)"];
+  secrets -> staff [style=dotted, label="/run/secrets (ro)"];
+  secrets -> setup [style=dotted, label="/run/secrets (ro)"];
+}

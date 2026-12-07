@@ -29,7 +29,7 @@ Run `make stop` when finished. The next `make run` reopens the same data. Each w
 | Target | What it proves |
 | --- | --- |
 | `make test-go` | Go unit and integration tests, including the staff API workflows against a prepared rehearsal database, every staff query prepared against the migrated schema, and the import direction between the staff packages |
-| `make test-docs` | The API index matches the registered routes, every local link and anchor resolves, and `docs/handbook.html` is current |
+| `make test-docs` | The API index and OpenAPI 3.1 contract match all registered routes, every local link and anchor resolves, all nine diagrams match their `.dot` sources, and `docs/handbook.html` is current |
 | `make test-api` | Every route answers a signed-in synthetic workflow over loopback HTTP, and every route refuses a signed-out request from the running binary |
 | `make test-staff-browser` | A lost save reply in Chrome is recovered through its receipt, and a revoked grant hides the saved reference |
 | `make test` | Go vet, the staffweb unit tests, `test-go`, the schema and role checks, two-client races, a dump and restore, the claim and protocol models and `test-docs` |
@@ -71,7 +71,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | PostgreSQL server and client | 18.6 with `btree_gist` | Run migrations, enforce overlapping resource claims, dump and restore a database. On the reference host, install `postgresql-18` and `postgresql-client-18`. |
 | Python | 3.14.4 with `venv` and pip | Manage local databases, run the verification scripts and render the handbook. |
 | Python-Markdown | 3.10.2 | Render the handbook. The wheel and its SHA-256 appear in `requirements-dev.txt`. |
-| Graphviz and DejaVu Sans | 14.1.2 and 2.37 | Reproduce the four diagrams. The reference host supplies `graphviz` and `fonts-dejavu-core`. |
+| Graphviz and DejaVu Sans | 14.1.2 and 2.37 | Reproduce the nine diagrams. The reference host supplies `graphviz` and `fonts-dejavu-core`. |
 | pgx | v5.10.0 | Connect Go’s `database/sql` to PostgreSQL. `go.mod` and `go.sum` record the dependency graph and hashes. |
 
 ## Where a change belongs
@@ -86,7 +86,7 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | `Makefile`, `tools/dev_db.py`, `tools/check_schema.py` | The development tooling maintainer owns the build, checkout-local database and disposable test clusters. |
 | `docs/`, `tools/render_handbook.py`, `tools/check_docs.py` | Edit the chapter or diagram source with the domain it describes, in the same pull request as the change. Run `make handbook` to regenerate `docs/handbook.html` and the diagrams. |
 
-Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in `internal/staff/doc.go` lists the packages, walks through a request and gives the direction imports may run, and `internal/staff/routes.go` lists every route by workflow. A package that needs another package's records uses its read model or asks that package to make the change. Keep transport and browser code outside the domain writes. [Module boundaries](docs/design/architecture.md#containers-and-trust-boundaries) · [Database guide](db/README.md)
+Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in `internal/staff/doc.go` lists the packages, walks through a request and gives the direction imports may run, and `internal/staff/routes.go` lists every route by workflow. A package that needs another package's records uses its read model or asks that package to make the change. Keep transport and browser code outside the domain writes. [Module boundaries](docs/design/05-architecture.md#components) · [Database guide](db/README.md)
 
 ## Branches, review and migrations
 

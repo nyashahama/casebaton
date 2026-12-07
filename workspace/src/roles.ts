@@ -1,4 +1,4 @@
-// What each role's workspace holds. Access follows design/access-safety.md:
+// What each role's workspace holds. Access follows docs/design/10-security.md:
 // a role sees the cases its duty needs and nothing wider.
 import { usePath } from './router';
 import { person } from './data/seed';

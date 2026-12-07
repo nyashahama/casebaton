@@ -4,7 +4,7 @@ Publish the hospital's theatre list, find source and session IDs, resolve source
 
 ## Publish a theatre list
 
-Send `POST /imports` with the source's `import_list` grant and a multipart form containing `manifest` (JSON) and `roster` (CSV). In a browser, append the roster as its original `File`, or as a `Blob` built from the exact bytes used for the manifest's SHA-256 digest. A string form field can change the line endings and produce `digest_mismatch`. The roster accepts `booked`, `cancelled` and `deferred`. [Manifest and roster fields](../design/list-and-funding.md#what-the-clerk-uploads)
+Send `POST /imports` with the source's `import_list` grant and a multipart form containing `manifest` (JSON) and `roster` (CSV). In a browser, append the roster as its original `File`, or as a `Blob` built from the exact bytes used for the manifest's SHA-256 digest. A string form field can change the line endings and produce `digest_mismatch`. The roster accepts `booked`, `cancelled` and `deferred`. [Manifest and roster fields](../design/08-interfaces.md#file-contract-v1-full-session-theatre-list-post-imports)
 
 A `202` means the service saved the upload. Poll the returned `statusUrl` until `state` is `published` or `rejected`. A rejected revision leaves the last published list in place. Recover the submission with `Command-Operation: import_list`.
 

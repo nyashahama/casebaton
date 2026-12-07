@@ -12,7 +12,7 @@ You need Linux, Go, Node, PostgreSQL 18 and Python 3. `make setup` checks the ex
 
 ```sh
 make setup     # install pinned dependencies
-make staff     # build, start a local database and serve http://127.0.0.1:8090/staff
+make staff     # build, start a local database and serve http://127.0.0.1:8090/
 make test      # run every check on disposable databases (about two minutes)
 ```
 
@@ -23,7 +23,7 @@ make test      # run every check on disposable databases (about two minutes)
 ```
 browser ── workspace/ (React) ─► casebaton-staff (Go) ──► PostgreSQL
                                    │  staff API, list-import worker,
-                                   │  offer-expiry worker
+                                   │  offer-expiry worker, outbox email worker
                                    └► booking journal on independent storage
 casebaton-migrate (Go) ── applies db/migrations and provisions a facility
 ```
@@ -33,7 +33,7 @@ casebaton-migrate (Go) ── applies db/migrations and provisions a facility
 - **Every command is idempotent and versioned.** A lost reply can be recovered by its key, and a stale write is refused rather than merged.
 - **The hospital record wins.** CaseBaton never assumes a booking changed. Staff confirm it by reading both ends of the move back from the hospital.
 
-[System architecture](docs/design/architecture.md) · [Architecture decisions](docs/design/decisions.md)
+[Design v2.0 index](docs/design/README.md) · [System architecture](docs/design/05-architecture.md) · [Architecture decisions](docs/design/05-architecture.md#decision-records)
 
 ## Repository map
 
@@ -56,10 +56,10 @@ casebaton-migrate (Go) ── applies db/migrations and provisions a facility
 
 | If you want to… | Read |
 | --- | --- |
-| Understand the problem and the design | [Overview](docs/overview.md), then the [booking protocol](docs/design/booking-protocol.md) |
-| Build a client against the API | [Staff API](docs/api/README.md) |
+| Understand the problem and the design | [Overview](docs/overview.md), [Design v2.0 index](docs/design/README.md), then the [booking protocol](docs/design/07-rules.md) |
+| Build a client against the API | [Staff API](docs/api/README.md) and [OpenAPI 3.1 contract](docs/design/openapi.yaml) |
 | Change the code or schema | [Developer workflow](DEVELOPMENT.md), [Contributing](CONTRIBUTING.md) and the [database guide](db/README.md) |
-| Run it at a hospital | [Facility setup](docs/facility-setup.md) and [operations](docs/design/operations.md) |
+| Run it at a hospital | [Facility setup](docs/facility-setup.md), [site setup checklist](docs/design/setup.md) and [operations](docs/design/11-operations.md) |
 | Look up a term | [Glossary](docs/glossary.md) |
 
 The [documentation index](docs/README.md) lists every page. [docs/handbook.html](docs/handbook.html) is the same material as one offline page with diagrams. On GitHub, choose **Download raw file** and open it in a browser.

@@ -1,0 +1,22 @@
+digraph ImportFunding {
+  graph [rankdir=TB, bgcolor="white", pad=0.22, nodesep=0.34, ranksep=0.46, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11, fontcolor="#191919", margin="0.16,0.10"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.5, arrowsize=0.68];
+
+  rev7  [label="Rev 7 published · Session S11\nCase D (v3, DR4) · Funding task T1 open"];
+  rev8  [label="Clerk uploads Rev 8 (bad endsAt on row 2)\n202 Accepted → worker validates"];
+  rej8  [label="Rev 8 rejected (invalid_interval, record 2)\nPublished list STAYS Rev 7 · source_issue opened", fillcolor="#eeeeee", color="#262626"];
+  rev9  [label="Clerk uploads corrected Rev 9 (surgeon DR4 → DR5)\nPublished atomically · Case D advances v3 → v4\nTask T1 keeps its 5-field identity", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+  stale [label="Liaison saves old form (If-Match: \"3\")\n412 version_changed · 0 writes · reloads DR5 (v4)", fillcolor="#f4f6f6", color="#393939"];
+  save  [label="Liaison verifies APP-91 for DR5 + Monday\nPOST /cases/D/evidence (If-Match: \"4\", Idempotency-Key)\nCommits E2 + resolves T1 + Case D v5 + receipt + audit"];
+  lost  [label="HTTP reply drops after PostgreSQL commit", fillcolor="#eeeeee", color="#262626"];
+  recov [label="GET /command-receipt (same key + record_case_evidence)\nRe-checks current grant → returns saved v5 receipt\nNo duplicate E2 · clerk sees verified without APP-91"];
+
+  rev7 -> rev8;
+  rev8 -> rej8 [label="worker rejects"];
+  rej8 -> rev9 [label="corrected export"];
+  rev9 -> stale [label="liaison submits v3"];
+  stale -> save [label="reloads v4 + rechecks"];
+  save -> lost [label="network drop"];
+  lost -> recov [label="idempotent recovery"];
+}

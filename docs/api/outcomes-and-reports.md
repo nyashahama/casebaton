@@ -1,6 +1,6 @@
 # Outcomes and reports
 
-Record what actually happened in theatre and in the ledger, then freeze a cohort and prepare comparable staffed-session reports. The [reporting method](../design/reporting-method.md) explains the measures. Paths start after `/v1/facilities/{facility}`. The [API conventions](README.md) cover sign-in, idempotency, versions, errors and receipts.
+Record what actually happened in theatre and in the ledger, then freeze a cohort and prepare comparable staffed-session reports. The [reporting method](../design/04-feasibility.md#evaluation-and-baseline-method) and [report algebra](../design/14-domain.md#6-candidate-ranking-and-session-reportv3-algebra) explain the measures. Paths start after `/v1/facilities/{facility}`. The [API conventions](README.md) cover sign-in, idempotency, versions, errors and receipts.
 
 ## Record operative register and finance outcomes
 
@@ -60,7 +60,7 @@ The report includes the frozen cohort key, definition, date window, analysis cut
 - Data quality includes cases without a register outcome, unresolved move slots and facility-wide register or finance references still awaiting a link. The facility counts distinct references by kind and source epoch across witnessed records and recorded discrepancies.
 - Finance measures report settled collections and posted costs separately in the approved currency. A collection reversal reduces the total once both it and its original collection have settled. Settlement must be recorded and witnessed by the run's source cutoff. The policy controls the maturity lag in calendar days after the analysis cutoff. Immature postings and other currencies appear in coverage counts.
 
-New runs identify these calculations as `session-report/v3`. Saved v1 and v2 revisions retain their methods and measures. A new run can continue the same frozen cohort from its last saved v1 or v2 revision. See [Reporting method and pilot evidence](../design/reporting-method.md) for denominators, slot evidence and interpretation.
+New runs identify these calculations as `session-report/v3`. Saved v1 and v2 revisions retain their methods and measures. A new run can continue the same frozen cohort from its last saved v1 or v2 revision. See [Evaluation and baseline method](../design/04-feasibility.md#evaluation-and-baseline-method) and [Session report algebra](../design/14-domain.md#6-candidate-ranking-and-session-reportv3-algebra) for denominators, slot evidence and interpretation.
 
 The active site policy must define `reportingMinimumCellSize`, `reportingCurrency` and `reportingSettlementLagDays`. New synthetic rehearsals include policy values and supervisor grants. Report preparation needs a defined cohort.
 

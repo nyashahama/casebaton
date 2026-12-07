@@ -1,0 +1,53 @@
+digraph Packages {
+  graph [rankdir=TB, bgcolor="white", pad=0.24, nodesep=0.38, ranksep=0.56, fontname="DejaVu Sans"];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=11, fontcolor="#191919", margin="0.18,0.12"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9.5, arrowsize=0.72];
+
+  cmd_staff   [label="cmd/casebaton-staff\nFlags, OIDC/DB checks, HTTP server, 3 worker loops", fillcolor="#f4f6f6", color="#393939"];
+  cmd_migrate [label="cmd/casebaton-migrate\nCLI: up, provision, --version", fillcolor="#f4f6f6", color="#393939"];
+  migrate_pkg [label="internal/migrate + db/\nEmbedded 001–023 SQL, SHA-256 ledger", fillcolor="#eeeeee", color="#393939"];
+
+  staff    [label="internal/staff\nroutes.go · server.go · session.go · facility_login.go · command_receipt.go", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
+
+  outcomes [label="internal/staff/outcomes\nRegister, finance, slot dispositions,\ncohorts, reports, finance queries"];
+  offers   [label="internal/staff/offers\nOpenings, reserve, offers, moves,\njournal, contact, recovery, exports"];
+  admin    [label="internal/staff/admin\nMembers, invitations, audit,\nduty roster, handover, directory"];
+  cases    [label="internal/staff/cases\nWorklist, tasks, clinical review,\nreadiness & funding evidence, releases"];
+  sources  [label="internal/staff/sources\nVerified intake, CSV imports,\nsource issues, identity links, witnesses"];
+  outbox   [label="internal/staff/outbox\nTransactional email queue,\nwork-notice sweep, SMTP/Dir mailer"];
+
+  core     [label="internal/staff/core\nActor, BeginFacility, RunCommand, receipts,\naccess locks, audit, cursors, strict JSON", fillcolor="#eeeeee", color="#262626", penwidth=1.5];
+
+  {rank=same; cmd_staff; cmd_migrate}
+  {rank=same; outcomes; admin}
+  {rank=same; offers; sources; outbox}
+  {rank=same; cases; core}
+
+  cmd_migrate -> migrate_pkg;
+  cmd_staff -> staff;
+  cmd_staff -> sources [style=dashed, label="ProcessNextImport"];
+  cmd_staff -> offers [style=dashed, label="ExpireDueOffers\nOpenBookingJournal"];
+  cmd_staff -> outbox [style=dashed, label="QueueWorkNotices\nDeliverNextEmail"];
+
+  staff -> outcomes;
+  staff -> offers;
+  staff -> admin;
+  staff -> cases;
+  staff -> sources;
+  staff -> outbox;
+  staff -> core;
+
+  outcomes -> offers;
+  outcomes -> sources;
+  outcomes -> core;
+
+  offers -> cases;
+  offers -> core;
+
+  admin -> outbox;
+  admin -> core;
+
+  cases -> core;
+  sources -> core;
+  outbox -> core;
+}

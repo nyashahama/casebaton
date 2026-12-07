@@ -20,7 +20,7 @@ Open http://127.0.0.1:5180 and choose who to sign in as. Switch people from the 
 | Finance reviewer | `/finance` | Link ledger entries, raise queries, record former-slot dispositions |
 | Site administrator | `/admin` | Change grants, suspend or invite members, read the audit log |
 
-Roles see only what `design/access-safety.md` allows: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records.
+Roles see only what `docs/design/10-security.md` allows: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records.
 
 The type, colours, fonts, mark and icons are the marketing site's (`@site` points at `site/src`), so the product screens on the site and the workspaces are one design. The demo records live in `src/data/seed.ts`.
 

@@ -1,0 +1,61 @@
+digraph States {
+  graph [rankdir=LR, bgcolor="white", pad=0.22, nodesep=0.28, ranksep=0.45, fontname="DejaVu Sans", compound=true];
+  node [shape=box, style="rounded,filled", color="#262626", fillcolor="#ffffff", fontname="DejaVu Sans", fontsize=10.5, fontcolor="#191919", margin="0.14,0.09"];
+  edge [color="#343434", fontcolor="#343434", fontname="DejaVu Sans", fontsize=9, arrowsize=0.65];
+
+  subgraph cluster_opening {
+    label="Opening"; fontname="DejaVu Sans"; fontsize=11; color="#717171"; style="rounded,dashed"; margin=12;
+    op_staffed   [label="staffed", fillcolor="#1f2424", fontcolor="white"];
+    op_filled    [label="filled"];
+    op_withdrawn [label="withdrawn", fillcolor="#f4f6f6"];
+    op_staffed -> op_filled [label="move confirmed"];
+    op_staffed -> op_withdrawn [label="withdraw / superseded"];
+  }
+
+  subgraph cluster_import {
+    label="Roster Import"; fontname="DejaVu Sans"; fontsize=11; color="#717171"; style="rounded,dashed"; margin=12;
+    imp_recv [label="received", fillcolor="#1f2424", fontcolor="white"];
+    imp_pub  [label="published"];
+    imp_rej  [label="rejected", fillcolor="#f4f6f6"];
+    imp_recv -> imp_pub [label="valid full/delta"];
+    imp_recv -> imp_rej [label="problem_code + issue"];
+  }
+
+  subgraph cluster_task {
+    label="Work Task (5-field immutable key)"; fontname="DejaVu Sans"; fontsize=11; color="#717171"; style="rounded,dashed"; margin=12;
+    t_open [label="open", fillcolor="#1f2424", fontcolor="white"];
+    t_prog [label="in_progress"];
+    t_wait [label="awaiting_evidence"];
+    t_res  [label="resolved"];
+    t_wdr  [label="withdrawn", fillcolor="#f4f6f6"];
+    t_open -> t_prog [label="acknowledge"];
+    t_prog -> t_wait [label="await proof"];
+    t_open -> t_res [label="valid evidence"];
+    t_prog -> t_res [label="valid evidence"];
+    t_wait -> t_res [label="valid evidence"];
+    t_res -> t_open [label="facts/time invalidated", style=dashed];
+    t_open -> t_wdr [label="booking released"];
+    t_wdr -> t_open [label="reinstated", style=dashed];
+  }
+
+  subgraph cluster_departure {
+    label="Priority Departure (dual control)"; fontname="DejaVu Sans"; fontsize=11; color="#717171"; style="rounded,dashed"; margin=12;
+    dep_open [label="pending (v1)", fillcolor="#1f2424", fontcolor="white"];
+    dep_app  [label="approved (v2)\nconsumes on 1 offer"];
+    dep_dec  [label="declined (v2)", fillcolor="#f4f6f6"];
+    dep_open -> dep_app [label="other reviewer"];
+    dep_open -> dep_dec [label="other reviewer + note"];
+  }
+
+  subgraph cluster_outbox {
+    label="Outbox Email"; fontname="DejaVu Sans"; fontsize=11; color="#717171"; style="rounded,dashed"; margin=12;
+    ob_pend  [label="pending", fillcolor="#1f2424", fontcolor="white"];
+    ob_lease [label="leased (2m)"];
+    ob_done  [label="done"];
+    ob_quar  [label="quarantined", fillcolor="#eeeeee"];
+    ob_pend -> ob_lease [label="SKIP LOCKED"];
+    ob_lease -> ob_done [label="SMTP accepted"];
+    ob_lease -> ob_pend [label="fail <8 (n² min)\nor lease expired", style=dashed];
+    ob_lease -> ob_quar [label="8th failure"];
+  }
+}
