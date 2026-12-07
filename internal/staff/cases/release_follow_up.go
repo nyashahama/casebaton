@@ -12,7 +12,7 @@ import (
 
 const ReleaseFollowUpOperation = "record_release_follow_up"
 
-type releasedBooking struct {
+type ReleasedBooking struct {
 	BookingID, ObservationID, CaseID, SessionID string
 	Disposition, EpochID                        string
 }
@@ -96,8 +96,8 @@ func RecordReleaseFollowUp(r *http.Request, tx *sql.Tx, a core.Actor) (core.Repl
 	})
 }
 
-func LockReleasedBooking(r *http.Request, tx *sql.Tx, a core.Actor, bookingID, observationID string) (releasedBooking, error) {
-	booking := releasedBooking{BookingID: bookingID}
+func LockReleasedBooking(r *http.Request, tx *sql.Tx, a core.Actor, bookingID, observationID string) (ReleasedBooking, error) {
+	booking := ReleasedBooking{BookingID: bookingID}
 	ctx := r.Context()
 	// Take the session lock before locking the booking, in the same order as list publication.
 	err := tx.QueryRowContext(ctx, `

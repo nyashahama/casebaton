@@ -23,7 +23,7 @@ const (
 	maxImportRows     = 1000
 )
 
-type importManifest struct {
+type ImportManifest struct {
 	SchemaVersion int          `json:"schemaVersion"`
 	Kind          string       `json:"kind"`
 	Facility      string       `json:"facilityId"`
@@ -45,8 +45,8 @@ var importManifestFields = []string{
 }
 
 // Read exact field names so a repeated or wrongly cased field cannot change the intent.
-func ParseImportManifest(raw []byte) (importManifest, error) {
-	var manifest importManifest
+func ParseImportManifest(raw []byte) (ImportManifest, error) {
+	var manifest ImportManifest
 	invalid := errors.New("invalid v1 full-session manifest")
 	if !utf8.Valid(raw) {
 		return manifest, invalid
@@ -86,7 +86,7 @@ func ParseImportManifest(raw []byte) (importManifest, error) {
 	return manifest, nil
 }
 
-func ImportRequestDigest(manifest importManifest, fileDigest [sha256.Size]byte) [sha256.Size]byte {
+func ImportRequestDigest(manifest ImportManifest, fileDigest [sha256.Size]byte) [sha256.Size]byte {
 	normalized, _ := json.Marshal(manifest) // All fields are checked scalar values.
 	return sha256.Sum256(append(normalized, fileDigest[:]...))
 }
@@ -94,8 +94,8 @@ func ImportRequestDigest(manifest importManifest, fileDigest [sha256.Size]byte) 
 var errImportTooLarge = errors.New("import exceeds size limit")
 
 // Read exactly two parts and keep the roster bytes as uploaded.
-func readImportBody(r *http.Request) (importManifest, []byte, error) {
-	var manifest importManifest
+func readImportBody(r *http.Request) (ImportManifest, []byte, error) {
+	var manifest ImportManifest
 	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mediaType != "multipart/form-data" {
 		return manifest, nil, errors.New("expected multipart form data")
@@ -147,11 +147,11 @@ type importProblem struct {
 	Record int    `json:"record,omitempty"`
 	Field  string `json:"field,omitempty"`
 
-	candidate *importRow
+	candidate *ImportRow
 	bookingID string
 }
 
-type importRow struct {
+type ImportRow struct {
 	Record                 int
 	Booking, Case          string
 	Issuer, Person         string
@@ -166,7 +166,7 @@ var ImportCSVHeader = []string{
 }
 
 // Check the full UTF-8 file before any booking rows are written.
-func ParseImportRows(raw []byte, manifest importManifest) ([]importRow, *importProblem) {
+func ParseImportRows(raw []byte, manifest ImportManifest) ([]ImportRow, *importProblem) {
 	if !utf8.Valid(raw) {
 		return nil, &importProblem{Code: "invalid_encoding"}
 	}
@@ -176,7 +176,7 @@ func ParseImportRows(raw []byte, manifest importManifest) ([]importRow, *importP
 	if err != nil || !slices.Equal(header, ImportCSVHeader) || startsWithEmptyImportLine(raw) {
 		return nil, &importProblem{Code: "invalid_header", Record: 1}
 	}
-	rows := make([]importRow, 0, manifest.RowCount)
+	rows := make([]ImportRow, 0, manifest.RowCount)
 	seen := make(map[string]bool, manifest.RowCount)
 	for record := 2; ; record++ {
 		if startsWithEmptyImportLine(raw[reader.InputOffset():]) {
@@ -201,7 +201,7 @@ func ParseImportRows(raw []byte, manifest importManifest) ([]importRow, *importP
 			return nil, &importProblem{Code: "duplicate_booking", Record: record, Field: "bookingId"}
 		}
 		seen[fields[0]] = true
-		row := importRow{
+		row := ImportRow{
 			Record: record, Booking: fields[0], Case: fields[1], Issuer: fields[2], Person: fields[3],
 			Room: fields[4], Surgeon: fields[5], Procedure: fields[8], Side: fields[9], State: fields[10],
 		}

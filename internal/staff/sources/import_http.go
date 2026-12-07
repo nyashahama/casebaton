@@ -141,7 +141,7 @@ func ImportList(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 }
 
 // Reserve both the file ID and revision or attach to the exact earlier import.
-func reserveImport(ctx context.Context, tx *sql.Tx, a core.Actor, m importManifest, raw []byte,
+func reserveImport(ctx context.Context, tx *sql.Tx, a core.Actor, m ImportManifest, raw []byte,
 	digest [sha256.Size]byte, sourceID, epochID, sessionID string) (string, error) {
 	declared, _ := hex.DecodeString(m.SHA256) // The manifest validator checked the digest.
 	var importID string

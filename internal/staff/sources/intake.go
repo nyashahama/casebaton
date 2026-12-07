@@ -83,7 +83,7 @@ func (w intakeWrite) result(target string) core.CommandResult {
 }
 
 func (w intakeWrite) lockLinks(ctx context.Context, tx *sql.Tx, patientIssuer, patient, caseRef, booking string) error {
-	keys, err := json.Marshal([]importRow{{Issuer: patientIssuer, Person: patient, Case: caseRef, Booking: booking}})
+	keys, err := json.Marshal([]ImportRow{{Issuer: patientIssuer, Person: patient, Case: caseRef, Booking: booking}})
 	if err != nil {
 		return err
 	}

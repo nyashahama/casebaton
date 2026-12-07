@@ -113,13 +113,13 @@ func validateQueuedImport(ctx context.Context, tx *sql.Tx, job queuedImport) ([]
 	case !bytes.Equal(actual[:], job.digest) || !bytes.Equal(actual[:], job.declared):
 		return nil, &importProblem{Code: "digest_mismatch"}, nil
 	}
-	rows, issue := ParseImportRows(job.raw, importManifest{
+	rows, issue := ParseImportRows(job.raw, ImportManifest{
 		RowCount: job.rowCount, WindowStart: core.Instant{Time: job.start}, WindowEnd: core.Instant{Time: job.end},
 	})
 	if issue != nil {
 		// A fully identified bad row needs a booking hold. Otherwise hold the session.
 		if issue.candidate != nil {
-			linked, _, err := matchImportRows(ctx, tx, job, []importRow{*issue.candidate})
+			linked, _, err := matchImportRows(ctx, tx, job, []ImportRow{*issue.candidate})
 			if err != nil {
 				return nil, nil, err
 			}
@@ -140,7 +140,7 @@ func validateQueuedImport(ctx context.Context, tx *sql.Tx, job queuedImport) ([]
 }
 
 // Use the latest review of each key. A newer dispute hides the old verified link.
-func matchImportRows(ctx context.Context, tx *sql.Tx, job queuedImport, rows []importRow) ([]matchedImportRow, *importProblem, error) {
+func matchImportRows(ctx context.Context, tx *sql.Tx, job queuedImport, rows []ImportRow) ([]matchedImportRow, *importProblem, error) {
 	encoded, err := json.Marshal(rows)
 	if err != nil {
 		return nil, nil, err
