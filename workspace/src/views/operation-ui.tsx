@@ -18,13 +18,13 @@ export function Referenced({ label, name = 'reference' }: { label: string; name?
  * A date and time in the facility's zone. The picker shows wall-clock time; the form submits
  * the exact instant under `name`, so a browser in another zone still records the right moment.
  */
-export function ZonedTime({ label, name, hint, now = false, defaultValue, required = true }: {
-  label: string; name: string; hint?: ReactNode; now?: boolean; defaultValue?: string; required?: boolean;
+export function ZonedTime({ label, name, hint, now = false, defaultValue, required = true, withSeconds = false }: {
+  label: string; name: string; hint?: ReactNode; now?: boolean; defaultValue?: string; required?: boolean; withSeconds?: boolean;
 }) {
   const zone = useStore().api!.session.timeZone;
-  const [local, setLocal] = useState(() => defaultValue ? zonedLocal(defaultValue, zone) : now ? zonedLocal(Date.now(), zone) : '');
+  const [local, setLocal] = useState(() => defaultValue ? zonedLocal(defaultValue, zone, withSeconds) : now ? zonedLocal(Date.now(), zone, withSeconds) : '');
   return <Field label={label} hint={hint ?? `Facility time (${zone}).`}>
-    <input type="datetime-local" required={required} value={local} onChange={(event) => setLocal(event.target.value)} />
+    <input type="datetime-local" step={withSeconds ? 1 : undefined} required={required} value={local} onChange={(event) => setLocal(event.target.value)} />
     <input type="hidden" name={name} value={zonedInstant(local, zone)} />
   </Field>;
 }

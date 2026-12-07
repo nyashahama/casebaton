@@ -1,11 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../data/api';
 import type { CaseFacts } from '../data/live';
-import type { OpeningSummary } from '../data/operations';
+import { collect, type OpeningSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import type { Task } from '../data/types';
 import { Btn, Card, Check, Field, KV, Notice, Section } from '../ui/ui';
-import { ObservedAt, sentence } from './operation-ui';
+import { dateTime, ObservedAt, sentence } from './operation-ui';
+
+type ClinicalReview = NonNullable<NonNullable<Task['live']>['clinicalReview']>;
 
 export function LiveTaskActions({ task, evidence = true }: { task: Task; evidence?: boolean }) {
   const { api } = useStore();
@@ -14,15 +16,9 @@ export function LiveTaskActions({ task, evidence = true }: { task: Task; evidenc
   const [busy, setBusy] = useState(false);
   const [reason, setReason] = useState('');
   const [assignee, setAssignee] = useState('');
-  const [staffList, setStaffList] = useState<StaffOption[]>([]);
   const [loadedReview, setLoadedReview] = useState<ClinicalReview>();
 
   const details = task.live;
-  useEffect(() => {
-    if (!api || !details) return;
-    api.get<{ staff: StaffOption[] }>('/duty').then((d) => setStaffList(d.staff), () => setStaffList([]));
-  }, [api, details]);
-
   useEffect(() => {
     if (!api || !details || details.kind !== 'clinical_list_review' || details.clinicalReview) return;
     let active = true;
@@ -35,7 +31,6 @@ export function LiveTaskActions({ task, evidence = true }: { task: Task; evidenc
   if (!api || !details || !['open', 'in_progress', 'awaiting_evidence'].includes(task.state)) return null;
   const review = details.clinicalReview ?? loadedReview;
   const followUp = ['displacement_follow_up', 'patient_follow_up', 'move_follow_up', 'move_withdrawal_follow_up'].includes(details.kind);
-  const otherStaff = staffList.filter((s) => s.staffId !== api.session.staffId);
   const command = async (action: string, fields: Record<string, string> = {}) => {
     setBusy(true);
     setMessage('');
@@ -136,13 +131,16 @@ export function CaseEvidenceRecorder({ caseId, kind, bookingId, openingId, title
         validFrom: fields.from,
         validThrough: fields.through,
       };
-      await api.post(casePath + '/evidence', {
+      const saved = await api.post<{ caseVersion: number }>(casePath + '/evidence', {
         kind, status: fields.status,
         ...(facts.openingId ? { openingId: facts.openingId, openingVersion: facts.openingVersion }
           : facts.bookingId ? { bookingId: facts.bookingId } : {}),
         issuer: fields.issuer, sourceRef: fields.reference, observedAt: fields.observedAt,
         scope,
       }, facts.caseVersion);
+      setRead((current) => current && 'facts' in current && current.facts === facts
+        ? { facts: { ...facts, caseVersion: saved.caseVersion } }
+        : current);
       api.refresh();
       onSaved?.();
     }} />;
@@ -159,7 +157,13 @@ export function CaseVerificationPanel({ caseId, bookingId, fixedOpeningId, allow
   const [target, setTarget] = useState<string>(fixedOpeningId ? `opening:${fixedOpeningId}` : bookingId ? 'booking' : '');
   useEffect(() => {
     if (!api || fixedOpeningId) return;
-    api.get<{ items: OpeningSummary[] }>('/openings').then((page) => setOpenings(page.items), () => setOpenings([]));
+    let active = true;
+    collect<OpeningSummary>(api, '/openings').then((items) => {
+      if (active) setOpenings(items);
+    }, () => {
+      if (active) setOpenings([]);
+    });
+    return () => { active = false; };
   }, [api, fixedOpeningId]);
   if (!api || !permittedKinds.length) return null;
   const activeKind = permittedKinds.some((k) => k.kind === kind) ? kind : permittedKinds[0].kind;
@@ -193,8 +197,8 @@ export function CaseVerificationPanel({ caseId, bookingId, fixedOpeningId, allow
       </div>
     </Card>
     {(selectedOpening || selectedBooking || (effectiveTarget === 'case' && activeKind !== 'funding')) ? (
-      <CaseEvidenceRecorder caseId={caseId} kind={activeKind} bookingId={selectedBooking} openingId={selectedOpening}
-        title={`${words(activeKind)} evidence`} onSaved={onSaved} />
+      <CaseEvidenceRecorder key={effectiveTarget} caseId={caseId} kind={activeKind} bookingId={selectedBooking} openingId={selectedOpening}
+        title={`${sentence(activeKind)} evidence`} onSaved={onSaved} />
     ) : <Notice tone="info">No staffed opening is currently available for this unbooked case.</Notice>}
   </Section>;
 }
@@ -242,7 +246,11 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
         ['Procedure and side', `${facts.procedure} · ${facts.side}`],
         ...(funding ? [['Plan', facts.planId ?? '—'] as [string, string]] : []),
       ]} />
-      {result && <Notice tone={result.ok ? 'ok' : 'risk'}>{result.content} {stale && <Btn onClick={onReview}>Review updated booking</Btn>}</Notice>}
+      {result && <Notice tone={result.ok ? 'ok' : 'risk'}>
+        {result.content}
+        {stale && <Btn onClick={onReview}>Review updated booking</Btn>}
+        {result.ok && <Btn onClick={onReview}>Record another check</Btn>}
+      </Notice>}
       <div className="form-row">
         <Field label="Source issuer"><input name="issuer" required placeholder={funding ? 'SCHEME1' : 'theatre'} /></Field>
         <Field label="Source record reference"><input name="reference" required /></Field>

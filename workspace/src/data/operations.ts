@@ -6,6 +6,12 @@ type Page<T> = { items: T[]; nextCursor: string | null };
 export type OpeningSummary = {
   openingId: string; sessionId: string; state: string; version: number; startsAt: string; usableUntil: string;
 };
+export type ReleasedBooking = {
+  bookingId: string; bookingObservationId: string; caseId: string; caseLabel: string; disposition: string;
+  sessionRef: string; startsAt: string; endsAt: string; observedAt: string;
+  followUpTaskId: string | null; followUpState: string | null; followUpOwnerName: string | null; openingState: string | null;
+};
+export type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
 export type OfferSummary = {
   offerId: string; caseId: string; openingId: string; state: string; version: number; expiresAt: string;
 };
@@ -46,6 +52,10 @@ export type ContactDetail = MoveDetail & {
   permissionId?: string; attemptId?: string; attemptOwnerStaffId?: string; outcome?: string;
   instruction?: { channel: string; verifiedChannelRef: string; startsAt: string; endsAt: string; usableUntil: string };
 };
+export function recordContactOutcome(contact: ContactDetail, result: Partial<ContactDetail>): ContactDetail {
+  return { ...contact, nextReviewAt: undefined, ...result, instruction: undefined, reason: undefined, contactStatus: 'outcome_recorded' };
+}
+
 export type SourceSummary = {
   sourceId: string; sourceRef: string; activeEpochId: string | null; activeEpochKey: string | null;
   sessions: { sessionId: string; sessionRef: string; startsAt: string; endsAt: string; roomRef: string; providerRef: string | null }[];
@@ -66,6 +76,8 @@ export type OpeningDetailRecord = {
 
 export type OperationsData = {
   openings?: OpeningSummary[];
+  releases?: ReleasedBooking[];
+  pharmacyCases?: PharmacyCaseRef[];
   opening?: OpeningDetailRecord;
   offers?: OfferSummary[];
   moves?: MoveSummary[];
@@ -90,16 +102,21 @@ async function allowed<T>(read: () => Promise<T>, ignore: number[] = [403]): Pro
   }
 }
 
-async function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
-  const page = first ?? await api.get<Page<T>>(path);
+async function collectPages<T>(read: (cursor: string) => Promise<Page<T>>, first?: Page<T>): Promise<T[]> {
+  const page = first ?? await read('');
   const items = [...page.items];
   let cursor = page.nextCursor;
   while (cursor) {
-    const next = await api.get<Page<T>>(`${path}${path.includes("?") ? "&" : "?"}cursor=${encodeURIComponent(cursor)}`);
+    const next = await read(cursor);
     items.push(...next.items);
     cursor = next.nextCursor;
   }
   return items;
+}
+
+export function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
+  const separator = path.includes('?') ? '&' : '?';
+  return collectPages((cursor) => api.get(cursor ? `${path}${separator}cursor=${encodeURIComponent(cursor)}` : path), first);
 }
 
 export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', id]: string[]): Promise<Partial<State>> {
@@ -142,6 +159,17 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
           .items.filter((item) => item.openingId === id));
       }
     }
+  }
+
+  if (role === 'manager' && ['', 'releases'].includes(page) && canOperate(api, 'record_release_follow_up')) {
+    load('releases', () => collect(api, '/released-bookings'));
+  }
+  if (role === 'pharmacy' && page === '' && canOperate(api, 'verify_resources')) {
+    load('pharmacyCases', () => collectPages(async (cursor) => {
+      const path = cursor ? `/workspace?after=${encodeURIComponent(cursor)}` : '/workspace';
+      const page = await api.get<{ cases: PharmacyCaseRef[]; nextCursor: string }>(path);
+      return { items: page.cases.map(({ id, label, procedure, side, bookingId }) => ({ id, label, procedure, side, bookingId })), nextCursor: page.nextCursor };
+    }));
   }
 
   if (['clerk', 'manager', 'booker'].includes(role)) {

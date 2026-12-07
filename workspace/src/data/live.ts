@@ -1,7 +1,7 @@
 import type { WorkspaceAPI } from './api';
 import { ApiError } from './api';
 import { DAY } from './time';
-import type { Case, ReleasedBooking, Role, Session, State, Task, TaskKind } from './types';
+import type { Case, Role, Session, State, Task, TaskKind } from './types';
 
 type DirectoryCase = {
   id: string; label: string; procedure: string; side: string; priority: string; practice: string;
@@ -68,12 +68,10 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
 
   const detailId = rest[0] === 'tasks' ? rest[1] : '';
   const taskState = rest[0] === 'done' ? 'closed' : rest[0] === 'worklist' ? 'all' : 'open';
-  const releasedBookings: ReleasedBooking[] = [];
   const [directory, tasks, detail] = await Promise.all([
     role !== 'pharmacy' && capabilities.includes('view_case')
       ? allPages<DirectoryCase>(async (cursor) => {
-        const page = await api.get<{ cases: DirectoryCase[]; releasedBookings?: ReleasedBooking[]; nextCursor: string }>(`/workspace?after=${encodeURIComponent(cursor)}`);
-        if (!cursor && page.releasedBookings) releasedBookings.push(...page.releasedBookings);
+        const page = await api.get<{ cases: DirectoryCase[]; nextCursor: string }>(`/workspace?after=${encodeURIComponent(cursor)}`);
         return { items: page.cases, nextCursor: page.nextCursor };
       }) : [],
     capabilities.includes('manage_task') ? allPages<TaskRow>((cursor) =>
@@ -83,7 +81,6 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       throw error;
     }) : undefined,
   ]);
-  state.releasedBookings = releasedBookings;
 
   const sessions = new Map<string, Session>();
   for (const row of directory) {

@@ -1,6 +1,6 @@
 import { navigate } from '../router';
 import { LiveAudit, LiveMembers } from './admin-live';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useStore } from '../data/store';
 import { dayLabel, dayTime, greeting, longDay, rand, time, when } from '../data/time';
 import type { Capability, FinanceState, Member, RegisterEntry, Role, Task } from '../data/types';
@@ -102,16 +102,10 @@ export function Requests() {
   );
 }
 
-type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
-
 function PharmacyResourceRecorder() {
-  const { api } = useStore();
-  const [cases, setCases] = useState<PharmacyCaseRef[]>([]);
+  const { state } = useStore();
+  const cases = state.operations?.pharmacyCases ?? [];
   const [caseId, setCaseId] = useState('');
-  useEffect(() => {
-    if (!api) return;
-    api.get<{ cases: PharmacyCaseRef[] }>('/workspace').then((page) => setCases(page.cases), () => setCases([]));
-  }, [api]);
   const chosen = cases.find((c) => c.id === caseId);
   return <Section title="Verify resources for a booking or staffed opening" note="Case reference, procedure and side only. Patient details stay restricted.">
     <Card>

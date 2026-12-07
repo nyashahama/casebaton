@@ -3,6 +3,7 @@ import { canOperate, createScreenedOffer, type OpeningCandidate, type OfferSumma
 import { useStore } from '../data/store';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { CaseVerificationPanel } from './task-actions';
 import { dateTime, field, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 export function LiveOpenings() {
@@ -89,34 +90,42 @@ export function LiveOpeningDetail({ id }: { id: string }) {
           {candidates?.holdReason && <Notice tone="warn">{sentence(candidates.holdReason)}</Notice>}
           {candidates && !candidates.offersEnabled && <Notice>Offers are paused for this facility.</Notice>}
           {requestError && <Notice tone="risk">{requestError}</Notice>}
-          {candidates === undefined ? <Empty title="Candidate screening is unavailable for this account" /> :
+          {candidatesError ? <Notice tone="warn">{candidatesError}</Notice> :
+            candidates === undefined ? <Empty title="Candidate screening is unavailable for this account" /> :
             candidates.items.length === 0 ? <Empty title="No candidates to screen" /> :
-            <div className="rows">{candidates.items.map((candidate, index) => <div key={candidate.caseId} className="row cand">
-              <span className="cand-rank num">{index + 1}</span>
-              <span className="row-main">
-                <strong>{candidate.caseLabel}</strong>
-                <small>{sentence(candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : candidate.priority)}</small>
-                {!!candidate.requests?.length && <small>Requested: {candidate.requests.map((request) =>
-                  `${words(request.kind)} from ${request.ownerName} by ${showDate(request.dueAt)}`).join(' · ')}</small>}
-              </span>
-              {(() => {
-                const departure = departureFor(candidate);
-                if (canOffer && candidate.originObservationId && (first?.caseId === candidate.caseId || departure?.decision === 'approved')) {
-                  return <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>;
-                }
-                if (departure && !departure.decision) return <Pill tone="warn">Priority review pending</Pill>;
-                if (departure?.decision === 'declined') return <Pill tone="plain" >Review declined</Pill>;
-                if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
-                  return <Btn size="sm" onClick={() => ask(candidate)}>Ask to offer out of order</Btn>;
-                }
-                const unrequested = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
-                if (canOperate(api!, 'create_offer') && unrequested.length) {
-                  return <Btn size="sm" onClick={() => void requestEvidence(candidate)}>Request {unrequested.map(words).join(', ')}</Btn>;
-                }
-                if (candidate.requests?.length) return <Pill tone="info">Evidence requested</Pill>;
-                return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
-              })()}
-            </div>)}</div>}
+            <div className="rows">{candidates.items.map((candidate, index) => {
+              const departure = departureFor(candidate);
+              const canVerify = canVerifyAny && !candidate.eligible && opening?.state === 'staffed';
+              return <div key={candidate.caseId} className="row cand">
+                <span className="cand-rank num">{index + 1}</span>
+                <span className="row-main">
+                  <strong>{candidate.caseLabel}</strong>
+                  <small>{sentence(candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : candidate.priority)}</small>
+                  {departure?.decision === 'declined' && departure.decisionNote && <small>Review declined: {departure.decisionNote}</small>}
+                  {!!candidate.requests?.length && <small>Requested: {candidate.requests.map((request) =>
+                    `${words(request.kind)} from ${request.ownerName} by ${showDate(request.dueAt)}`).join(' · ')}</small>}
+                </span>
+                <div className="actions">
+                  {canVerify && <Btn size="sm" variant="ghost" onClick={() => verify(candidate)}>Verify</Btn>}
+                  {(() => {
+                    if (canOffer && candidate.eligible && candidate.originObservationId && (first?.caseId === candidate.caseId || departure?.decision === 'approved')) {
+                      return <Btn size="sm" variant="primary" onClick={() => select(candidate)}>Offer</Btn>;
+                    }
+                    if (departure && !departure.decision) return <Pill tone="warn">Priority review pending</Pill>;
+                    if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
+                      return <Btn size="sm" onClick={() => ask(candidate)}>{departure?.decision === 'declined' ? 'Ask again' : 'Ask to offer out of order'}</Btn>;
+                    }
+                    if (departure?.decision === 'declined') return <Pill tone="plain">Review declined</Pill>;
+                    const unrequested = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
+                    if (canOperate(api!, 'create_offer') && unrequested.length) {
+                      return <Btn size="sm" onClick={() => void requestEvidence(candidate)}>Request {unrequested.map(words).join(', ')}</Btn>;
+                    }
+                    if (candidate.requests?.length) return <Pill tone="info">Evidence requested</Pill>;
+                    return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
+                  })()}
+                </div>
+              </div>;
+            })}</div>}
         </Section>
       </div>
       {(candidates || opening) && <aside className="split-side"><Card>

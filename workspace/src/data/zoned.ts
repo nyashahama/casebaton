@@ -10,19 +10,20 @@ const wallClock = (instant: number, timeZone: string) => {
   return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
 };
 
-/** The ISO instant for a wall-clock value (YYYY-MM-DDTHH:mm) in the given zone, or '' when it is blank or invalid. */
+/** The ISO instant for a wall-clock value (YYYY-MM-DDTHH:mm[:ss]) in the given zone, or '' when it is blank or invalid. */
 export function zonedInstant(local: string, timeZone: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(local);
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(local);
   if (!match) return '';
-  const [year, month, day, hour, minute] = match.slice(1).map(Number);
-  const wanted = Date.UTC(year, month - 1, day, hour, minute);
+  const [year, month, day, hour, minute] = match.slice(1, 6).map(Number);
+  const second = Number(match[6] ?? 0);
+  const wanted = Date.UTC(year, month - 1, day, hour, minute, second);
   // Correct the guess by the zone's offset, twice so a guess across a daylight-saving change settles.
   let instant = wanted;
   for (let i = 0; i < 2; i++) instant += wanted - wallClock(instant, timeZone);
   return Number.isNaN(instant) ? '' : new Date(instant).toISOString();
 }
 
-/** The wall-clock value (YYYY-MM-DDTHH:mm) for an instant in the given zone, for a date-time input. */
-export function zonedLocal(instant: string | number | Date, timeZone: string) {
-  return new Date(wallClock(new Date(instant).getTime(), timeZone)).toISOString().slice(0, 16);
+/** The wall-clock value (YYYY-MM-DDTHH:mm[:ss]) for an instant in the given zone, for a date-time input. */
+export function zonedLocal(instant: string | number | Date, timeZone: string, withSeconds = false) {
+  return new Date(wallClock(new Date(instant).getTime(), timeZone)).toISOString().slice(0, withSeconds ? 19 : 16);
 }

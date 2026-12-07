@@ -69,3 +69,42 @@ test('handles filled or closed opening candidates gracefully and loads contact a
   assert.equal(moveData?.move?.state, 'confirmed');
   assert.equal(moveData?.contact?.contactStatus, 'ready_for_verification');
 });
+
+test('pharmacy verification can select cases beyond the first directory page', async () => {
+  const paths = [];
+  const api = {
+    session: { capabilities: ['verify_resources'] },
+    async get(path) {
+      paths.push(path);
+      if (path === '/workspace') return { cases: [{ id: 'one' }], nextCursor: 'cursor+/=' };
+      if (path === '/workspace?after=cursor%2B%2F%3D') return { cases: [{ id: 'two' }], nextCursor: '' };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations } = await loadOperations(api, 'pharmacy', []);
+  assert.deepEqual(operations?.pharmacyCases?.map(({ id }) => id), ['one', 'two']);
+  assert.equal(paths.length, 2);
+});
+
+test('the manager release queue follows the dedicated released-bookings cursor', async () => {
+  const api = {
+    session: { capabilities: ['record_release_follow_up'] },
+    async get(path) {
+      if (path === '/released-bookings') return { items: [{ bookingId: 'one' }], nextCursor: 'cursor+/' };
+      if (path === '/released-bookings?cursor=cursor%2B%2F') return { items: [{ bookingId: 'two' }], nextCursor: null };
+      throw new Error(`unexpected ${path}`);
+    },
+  };
+  const { operations } = await loadOperations(api, 'manager', ['releases']);
+  assert.deepEqual(operations?.releases?.map(({ bookingId }) => bookingId), ['one', 'two']);
+});
+
+test('saving a contact outcome immediately discards the one-time instructions', async () => {
+  const { recordContactOutcome } = await import('../src/data/operations.ts');
+  const active = { instruction: { usableUntil: '2026-12-08T11:00:00Z' }, contactStatus: 'authorised', version: 2 };
+  const updated = recordContactOutcome(active, { outcome: 'not_reached', version: 3, nextReviewAt: '2026-12-08T11:30:00Z' });
+  assert.equal(updated.instruction, undefined);
+  assert.equal(updated.contactStatus, 'outcome_recorded');
+  assert.equal(updated.version, 3);
+  assert.equal(updated.nextReviewAt, '2026-12-08T11:30:00Z');
+});

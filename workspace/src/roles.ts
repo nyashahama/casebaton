@@ -35,7 +35,7 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
     blurb: 'Releases staffed time, assigns duty and reviews departures from priority order.',
     nav: [
       { to: '', label: 'Today', icon: 'home' },
-      { to: '/releases', label: 'Releases', icon: 'calendar', count: (s) => s.releasedBookings?.filter((r) => !r.hasOpening).length ?? s.openings.filter((o) => o.state === 'reported').length, needs: ['approve_opening', 'withdraw_opening', 'record_release_follow_up'] },
+      { to: '/releases', label: 'Releases', icon: 'calendar', count: (s) => s.operations?.releases?.filter((r) => !r.openingState).length ?? s.openings.filter((o) => o.state === 'reported').length, needs: ['approve_opening', 'withdraw_opening', 'record_release_follow_up'] },
       { to: '/duty', label: 'Duty and handover', icon: 'users' },
       { to: '/reviews', label: 'Priority reviews', icon: 'flag', count: (s) => s.overrides.filter((o) => o.state === 'open').length, needs: ['review_priority_departure'] },
       { to: '/reports', label: 'Reports', icon: 'chart', needs: reporting },
