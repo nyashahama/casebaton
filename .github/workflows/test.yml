@@ -1,0 +1,55 @@
+# Run every check on each pull request and on main, on the reference platform.
+#
+# The job runs inside Ubuntu 26.04, whose packages match the pinned PostgreSQL, Python,
+# Graphviz and font versions in DEVELOPMENT.md. PostgreSQL refuses to run as root, so the
+# checks run as an unprivileged user, exactly as `make setup` and `make test` run locally.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container: ubuntu:26.04
+    env:
+      THEATRE_PG_BIN: /usr/lib/postgresql/18/bin
+    steps:
+      - name: Install the native tools
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            ca-certificates git make python3 python3.14-venv postgresql-18 postgresql-client-18 \
+            graphviz fontconfig fonts-dejavu-core
+          useradd --create-home ci
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Pin npm
+        run: npm install --global "$(node -p 'require("./staffweb/package.json").packageManager')"
+
+      - name: Set up and run every check
+        run: |
+          chown -R ci "$GITHUB_WORKSPACE"
+          runuser -u ci -- env PATH="$PATH" HOME=/home/ci THEATRE_PG_BIN="$THEATRE_PG_BIN" \
+            sh -c 'git config --global --add safe.directory "$PWD" && make setup && make test'

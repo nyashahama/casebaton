@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/nyashahama/casebaton/internal/staff/offers"
 )
 
 func TestOpeningRecoveryFencesOldSessionsAndLostEffects(t *testing.T) {
@@ -28,7 +29,7 @@ func TestOpeningRecoveryFencesOldSessionsAndLostEffects(t *testing.T) {
 	if err := os.WriteFile(gen, []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := OpenBookingJournal(dir)
+	journal, err := offers.OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

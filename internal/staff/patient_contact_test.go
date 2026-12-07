@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nyashahama/casebaton/internal/staff/offers"
 )
 
 func patientContactPath(t *testing.T, admin, runtime *sql.DB) string {
@@ -56,7 +58,7 @@ func patientContactJournalDir(t *testing.T) string {
 
 func patientContactJournalSite(t *testing.T, dir string) Site {
 	t.Helper()
-	journal, err := OpenBookingJournal(dir)
+	journal, err := offers.OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,13 +109,13 @@ func TestOpeningPatientContactIsOneTimeAndRecordsWitnessResult(t *testing.T) {
 	restarted := staffTestRequestForSite(t, runtime, "clerk", patientContactJournalSite(t, dir))
 	for _, replay := range []struct {
 		reply  *httptest.ResponseRecorder
-		status int
+		Status int `json:"-"`
 	}{
 		{clerk("POST", path, body, "\"3\"", "authorise", ""), 201},
 		{restarted("POST", path, body, "\"3\"", "second-key", ""), 201},
 		{restarted("GET", "/command-receipt", "", "", "authorise", "authorise_patient_contact"), 200},
 	} {
-		data := patientContactTestResult(t, replay.reply, replay.status)
+		data := patientContactTestResult(t, replay.reply, replay.Status)
 		if data["contactStatus"] != "verify_contact_record" || data["attemptId"] != attempt || data["instruction"] != nil ||
 			strings.Contains(replay.reply.Body.String(), "verified-phone") {
 			t.Fatalf("retry or receipt exposed contact details: %v", data)

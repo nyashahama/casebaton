@@ -32,7 +32,8 @@ def main():
     check("npm", output("npm", "--version"), manager.removeprefix("npm@"))
     # Read the same Go version that the Makefile uses for builds.
     go = re.search(r"^go (\S+)$", (ROOT / "go.mod").read_text(), re.MULTILINE)
-    check("Go", output("go", "env", "GOVERSION"), "go" + go[1])
+    # Read stdout only: the first run prints "go: downloading ..." on stderr while it fetches the toolchain.
+    check("Go", subprocess.check_output(["go", "env", "GOVERSION"], text=True).strip(), "go" + go[1])
     print(output(postgres_bin() / "postgres", "--version"), flush=True)
     # The rendered diagrams depend on the Graphviz version and the font.
     dot = output("dot", "-V")

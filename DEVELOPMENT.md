@@ -28,13 +28,17 @@ Run `make stop` when finished. The next `make run` reopens the same data. Each w
 
 | Target | What it proves |
 | --- | --- |
-| `make test-go` | Go unit and integration tests, including the staff API workflows against a prepared rehearsal database |
+| `make test-go` | Go unit and integration tests, including the staff API workflows against a prepared rehearsal database, every staff query prepared against the migrated schema, and the import direction between the staff packages |
 | `make test-docs` | The API index matches the registered routes, every local link and anchor resolves, and `docs/handbook.html` is current |
 | `make test-api` | Every route answers a signed-in synthetic workflow over loopback HTTP, and every route refuses a signed-out request from the running binary |
 | `make test-staff-browser` | A lost save reply in Chrome is recovered through its receipt, and a revoked grant hides the saved reference |
 | `make test` | Go vet, the staffweb unit tests, `test-go`, the schema and role checks, two-client races, a dump and restore, the claim and protocol models and `test-docs` |
 
 Go tests that need a database skip themselves when run with plain `go test ./...`. Use the make targets, which create the clusters and set the variables those tests need.
+
+The make targets call small Python scripts in `tools/` because the checks need things Go tests do not provide: a private PostgreSQL server per run, databases copied from a prepared template, the rehearsal's sign-ins and sample lists, a running staff binary and a browser. The scripts use only the standard library, plus Python-Markdown for the handbook. The checks themselves stay in Go and SQL beside the code they prove.
+
+Every pull request runs `make setup` and `make test` in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is `.github/workflows/test.yml`.
 
 ## Run the staff rehearsal
 
@@ -75,13 +79,14 @@ On the reference distribution the native packages are `git`, `make`, `python3.14
 | Path | Who owns the change |
 | --- | --- |
 | `cmd/casebaton-migrate/`, `internal/migrate/`, `db/embed.go` | The release maintainer owns the command, embedded migration set and migration ledger. |
-| `cmd/casebaton-staff/`, `internal/staff/`, `staffweb/` | The staff workflow maintainer owns the local server, scoped API, upload worker and browser screens. |
+| `cmd/casebaton-staff/`, `internal/staff/` (server, routes, sign-in), `internal/staff/core/`, `staffweb/`, `workspace/` | The staff workflow maintainer owns the server, the endpoint plumbing, the workers and the browser screens. |
+| `internal/staff/admin/`, `sources/`, `cases/`, `offers/`, `outcomes/`, `outbox/` | The maintainer of the matching domain below owns each package's endpoints, as for its tables. |
 | `db/migrations/`, `db/grant_runtime.sql` | The domain maintainer owns each table’s writes. Access and site policy owns staff grants. Hospital observations owns published lists. Cases and readiness owns tasks and evidence. Offers and moves owns patient and resource claims. Outcomes owns the register and ledger. Audit and delivery owns receipts, audit and work dispatch. The database guide maps these to files. |
 | `db/tests/`, `tools/schema_races.py` | The maintainer changing a rule owns the example that proves it. Shared fixtures contain synthetic records. |
 | `Makefile`, `tools/dev_db.py`, `tools/check_schema.py` | The development tooling maintainer owns the build, checkout-local database and disposable test clusters. |
 | `docs/`, `tools/render_handbook.py`, `tools/check_docs.py` | Edit the chapter or diagram source with the domain it describes, in the same pull request as the change. Run `make handbook` to regenerate `docs/handbook.html` and the diagrams. |
 
-Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in `internal/staff/doc.go` walks through a request, and `internal/staff/routes.go` lists every route by workflow. A module that needs another module's records uses its read model or asks that module to make the change. Keep transport and browser code outside the domain writes. [Module boundaries](docs/design/architecture.md#containers-and-trust-boundaries) · [Database guide](db/README.md)
+Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in `internal/staff/doc.go` lists the packages, walks through a request and gives the direction imports may run, and `internal/staff/routes.go` lists every route by workflow. A package that needs another package's records uses its read model or asks that package to make the change. Keep transport and browser code outside the domain writes. [Module boundaries](docs/design/architecture.md#containers-and-trust-boundaries) · [Database guide](db/README.md)
 
 ## Branches, review and migrations
 

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/offers"
 )
 
 func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
@@ -28,7 +30,7 @@ func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
 	// Reopen the same journal for the new server. No process memory survives the retry.
 	openBooker := func() staffTestSender {
 		t.Helper()
-		journal, err := OpenBookingJournal(root)
+		journal, err := offers.OpenBookingJournal(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -83,7 +85,7 @@ func TestBookingJournalPreservesAnOrphanMarker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root, "generation"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	first, err := OpenBookingJournal(root)
+	first, err := offers.OpenBookingJournal(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +94,7 @@ func TestBookingJournalPreservesAnOrphanMarker(t *testing.T) {
 	if err != nil || !fresh || ref == "" {
 		t.Fatalf("first marker: %q %t %v", ref, fresh, err)
 	}
-	restored, err := OpenBookingJournal(root)
+	restored, err := offers.OpenBookingJournal(root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +198,7 @@ func waitingHandoffBooker(t *testing.T, runtime *sql.DB) staffTestSender {
 	if err := os.WriteFile(filepath.Join(dir, "generation"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := OpenBookingJournal(dir)
+	journal, err := offers.OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

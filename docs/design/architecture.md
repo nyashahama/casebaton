@@ -23,16 +23,16 @@ The patient speaks to an authorised staff member through the hospital’s existi
 
 Ship one application release with two Go process types. The web process uses `net/http` to serve the staff app, manage the OIDC session and handle the existing `/v1` API. The worker handles imports, deadlines, reconciliation and reports. Both use the same Go domain packages and PostgreSQL. The owning package uses `database/sql` with the pgx driver. It binds the facility to a transaction and runs all command writes through that same `sql.Tx`. The independent write-once journal records possible external actions and survives a restore of PostgreSQL. [Go transactions](https://go.dev/doc/database/execute-transactions) · [pgx driver](https://pkg.go.dev/github.com/jackc/pgx/v5/stdlib)
 
-| Boundary inside the application | Owns writes to | Interface to the rest of the system |
-| --- | --- | --- |
-| Access and site policy | Memberships, scoped grants, delegated duties and versioned site policy | Resolve staff identity, active facility, care scope and permitted action. Check again on every command |
-| Hospital observations | Source namespaces, identity links, imports, sessions and booking projections | Admit a verified revision, mark feeds stale, expose the last comparable observation. Other modules request reconciliation rather than editing the projection |
-| Cases and readiness | Episodes, assignment, evidence, readiness tasks and patient follow-up | Evaluate requirements for one proposed booking context. Return missing, conflicting or expired facts with owners |
-| Offers and moves | Openings, reserve consent, offers, interval and person claims, moves and external attempts | Handle eligibility, response, execution and reconciliation in a transaction with the required guard checks |
-| Outcomes | Register links, dispositions, replacement chains, ledger facts and reporting cohorts | Link actual completions and receipts. Compute site-level measures from versioned observations |
-| Audit and delivery | Access audit, command receipts, inbox, outbox and delivery attempts | Persist changes atomically, dispatch after commit, record delivery/reconciliation and provide restricted review |
+| Boundary inside the application | Go package | Owns writes to | Interface to the rest of the system |
+| --- | --- | --- | --- |
+| Access and site policy | `admin` | Memberships, scoped grants, delegated duties and versioned site policy | Resolve staff identity, active facility, care scope and permitted action. Check again on every command |
+| Hospital observations | `sources` | Source namespaces, identity links, imports, sessions and booking projections | Admit a verified revision, mark feeds stale, expose the last comparable observation. Other modules request reconciliation rather than editing the projection |
+| Cases and readiness | `cases` | Episodes, assignment, evidence, readiness tasks and patient follow-up | Evaluate requirements for one proposed booking context. Return missing, conflicting or expired facts with owners |
+| Offers and moves | `offers` | Openings, reserve consent, offers, interval and person claims, moves and external attempts | Handle eligibility, response, execution and reconciliation in a transaction with the required guard checks |
+| Outcomes | `outcomes` | Register links, dispositions, replacement chains, ledger facts and reporting cohorts | Link actual completions and receipts. Compute site-level measures from versioned observations |
+| Audit and delivery | `core`, `outbox` | Access audit, command receipts, inbox, outbox and delivery attempts | Persist changes atomically, dispatch after commit, record delivery/reconciliation and provide restricted review |
 
-A module owns its tables and exposes operations to other modules. One database lets the offers module check effective readiness, acquire claims and record a receipt together. Read views may join across modules after the same access policy is applied. Source adapters convert transport details to a small set of observations and commands. They cannot change clinical rules, eligibility, move states or accounting logic. [Modular application reference](https://spring.io/projects/spring-modulith)
+The Go packages sit under `internal/staff/`, and `core` holds the actor, grant, audit and command code they all share. Imports run one way, toward `core`: `outcomes` may use `offers` and `sources`, `offers` may use `cases`, and `TestPackageBoundaries` fails on any other direction. A module owns its tables and exposes operations to other modules. One database lets the offers module check effective readiness, acquire claims and record a receipt together. Read views may join across modules after the same access policy is applied. Source adapters convert transport details to a small set of observations and commands. They cannot change clinical rules, eligibility, move states or accounting logic. [Modular application reference](https://spring.io/projects/spring-modulith)
 
 ## Staff browser
 

@@ -482,6 +482,7 @@ Content-Type: application/json
 <thead>
 <tr>
 <th>Boundary inside the application</th>
+<th>Go package</th>
 <th>Owns writes to</th>
 <th>Interface to the rest of the system</th>
 </tr>
@@ -489,37 +490,43 @@ Content-Type: application/json
 <tbody>
 <tr>
 <td>Access and site policy</td>
+<td><code>admin</code></td>
 <td>Memberships, scoped grants, delegated duties and versioned site policy</td>
 <td>Resolve staff identity, active facility, care scope and permitted action. Check again on every command</td>
 </tr>
 <tr>
 <td>Hospital observations</td>
+<td><code>sources</code></td>
 <td>Source namespaces, identity links, imports, sessions and booking projections</td>
 <td>Admit a verified revision, mark feeds stale, expose the last comparable observation. Other modules request reconciliation rather than editing the projection</td>
 </tr>
 <tr>
 <td>Cases and readiness</td>
+<td><code>cases</code></td>
 <td>Episodes, assignment, evidence, readiness tasks and patient follow-up</td>
 <td>Evaluate requirements for one proposed booking context. Return missing, conflicting or expired facts with owners</td>
 </tr>
 <tr>
 <td>Offers and moves</td>
+<td><code>offers</code></td>
 <td>Openings, reserve consent, offers, interval and person claims, moves and external attempts</td>
 <td>Handle eligibility, response, execution and reconciliation in a transaction with the required guard checks</td>
 </tr>
 <tr>
 <td>Outcomes</td>
+<td><code>outcomes</code></td>
 <td>Register links, dispositions, replacement chains, ledger facts and reporting cohorts</td>
 <td>Link actual completions and receipts. Compute site-level measures from versioned observations</td>
 </tr>
 <tr>
 <td>Audit and delivery</td>
+<td><code>core</code>, <code>outbox</code></td>
 <td>Access audit, command receipts, inbox, outbox and delivery attempts</td>
 <td>Persist changes atomically, dispatch after commit, record delivery/reconciliation and provide restricted review</td>
 </tr>
 </tbody>
 </table>
-</div><p>A module owns its tables and exposes operations to other modules. One database lets the offers module check effective readiness, acquire claims and record a receipt together. Read views may join across modules after the same access policy is applied. Source adapters convert transport details to a small set of observations and commands. They cannot change clinical rules, eligibility, move states or accounting logic. <a href="https://spring.io/projects/spring-modulith">Modular application reference</a></p>
+</div><p>The Go packages sit under <code>internal/staff/</code>, and <code>core</code> holds the actor, grant, audit and command code they all share. Imports run one way, toward <code>core</code>: <code>outcomes</code> may use <code>offers</code> and <code>sources</code>, <code>offers</code> may use <code>cases</code>, and <code>TestPackageBoundaries</code> fails on any other direction. A module owns its tables and exposes operations to other modules. One database lets the offers module check effective readiness, acquire claims and record a receipt together. Read views may join across modules after the same access policy is applied. Source adapters convert transport details to a small set of observations and commands. They cannot change clinical rules, eligibility, move states or accounting logic. <a href="https://spring.io/projects/spring-modulith">Modular application reference</a></p>
 <h3 id="architecture--staff-browser">Staff browser</h3>
 <p>React and TypeScript render the worklist and case views. TanStack Router matches routes such as <code>/staff/f/{facility}/cases/{id}</code> when a clerk opens a link or refreshes it. Use opaque identifiers and keep names and clinical details out of URLs. Vite builds a static HTML shell and versioned assets. Go serves the shell on staff page routes and the assets from their own paths. The browser reads current case data from the same-origin API. API and login paths keep their own status codes and content types. <a href="https://tanstack.com/router/latest/docs/guide/path-params">TanStack Router path parameters</a> · <a href="https://vite.dev/guide/static-deploy.html">Vite static deployment</a></p>
 <p>Use the router for navigation. Fetch protected records for the active session, facility and view. Keep them in memory only while needed. Disable speculative loading of patient data. On logout or a facility change, clear the screen, discard scoped data, cancel outstanding reads and ignore late responses from the old context. On browser history restoration, revalidate the session and facility before displaying case data. Sensitive API responses use <code>Cache-Control: no-store</code>. A clerk explicitly submits each command with the server-issued resource version and the command’s idempotency key. After a lost reply, read the receipt and current move before offering another action. <a href="#interfaces">Staff API contract</a></p>
@@ -2498,7 +2505,7 @@ make test
 <tbody>
 <tr>
 <td><code>make test-go</code></td>
-<td>Go unit and integration tests, including the staff API workflows against a prepared rehearsal database</td>
+<td>Go unit and integration tests, including the staff API workflows against a prepared rehearsal database, every staff query prepared against the migrated schema, and the import direction between the staff packages</td>
 </tr>
 <tr>
 <td><code>make test-docs</code></td>
@@ -2519,6 +2526,8 @@ make test
 </tbody>
 </table>
 </div><p>Go tests that need a database skip themselves when run with plain <code>go test ./...</code>. Use the make targets, which create the clusters and set the variables those tests need.</p>
+<p>The make targets call small Python scripts in <code>tools/</code> because the checks need things Go tests do not provide: a private PostgreSQL server per run, databases copied from a prepared template, the rehearsal's sign-ins and sample lists, a running staff binary and a browser. The scripts use only the standard library, plus Python-Markdown for the handbook. The checks themselves stay in Go and SQL beside the code they prove.</p>
+<p>Every pull request runs <code>make setup</code> and <code>make test</code> in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is <code>.github/workflows/test.yml</code>.</p>
 <h3 id="development--run-the-staff-rehearsal">Run the staff rehearsal</h3>
 <p>Run <code>make setup</code> and <code>make staff</code>. Open <code>http://127.0.0.1:8090/</code>. In a second terminal run <code>make staff-accounts</code> for the passwords. Sign in as <code>clerk</code>. This local sign-in works only on a loopback address against the separate <code>casebaton_rehearsal</code> database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run <code>make staff STAFF_PORT=8091</code>.</p>
 <p>The rehearsal has one account for each workspace: <code>clerk</code>, <code>liaison</code>, <code>booker</code>, <code>supervisor</code>, <code>manager</code>, <code>surgeon</code>, <code>anaesthetist</code>, <code>pharmacy</code>, <code>finance</code> and <code>admin</code>. Staff email, such as an invitation sent from <strong>Members</strong>, is written to <code>.casebaton/mail/</code> as <code>.eml</code> files instead of being sent.</p>
@@ -2595,8 +2604,12 @@ make test
 <td>The release maintainer owns the command, embedded migration set and migration ledger.</td>
 </tr>
 <tr>
-<td><code>cmd/casebaton-staff/</code>, <code>internal/staff/</code>, <code>staffweb/</code></td>
-<td>The staff workflow maintainer owns the local server, scoped API, upload worker and browser screens.</td>
+<td><code>cmd/casebaton-staff/</code>, <code>internal/staff/</code> (server, routes, sign-in), <code>internal/staff/core/</code>, <code>staffweb/</code>, <code>workspace/</code></td>
+<td>The staff workflow maintainer owns the server, the endpoint plumbing, the workers and the browser screens.</td>
+</tr>
+<tr>
+<td><code>internal/staff/admin/</code>, <code>sources/</code>, <code>cases/</code>, <code>offers/</code>, <code>outcomes/</code>, <code>outbox/</code></td>
+<td>The maintainer of the matching domain below owns each package's endpoints, as for its tables.</td>
 </tr>
 <tr>
 <td><code>db/migrations/</code>, <code>db/grant_runtime.sql</code></td>
@@ -2616,7 +2629,7 @@ make test
 </tr>
 </tbody>
 </table>
-</div><p>Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in <code>internal/staff/doc.go</code> walks through a request, and <code>internal/staff/routes.go</code> lists every route by workflow. A module that needs another module's records uses its read model or asks that module to make the change. Keep transport and browser code outside the domain writes. <a href="#architecture--containers-and-trust-boundaries">Module boundaries</a> · <a href="#database">Database guide</a></p>
+</div><p>Each API route is one function that receives the request, a facility-scoped transaction and the signed-in actor. It checks current grants, does its reads and writes in that transaction and returns a reply that is sent only after commit. Commands save their result, receipt and audit event in the same transaction. The package overview in <code>internal/staff/doc.go</code> lists the packages, walks through a request and gives the direction imports may run, and <code>internal/staff/routes.go</code> lists every route by workflow. A package that needs another package's records uses its read model or asks that package to make the change. Keep transport and browser code outside the domain writes. <a href="#architecture--containers-and-trust-boundaries">Module boundaries</a> · <a href="#database">Database guide</a></p>
 <h3 id="development--branches-review-and-migrations">Branches, review and migrations</h3>
 <p>Branching, review, code conventions, migrations and the steps for adding an API route are in the <a href="#contributing">contributing guide</a>.</p>
 <h3 id="development--configuration-and-credentials">Configuration and credentials</h3>
@@ -2656,7 +2669,8 @@ make test
 <h3 id="contributing--code">Code</h3>
 <ul>
 <li>Format Go with <code>gofmt</code>. Return explicit errors and pass the request context to every database call.</li>
-<li>Keep each handler in the file for its workflow, such as <code>offer_*.go</code> or <code>move_*.go</code>. Put a helper that several workflows use in the shared file for its job: <code>request.go</code>, <code>access.go</code> or <code>site_command.go</code>.</li>
+<li>Put a handler in the package for the boundary that owns its writes, and in the file for its workflow, such as <code>offers/offer_response.go</code>. The package overview in <code>internal/staff/doc.go</code> lists the packages and the direction their imports may run; <code>TestPackageBoundaries</code> fails on any other import.</li>
+<li>Put a helper that several packages use in <code>core</code>, in the file for its job: <code>request.go</code>, <code>access.go</code>, <code>command.go</code> or <code>format.go</code>. A helper used inside one package stays unexported there.</li>
 <li>Name a helper for what it does, not for the first workflow that needed it.</li>
 <li>Name SQL objects in lower snake case. Include the facility in tenant keys and foreign keys.</li>
 <li>Put short comments beside the code they explain. Say what a number counts, where an ID comes from or why a check runs there. For example: <code>-- Row 1 is the CSV header, so the first booking is row 2.</code></li>
@@ -2664,17 +2678,18 @@ make test
 <li>Delete code that nothing calls. There are no outside callers to stay compatible with.</li>
 </ul>
 <h3 id="contributing--tests">Tests</h3>
-<p>Reproduce a changed behaviour as a failing test first. Test the accepted case as well as the rejected one. Keep a Go test beside the code it covers and a schema rule's test under <code>db/tests/</code>. Use synthetic records only.</p>
+<p>Reproduce a changed behaviour as a failing test first. Test the accepted case as well as the rejected one. Test an endpoint through the API in <code>internal/staff/*_test.go</code>, where the earlier workflows it depends on can be set up. Keep a unit test for one package beside its code, and a schema rule's test under <code>db/tests/</code>. Use synthetic records only.</p>
+<p>Write SQL as a constant string, or as constants joined with <code>+</code>, so <code>TestQueriesMatchSchema</code> can prepare it against the schema. A query built from run-time values must be added to <code>dynamicQueries</code> in <code>internal/staff/queries_test.go</code> with the reason.</p>
 <h3 id="contributing--add-an-api-route">Add an API route</h3>
 <ol>
-<li><strong>Write the endpoint</strong> in the workflow's file as <code>func name(r *http.Request, tx *sql.Tx, a Actor) (Reply, error)</code>. Check the caller's grant first, with <code>requireFacilityCommand</code> for a facility grant or <code>requireCase</code> for case access. Return <code>problem(status, "code")</code> for an expected failure.</li>
-<li><strong>For a command</strong>, define its operation name as a constant and write through <code>runSiteCommand</code>, which handles the idempotency key, receipt and audit. Read the expected version with <code>expectedVersion</code> when the record is versioned. Add the operation to <code>commandReceipt</code> in <code>command_receipt.go</code> so a lost reply can be recovered.</li>
-<li><strong>Register the route</strong> in <code>routes.go</code> under its workflow heading.</li>
+<li><strong>Write the endpoint</strong> in the workflow's file as <code>func Name(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)</code>. Check the caller's grant first, with <code>core.RequireFacilityCommand</code> for a facility grant or <code>core.RequireCase</code> for case access. Return <code>core.Problem(status, "code")</code> for an expected failure.</li>
+<li><strong>For a command</strong>, define its operation name as an exported constant and write through <code>core.RunCommand</code>, which handles the idempotency key, receipt and audit. Read the expected version with <code>core.ExpectedVersion</code> when the record is versioned. Add the operation to <code>commandReceipt</code> in <code>internal/staff/command_receipt.go</code> so a lost reply can be recovered.</li>
+<li><strong>Register the route</strong> in <code>internal/staff/routes.go</code> under its workflow heading.</li>
 <li><strong>Prove it</strong> with a test that gets a <code>2xx</code> through <code>staffHTTPTestClient</code>. <code>make test-api</code> fails until a test does this. The route-coverage run covers the tests that <code>tools/check_staff.py</code> runs, whose names start with <code>TestImport</code>, <code>TestFunding</code>, <code>TestOpening</code> or <code>TestReservePermission</code>.</li>
 <li><strong>Document it</strong> with a row in the <a href="#api--endpoint-index">endpoint index</a> and a section on the workflow's page: the grant, the request body, the reply fields, the receipt operation and the error codes. <code>make test-docs</code> fails until the index matches the server.</li>
 </ol>
 <h3 id="contributing--change-the-schema">Change the schema</h3>
-<p>Add the next consecutive <code>db/migrations/NNN_lowercase_name.sql</code>. Use transaction-safe SQL. The runner locks the migration path, checks the stored filenames and SHA-256 hashes, then commits all pending migrations and their ledger entries together. Correct released SQL with a new file, never by editing an applied one.</p>
+<p>Add the next consecutive <code>db/migrations/NNN_lowercase_name.sql</code>. Use transaction-safe SQL. The runner locks the migration path, checks the stored filenames and SHA-256 hashes, then commits all pending migrations and their ledger entries together. Correct released SQL with a new file, never by editing an applied one. Keep each migration to one change a reviewer can read in one sitting; split a large change into consecutive files. <code>TestQueriesMatchSchema</code> lists every Go query a schema change breaks, with its file and line.</p>
 <p>For a change that affects readers or existing rows, test an upgrade from the previous revision with representative data and follow the release compatibility order. Reapply <code>db/grant_runtime.sql</code> when the change adds a table or function the service uses. <a href="#database">Database guide</a> · <a href="#operations">Deployment and recovery</a></p>
 <h3 id="contributing--docs">Docs</h3>
 <p>Write for an engineer who has not seen the code. Lead with what the reader can do, use the terms in the <a href="#glossary">glossary</a> and give a runnable example where one helps. Every Markdown page under <code>docs/</code> is a chapter of the offline handbook. Add a new page to <code>CHAPTERS</code> in <code>tools/render_handbook.py</code> and to the documentation index in <code>docs/README.md</code>, then run <code>make handbook</code> and commit the regenerated <code>docs/handbook.html</code>.</p></article><article id="database"><h2 id="database--the-casebaton-database">The CaseBaton database</h2>

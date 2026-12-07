@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/offers"
 )
 
 func submittedMoveForReadback(t *testing.T, admin, runtime *sql.DB) string {
@@ -58,7 +60,7 @@ func TestOpeningMoveReadbackKeepsClaimsUntilBothEndsAreKnown(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "generation"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := OpenBookingJournal(dir)
+	journal, err := offers.OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
