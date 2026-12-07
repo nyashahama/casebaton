@@ -87,16 +87,14 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 				ORDER BY rev.revision DESC LIMIT 1
 			) r ON true
 			LEFT JOIN LATERAL (
-				SELECT count(p.id) FILTER (WHERE p.kind='collection' AND NOT EXISTS (
-				           SELECT FROM finance_posting rv WHERE (rv.facility_id,rv.reverses_posting_id)=(p.facility_id,p.id)
-				       )) AS collections,
-				       count(p.id) FILTER (WHERE p.kind='collection' AND (p.settled_on IS NOT NULL OR fs.id IS NOT NULL) AND NOT EXISTS (
-				           SELECT FROM finance_posting rv WHERE (rv.facility_id,rv.reverses_posting_id)=(p.facility_id,p.id)
-				       )) AS settled,
+				SELECT count(p.id) FILTER (WHERE p.kind='collection' AND coalesce(b.remaining_minor,p.amount_minor)>0) AS collections,
+                       count(p.id) FILTER (WHERE p.kind='collection' AND coalesce(b.remaining_minor,p.amount_minor)>0
+                           AND (p.settled_on IS NOT NULL OR fs.id IS NOT NULL)) AS settled,
 				       min(p.currency) FILTER (WHERE p.kind='collection') AS currency,
 				       coalesce(sum(p.amount_minor) FILTER (WHERE p.kind='collection' OR (p.kind='reversal' AND orig.kind='collection')),0) AS collected_minor,
 				       max(p.posted_on)::timestamptz AS last_posted_on
 				FROM finance_posting p
+                LEFT JOIN finance_reversal_balance b ON (b.facility_id,b.posting_id)=(p.facility_id,p.id)
 				LEFT JOIN finance_settlement fs ON (fs.facility_id,fs.posting_id)=(p.facility_id,p.id)
 				LEFT JOIN finance_posting orig ON (orig.facility_id,orig.id)=(p.facility_id,p.reverses_posting_id)
 				WHERE (p.facility_id,p.case_id)=(r.facility_id,r.case_id)
@@ -150,7 +148,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 		defer rows.Close()
 		for rows.Next() {
 			var item slotItem
-			if err := rows.Scan(&item.MoveID, &item.CaseID, &item.VerifiedAt, &item.Origin, &item.Destination); err != nil {
+			if err := rows.Scan(&item.MoveID, &item.CaseID, &item.VerifiedAt, &item.HasOriginSlot, &item.HasDestinationSlot, &item.Origin, &item.Destination); err != nil {
 				return core.Reply{}, err
 			}
 			slots = append(slots, item)

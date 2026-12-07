@@ -22,6 +22,15 @@ func ListOperationalOpenings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Re
 	if err != nil {
 		return core.Reply{}, err
 	}
+	for _, capability := range []string{"verify_funding", "verify_clinical", "verify_anaesthesia", "verify_resources"} {
+		if ok {
+			break
+		}
+		ok, err = core.Allowed(r.Context(), tx, a, capability, "any", nil)
+		if err != nil {
+			return core.Reply{}, err
+		}
+	}
 	if !ok {
 		return core.Reply{}, core.Problem(http.StatusForbidden, "not_permitted")
 	}

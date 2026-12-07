@@ -69,7 +69,7 @@ func appendSlotDisposition(r *http.Request, tx *sql.Tx, a core.Actor, m offers.M
 		return result, err
 	}
 	if !endpointID.Valid || !hasSlot {
-		return result, problem(http.StatusUnprocessableEntity, "outcome_evidence_mismatch")
+		return result, core.Problem(http.StatusUnprocessableEntity, "outcome_evidence_mismatch")
 	}
 	if in.RegisterRevisionID != "" {
 		var performedCase string

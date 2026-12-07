@@ -32,25 +32,6 @@ type workspaceCase struct {
 	FundingStatus *string    `json:"fundingStatus"`
 }
 
-type workspaceReleasedBooking struct {
-	BookingID            string    `json:"bookingId"`
-	CaseID               string    `json:"caseId"`
-	CaseLabel            string    `json:"caseLabel"`
-	Procedure            string    `json:"procedure"`
-	Side                 string    `json:"side"`
-	Disposition          string    `json:"disposition"`
-	SessionID            string    `json:"sessionId"`
-	SessionRef           string    `json:"sessionRef"`
-	Room                 string    `json:"room"`
-	Provider             *string   `json:"provider"`
-	StartsAt             time.Time `json:"startsAt"`
-	EndsAt               time.Time `json:"endsAt"`
-	ObservedAt           time.Time `json:"observedAt"`
-	BookingObservationID string    `json:"bookingObservationId"`
-	FollowUpTaskID       *string   `json:"followUpTaskId"`
-	HasOpening           bool      `json:"hasOpening"`
-}
-
 // Return only cases visible to this actor and their current booked list rows.
 func WorkspaceDirectory(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 	cursor := r.URL.Query().Get("after")
@@ -92,7 +73,6 @@ func WorkspaceDirectory(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, 
 		}
 		items = append(items, item)
 	}
-	rows.Close()
 	if err := rows.Err(); err != nil {
 		return core.Reply{}, err
 	}

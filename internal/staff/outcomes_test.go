@@ -157,6 +157,9 @@ func TestOpeningSlotDispositionDoesNotRecordAnOperation(t *testing.T) {
 	booker("POST", path, body, `"2"`, "stale", 412)
 	saved := booker("POST", path, body, `"3"`, "idle", 201)
 	current := booker("GET", path, "", "", "", 200)
+	if current["hasOriginSlot"] != true || current["hasDestinationSlot"] != true || current["choices"] == nil || current["destinationChoices"] == nil {
+		t.Fatalf("missing slot choices: %v", current)
+	}
 	slots := current["items"].([]any)
 	if len(slots) != 1 || slots[0].(map[string]any)["slotRevisionId"] != saved["slotRevisionId"] {
 		t.Fatalf("slot view lost the current revision: %v", current)

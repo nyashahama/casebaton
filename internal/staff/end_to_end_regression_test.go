@@ -104,9 +104,18 @@ func TestSiteRoleCapabilitiesPharmacyAndFinance(t *testing.T) {
 		t.Fatalf("lens reversal corrupted finance queue collection summary: %v", row)
 	}
 
+	partial := finance("POST", "/cases/"+fundingTestID(40)+"/outcomes",
+		fmt.Sprintf(`{"kind":"finance","finance":{"sourceObservationId":%q,"postingRef":"COL-PART","kind":"reversal","currency":"ZAR","amountMinor":-25000,"postedOn":%q,"reversesPostingId":%q}}`,
+			finObs1["sourceObservationId"].(string), today, col["postingId"].(string)), version, "partial-col", 201)
+	version = fmt.Sprintf(`"%.0f"`, partial["caseVersion"].(float64))
+	queue = finance("GET", "/finance/queue", "", "", "", 200)
+	row = queue["register"].([]any)[0].(map[string]any)
+	if row["collectedMinor"] != float64(125000) || row["collections"] != float64(1) || row["settled"] != float64(0) {
+		t.Fatalf("partially refunded collection lost its open balance: %v", row)
+	}
 	// Reversing the collection must remove it from active collections awaiting remittance.
 	finance("POST", "/cases/"+fundingTestID(40)+"/outcomes",
-		fmt.Sprintf(`{"kind":"finance","finance":{"sourceObservationId":%q,"postingRef":"COL-REV-1","kind":"reversal","currency":"ZAR","amountMinor":-150000,"postedOn":%q,"reversesPostingId":%q}}`,
+		fmt.Sprintf(`{"kind":"finance","finance":{"sourceObservationId":%q,"postingRef":"COL-REV-1","kind":"reversal","currency":"ZAR","amountMinor":-125000,"postedOn":%q,"reversesPostingId":%q}}`,
 			finObs1["sourceObservationId"].(string), today, col["postingId"].(string)), version, "rev-col-1", 201)
 	queue = finance("GET", "/finance/queue", "", "", "", 200)
 	row = queue["register"].([]any)[0].(map[string]any)
@@ -130,21 +139,39 @@ func TestFundingUnbookedCaseAndReleasedWorkspace(t *testing.T) {
 
 	// Unbooked case returns case facts instead of 404 when no bookingId is specified.
 	unbooked := clerk("GET", "/cases/"+fundingTestID(42), "", "", "", 200)
-	if unbooked["caseLabel"] != "W3" || unbooked["holdReason"] != "booking_not_current" || unbooked["bookingId"] != nil {
+	if unbooked["caseLabel"] != "W3" || unbooked["holdReason"] != "booking_not_current" || unbooked["bookingId"] != nil || unbooked["bookingDate"] != nil || unbooked["startsAt"] != nil {
 		t.Fatalf("unbooked case facts: %v", unbooked)
 	}
 	// Specifying a missing bookingId still returns 404.
 	clerk("GET", "/cases/"+fundingTestID(42)+"?bookingId="+fundingTestID(999), "", "", "", 404)
 
-	// Cancelled booking appears in workspace releasedBookings.
-	workspace := clerk("GET", "/workspace", "", "", "", 200)
-	released := workspace["releasedBookings"].([]any)
+	// The released booking appears in the authorized release queue.
+	fundingTestExec(t, admin, `
+        INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,room_id,surgeon_id,slot,listed_procedure,listed_side,disposition,source_observation_id)
+        SELECT facility_id,id(73),booking_id,case_id,session_id,room_id,surgeon_id,slot,listed_procedure,listed_side,'deferred',id(85)
+        FROM booking_observation WHERE (facility_id,id)=(id(1),id(71));
+        UPDATE booking SET current_observation_id=id(73) WHERE (facility_id,id)=(id(1),id(61));
+        INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+        SELECT id(1),id(12),cap,'theatre_lead','facility',id(13),now()-interval '1 day' FROM unnest(ARRAY['view_case','record_release_follow_up']) AS cap`)
+	booker := openingTestCall(t, runtime, "booker")
+	booker("GET", "/released-bookings?cursor=bad", "", "", "", 400)
+	workspace := booker("GET", "/released-bookings?limit=1", "", "", "", 200)
+	released := workspace["items"].([]any)
 	if len(released) != 1 {
 		t.Fatalf("expected 1 released booking, got %v", released)
 	}
+	cursor, ok := workspace["nextCursor"].(string)
+	if !ok || cursor == "" {
+		t.Fatalf("expected another release after first page: %v", workspace)
+	}
+	next := booker("GET", "/released-bookings?cursor="+cursor+"&limit=1", "", "", "", 200)
+	more := next["items"].([]any)
+	if len(more) != 1 || more[0].(map[string]any)["bookingId"] != fundingTestID(61) || next["nextCursor"] != nil {
+		t.Fatalf("incorrect second release page: %v", next)
+	}
 	rel := released[0].(map[string]any)
 	if rel["bookingId"] != fundingTestID(60) || rel["caseLabel"] != "W1" || rel["disposition"] != "cancelled" ||
-		rel["bookingObservationId"] != fundingTestID(72) || rel["hasOpening"] != false {
+		rel["bookingObservationId"] != fundingTestID(72) || rel["openingState"] != nil {
 		t.Fatalf("unexpected released booking summary: %v", rel)
 	}
 }

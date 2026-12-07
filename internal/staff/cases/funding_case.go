@@ -19,8 +19,8 @@ type fundingCaseFacts struct {
 	BookingID      string    `json:"bookingId,omitempty"`
 	OpeningID      string    `json:"openingId,omitempty"`
 	OpeningVersion int64     `json:"openingVersion,omitempty"`
-	BookingDate    string    `json:"bookingDate"`
-	StartsAt       time.Time `json:"startsAt"`
+	BookingDate    string    `json:"bookingDate,omitempty"`
+	StartsAt       time.Time `json:"startsAt,omitzero"`
 	PlanID         *string   `json:"planId"`
 	ProviderID     *string   `json:"providerId"`
 	Procedure      string    `json:"procedure"`
@@ -70,7 +70,7 @@ func CaseDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 		return core.Reply{}, err
 	}
 	actions := []string{"view_case"}
-	if canVerify {
+	if canVerify && (facts.BookingID != "" || facts.OpeningID != "") {
 		actions = append(actions, "verify_funding")
 	}
 	if err := core.AuditAccess(r, tx, a, "case", "allowed"); err != nil {
@@ -101,11 +101,11 @@ func readFundingCase(ctx context.Context, tx *sql.Tx, a core.Actor, caseID strin
 	return f, evidence, err
 }
 
-func readUnbookedCase(ctx context.Context, tx *sql.Tx, a Actor, caseID string, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {
+func readUnbookedCase(ctx context.Context, tx *sql.Tx, a core.Actor, caseID string, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {
 	var f fundingCaseFacts
 	var evidence []byte
 	err := tx.QueryRowContext(ctx, `
-		SELECT c.id,c.waiting_list_ref,c.version,(now() AT TIME ZONE f.timezone)::date::text,c.waiting_since,
+		SELECT c.id,c.waiting_list_ref,c.version,
 		       c.plan_ref,c.procedure_code,c.side,'needs_verification','booking_not_current',sc.policy_id,
 		       CASE WHEN $3::boolean THEN coalesce((
 		         SELECT jsonb_agg(jsonb_build_object('evidenceId',e.id,'status',e.status,'issuer',e.issuer,
@@ -120,11 +120,10 @@ func readUnbookedCase(ctx context.Context, tx *sql.Tx, a Actor, caseID string, i
 		           AND e.booking_id IS NULL AND e.opening_id IS NULL
 		       ),'[]'::jsonb) ELSE '[]'::jsonb END
 		FROM operative_case c
-		JOIN facility f ON f.id=c.facility_id
 		LEFT JOIN site_control sc ON sc.facility_id=c.facility_id
 		WHERE (c.facility_id,c.id)=($1,$2)
 	`, a.FacilityID, caseID, includeEvidence, a.FacilityCode).
-		Scan(&f.CaseID, &f.CaseLabel, &f.CaseVersion, &f.BookingDate, &f.StartsAt,
+		Scan(&f.CaseID, &f.CaseLabel, &f.CaseVersion,
 			&f.PlanID, &f.Procedure, &f.Side, &f.FundingStatus, &f.HoldReason, &f.PolicyID, &evidence)
 	return f, evidence, err
 }
