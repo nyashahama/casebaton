@@ -74,7 +74,8 @@ try {
   await liaison.getByLabel('Source issuer').fill('SCHEME1');
   if (process.env.STAFF_SCREENSHOTS) await liaison.screenshot({ path: process.env.STAFF_SCREENSHOTS + '/workspace-funding.png' });
   await liaison.getByLabel('Source record reference').fill('WORKSPACE-APP-1');
-  await liaison.getByLabel('Observed at').fill(new Date(Date.now() - 60_000).toISOString());
+  // The check time defaults to the current minute in the facility's zone.
+  assert.match(await liaison.getByLabel('Checked at').inputValue(), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
   await liaison.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
   const reply = liaison.waitForResponse(result => result.url().endsWith('/evidence') && result.request().method() === 'POST');
   await liaison.getByRole('button', { name: 'Save evidence' }).click();

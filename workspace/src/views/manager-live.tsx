@@ -5,6 +5,7 @@ import type { PriorityDeparture } from '../data/operations';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Notice, PageHead, Pill, Section, Segmented } from '../ui/ui';
 import { dateTime, useOperation } from './operation-ui';
+import { zonedInstant, zonedLocal } from '../data/zoned';
 
 type Holder = { dutyCode: string; staffId: string; name: string; until: string; assignedBy: string; assignedAt: string };
 type Handover = { revision: number; body: string; writtenBy: string; writtenAt: string };
@@ -28,12 +29,9 @@ function useLoad<T>(load: () => Promise<T>) {
   return { value, error, reload };
 }
 
-// The local input for a time 8 hours from now, in the browser's zone.
-function shiftEnd() {
-  const end = new Date(Date.now() + 8 * 3600_000);
-  end.setMinutes(0, 0, 0);
-  const local = new Date(end.getTime() - end.getTimezoneOffset() * 60_000);
-  return local.toISOString().slice(0, 16);
+// The facility wall-clock time 8 hours from now, on the hour, for the duty input.
+function shiftEnd(timeZone: string) {
+  return zonedLocal(Date.now() + 8 * 3600_000, timeZone).slice(0, 14) + '00';
 }
 
 export function LiveDuty({ api }: { api: WorkspaceAPI }) {
@@ -66,7 +64,7 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: stri
   const holder = roster.roster.find((h) => h.dutyCode === code);
   const [editing, setEditing] = useState(false);
   const [staffId, setStaffId] = useState(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
-  const [until, setUntil] = useState(shiftEnd);
+  const [until, setUntil] = useState(() => shiftEnd(api.session.timeZone));
   const { busy, error, run } = useOperation();
   const [label, note] = dutyNames[code] ?? [code, ''];
   return (
@@ -84,7 +82,7 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: stri
         </select>
         <input aria-label={`${label} until`} type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
         <Btn size="sm" variant="primary" disabled={busy || !staffId || !until} onClick={() => void run(async () => {
-          await api.post('/duty', { dutyCode: code, staffId, until: new Date(until).toISOString() });
+          await api.post('/duty', { dutyCode: code, staffId, until: zonedInstant(until, api.session.timeZone) });
           setEditing(false);
           onSaved();
         })}>Save</Btn>

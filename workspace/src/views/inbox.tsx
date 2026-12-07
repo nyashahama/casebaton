@@ -10,7 +10,7 @@ import {
   Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline,
   TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot,
 } from '../ui/ui';
-import { TaskRow, byDue, isOpen, kindLabel, SessionRows, Restricted } from './common';
+import { TaskRow, byDue, isOpen, kindLabel, ownerText, SessionRows, Restricted } from './common';
 
 const inboxCopy: Partial<Record<Role, string>> = {
   practice: 'Requests for your practice’s patients at Kestrel Park. You see only patients assigned to your practice.',
@@ -67,11 +67,17 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
   return (
     <>
       <PageHead back={{ to: base, label: 'Inbox' }} title={t.title}
-        sub={<>{kindLabel[t.kind]} · <span className="num">{t.id}</span>{c && <> · <span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}</>}
+        sub={<>{kindLabel[t.kind]}{!api && <> · <span className="num">{t.id}</span></>}{c && <> · <span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}</>}
         aside={<>{isOpen(t) && <Due due={t.due} />}<TaskStatePill state={t.state} /></>} />
       <div className="split">
         <div className="split-main">
-          <Card><p className="body">{t.detail}</p></Card>
+          {!api && <Card><p className="body">{t.detail}</p></Card>}
+          {api && <Card><KV items={[
+            ['Owner', ownerText(t)],
+            ['Escalates to', t.escalation],
+            ...(t.live?.openingId ? [['Needed for', 'An earlier staffed opening this patient may be offered'] as [string, string]] : []),
+          ]} /></Card>}
+          {api && done && <Notice tone="ok">{t.state === 'resolved' ? 'Done. The evidence or follow-up is recorded with the case.' : 'This task was withdrawn.'}</Notice>}
           {api ? <LiveTaskActions task={t} /> : done ? (
             <Notice tone="ok" icon="check">{t.history.at(-1)?.what} · {t.history.at(-1)?.who} · {when(t.history.at(-1)!.at, state.clock)}</Notice>
           ) : (
@@ -82,7 +88,7 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
               {(t.kind === 'patient' || t.kind === 'followup') && <ArrangementForm t={t} />}
             </>
           )}
-          <Section title="History"><Timeline items={t.history} now={state.clock} /></Section>
+          {!!t.history.length && <Section title="History"><Timeline items={t.history} now={state.clock} /></Section>}
         </div>
         {c && (
           <aside className="split-side">

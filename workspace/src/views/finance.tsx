@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import type { WorkspaceAPI } from '../data/api';
 import {
-  caseOutcomePath, formatPostingAmount, isRecordId, recordCollection, recordFormerSlot, recordSettlement, slotDispositionPath,
+  caseOutcomePath, formatPostingAmount, isRecordId, recordCollection, recordFormerSlot, recordReversal, recordSettlement, slotDispositionPath,
   type CaseOutcomes, type Posting, type SlotDispositions,
 } from '../data/finance';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Segmented, Stats } from '../ui/ui';
-import { dateTime } from './operation-ui';
+import { dateTime, ObservedAt } from './operation-ui';
 
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'The staff service could not complete the request.';
@@ -72,9 +72,8 @@ function RecordLookup<T>({
 
 // Record what was checked in the ledger or register, then use that observation for the command.
 export async function recordWitness(api: WorkspaceAPI, sourceId: string, kind: 'register' | 'finance' | 'slot', form: FormData) {
-  const observedAt = formValue(form, 'observedAt');
   const result = await api.post<{ sourceObservationId: string }>(`/sources/${sourceId}/outcome-observations`, {
-    kind, reference: formValue(form, 'reference'), observedAt: new Date(observedAt).toISOString(),
+    kind, reference: formValue(form, 'reference'), observedAt: formValue(form, 'observedAt'),
   });
   return result.sourceObservationId;
 }
@@ -90,11 +89,6 @@ export function useWitnessSources(api: WorkspaceAPI) {
   return sources;
 }
 
-const nowLocal = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-
 /** Source, reference and check time for the evidence behind a command. */
 export function WitnessFields({ sources, what }: { sources: SourceOption[]; what: string }) {
   return <>
@@ -102,7 +96,7 @@ export function WitnessFields({ sources, what }: { sources: SourceOption[]; what
     <Field label={`${what} reference`} hint="The record you checked. Letters, digits and . _ : / + @ = - only.">
       <input name="reference" required maxLength={200} pattern="[A-Za-z0-9][A-Za-z0-9._:/+@=\-]*" />
     </Field>
-    <Field label="Checked at"><input name="observedAt" type="datetime-local" required defaultValue={nowLocal()} /></Field>
+    <ObservedAt />
   </>;
 }
 
@@ -285,7 +279,8 @@ function FinanceQueries({ api, queries, onSaved }: { api: WorkspaceAPI; queries:
 }
 
 function CaseLedger({ api, record, refresh }: { api: WorkspaceAPI; record: CaseOutcomes; refresh: () => Promise<void> }) {
-  const [dialog, setDialog] = useState<null | 'collection' | Posting>(null);
+  // A collection to record, a posting to settle, or a posting to reverse.
+  const [dialog, setDialog] = useState<null | 'collection' | Posting | { reverse: Posting }>(null);
   const [filter, setFilter] = useState<'open' | 'all'>('all');
   const [stale, setStale] = useState(false);
   const finance = record.finance;
@@ -319,27 +314,33 @@ function CaseLedger({ api, record, refresh }: { api: WorkspaceAPI; record: CaseO
               {posting.settledOn && <small>Settled on {posting.settledOn}</small>}
             </span>
             {isOutstanding(posting) && <Btn size="sm" onClick={() => setDialog(posting)}>Record settlement</Btn>}
+            {posting.kind !== 'reversal' && <Btn size="sm" variant="ghost" onClick={() => setDialog({ reverse: posting })}>Reverse</Btn>}
           </div>)}
         </div> : <Empty title="No matching ledger postings" />}
       </Section>}
       {dialog && <EvidenceDialog api={api} kind="finance"
-        title={dialog === 'collection' ? 'Record a ledger collection' : `Record settlement for ${dialog.postingRef}`}
-        label={dialog === 'collection' ? 'Record collection' : 'Record settlement'}
+        title={dialog === 'collection' ? 'Record a ledger collection' : 'reverse' in dialog ? `Reverse ${dialog.reverse.postingRef}` : `Record settlement for ${dialog.postingRef}`}
+        label={dialog === 'collection' ? 'Record collection' : 'reverse' in dialog ? 'Record reversal' : 'Record settlement'}
         onClose={() => setDialog(null)} onStale={() => setStale(true)} refresh={refresh}
         submit={(form, observation) => dialog === 'collection'
           ? recordCollection(api, record, {
             postingRef: formValue(form, 'reference'), amount: formValue(form, 'amount'), currency: 'ZAR',
             postedOn: formValue(form, 'date'), sourceObservationId: observation,
           })
+          : 'reverse' in dialog ? recordReversal(api, record, {
+            postingRef: formValue(form, 'reference'), amount: formValue(form, 'amount'), currency: dialog.reverse.currency,
+            postedOn: formValue(form, 'date'), sourceObservationId: observation, reversesPostingId: dialog.reverse.postingId,
+          })
           : recordSettlement(api, record, {
             postingId: dialog.postingId, settledOn: formValue(form, 'date'), sourceObservationId: observation,
           })}
       >
-        {dialog === 'collection' && <>
-          <Field label="Ledger reference"><input name="reference" required /></Field>
+        {dialog !== 'collection' && 'reverse' in dialog && <p className="body-sm">
+          Backs out all or part of {dialog.reverse.postingRef} ({formatPostingAmount(dialog.reverse)}). The original posting stays on the ledger.</p>}
+        {(dialog === 'collection' || 'reverse' in dialog) && <>
           <Field label="Amount (ZAR)" hint="Use a decimal point for cents."><input name="amount" inputMode="decimal" required /></Field>
         </>}
-        <Field label={dialog === 'collection' ? 'Posting date' : 'Settlement date'}><input name="date" type="date" required /></Field>
+        <Field label={dialog === 'collection' || 'reverse' in dialog ? 'Posting date' : 'Settlement date'}><input name="date" type="date" required /></Field>
       </EvidenceDialog>}
     </>
   );
@@ -392,13 +393,18 @@ function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record:
   const [stale, setStale] = useState(false);
   const former = record.items.find((item) => item.endpointKind === 'origin');
   const [disposition, setDisposition] = useState('unresolved');
+  const zone = api.session.timeZone;
+  const slot = record.choices?.formerSlot;
+  const openings = record.choices?.openings ?? [];
+  const completions = record.choices?.completions ?? [];
   if (stale) return <Notice tone="warn">Look up this move again to view the saved update.</Notice>;
   return (
     <>
       <Section title="Former slot">
         <div className="rows"><div className="row">
           <span className="row-icon"><Icon name="calendar" size={14} /></span>
-          <span className="row-main"><strong>{former ? dispositions[former.disposition as keyof typeof dispositions] ?? labelOf(former.disposition) : 'No outcome recorded'}</strong>{former && <small>Revision {former.revision}</small>}</span>
+          <span className="row-main"><strong>{former ? dispositions[former.disposition as keyof typeof dispositions] ?? labelOf(former.disposition) : 'No outcome recorded'}</strong>
+            <small>{slot?.start ? `${slot.sessionRef}, ${dateTime(slot.start, zone)}` : slot?.waitingListRef ? `Waiting list ${slot.waitingListRef}` : 'Former place'}{former && ` · revision ${former.revision}`}</small></span>
           <Btn size="sm" onClick={() => { setDisposition(former?.disposition ?? 'unresolved'); setEdit(true); }}>{former ? 'Revise outcome' : 'Record outcome'}</Btn>
         </div></div>
       </Section>
@@ -414,8 +420,18 @@ function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record:
             {Object.entries(dispositions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </Field>
-        {disposition === 'staffed_opening' && <Field label="Successor opening ID"><input name="opening" required className="num" /></Field>}
-        {disposition === 'completed' && <Field label="Register revision ID"><input name="register" required className="num" /></Field>}
+        {disposition === 'staffed_opening' && <Field label="Staffed opening for this time" hint={openings.length ? undefined : 'No staffed opening has been approved for this time yet.'}>
+          <select name="opening" required defaultValue={openings.length === 1 ? openings[0].openingId : ''}>
+            <option value="" disabled>Choose an opening</option>
+            {openings.map((item) => <option key={item.openingId} value={item.openingId}>Approved {dateTime(item.approvedAt, zone)} · {item.state}</option>)}
+          </select>
+        </Field>}
+        {disposition === 'completed' && <Field label="Register completion in this time" hint={completions.length ? undefined : 'No completed operation is recorded in this time yet.'}>
+          <select name="register" required defaultValue={completions.length === 1 ? completions[0].registerRevisionId : ''}>
+            <option value="" disabled>Choose a completion</option>
+            {completions.map((item) => <option key={item.registerRevisionId} value={item.registerRevisionId}>Completed {dateTime(item.happenedAt, zone)}</option>)}
+          </select>
+        </Field>}
       </EvidenceDialog>}
     </>
   );

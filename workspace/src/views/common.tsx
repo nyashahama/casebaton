@@ -20,6 +20,7 @@ export const isOpen = (t: Task) => t.state !== 'resolved' && t.state !== 'withdr
 export const byDue = (a: Task, b: Task) => a.due - b.due;
 
 export function ownerText(t: Task) {
+  if (t.ownerLabel) return t.ownerLabel;
   const who = t.ownerId ? person(t.ownerId).name : null;
   const team = t.ownerTeam ?? roleTitle[t.ownerRole];
   return who ? `${who} · ${team}` : team;
@@ -61,7 +62,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
   const c = t?.caseId ? state.cases[t.caseId] : undefined;
   const people = staff.filter((s) => t && (s.role === t.ownerRole || (t.ownerRole === 'clerk' && s.role === 'manager')));
   return (
-    <Modal open={!!t} onClose={() => { setAssignee(''); setReason(''); onClose(); }} title={t?.title} sub={t && <>{kindLabel[t.kind]} · <span className="num">{t.id}</span></>} wide
+    <Modal open={!!t} onClose={() => { setAssignee(''); setReason(''); onClose(); }} title={t?.title} sub={t && (api ? kindLabel[t.kind] : <>{kindLabel[t.kind]} · <span className="num">{t.id}</span></>)} wide
       footer={t && (
         <>
           {c && <Btn variant="ghost" icon="file" onClick={() => { onClose(); navigate(`${base}/cases/${c.id}`); }}>Open case record</Btn>}
@@ -79,7 +80,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
             ['Due', <span className="num">{dayTime(t.due)}{t.due < state.clock && isOpen(t) ? ' · overdue' : ''}</span>],
             ['State', <TaskStatePill state={t.state} />],
             ['Escalates to', t.escalation],
-            ...(c ? [['Case', <span><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
+            ...(c ? [['Case', <span><span className="ref num">{api ? c.label : c.id}</span>{c.initials && ` · ${c.initials}`} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
           ]} />
           {api ? (t.live && <LiveTaskActions task={t} evidence={false} />) : canManage && isOpen(t) && (
             <div className="sheet-actions">

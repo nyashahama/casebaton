@@ -1,6 +1,6 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { caseOutcomePath, formatPostingAmount, formatReportMeasure, recordCollection, recordFormerSlot, recordSettlement, readCohorts } from '../src/data/finance.ts';
+import { caseOutcomePath, formatPostingAmount, formatReportMeasure, recordCollection, recordFormerSlot, recordReversal, recordSettlement, readCohorts } from '../src/data/finance.ts';
 
 const id = '00000000-0000-4000-8000-000000000123';
 const evidence = '00000000-0000-4000-8000-000000000124';
@@ -53,4 +53,12 @@ test('posting amounts display in currency units without guessing an unsafe integ
   equal(formatPostingAmount({ currency: 'ZAR', amountMinor: 123410 }), 'ZAR 1,234.10');
   equal(formatPostingAmount({ currency: 'JPY', amountMinor: 1234 }), 'JPY 1,234');
   equal(formatPostingAmount({ currency: 'ZAR', amountMinor: Number.MAX_SAFE_INTEGER + 1 }), 'Amount unavailable');
+});
+
+test('a reversal backs out an earlier posting as a negative amount that names it', async () => {
+  const calls = [];
+  const api = { post: async (...args) => calls.push(args) };
+  await recordReversal(api, { caseId: id, caseVersion: 5 }, { sourceObservationId: evidence, postingRef: 'L-2', currency: 'ZAR', amount: '100.5', postedOn: '2026-08-14', reversesPostingId: id });
+  deepEqual(calls, [[`/cases/${id}/outcomes`, { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'L-2', currency: 'ZAR', postedOn: '2026-08-14', reversesPostingId: id, kind: 'reversal', amountMinor: -10050 } }, 5]]);
+  throws(() => recordReversal(api, { caseId: id, caseVersion: 5 }, { sourceObservationId: evidence, postingRef: 'L-2', currency: 'ZAR', amount: '-3', postedOn: '2026-08-14', reversesPostingId: id }), /positive amount/);
 });

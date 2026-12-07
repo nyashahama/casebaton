@@ -4,6 +4,7 @@ import type { CaseFacts } from '../data/live';
 import { useStore } from '../data/store';
 import type { Task } from '../data/types';
 import { Btn, Card, Check, Field, KV, Notice, Section } from '../ui/ui';
+import { ObservedAt, sentence } from './operation-ui';
 
 export function LiveTaskActions({ task, evidence = true }: { task: Task; evidence?: boolean }) {
   const { api } = useStore();
@@ -52,8 +53,15 @@ export function LiveTaskActions({ task, evidence = true }: { task: Task; evidenc
             </Btn>}
             {task.escalation !== '—' && <Btn disabled={busy || !reason.trim()} onClick={() => void command('escalate')}>Escalate</Btn>}
           </div>
-          <Field label="New assignee staff ID"><input value={assignee} onChange={(event) => setAssignee(event.target.value)} /></Field>
-          <div><Btn disabled={busy || !assignee.trim() || !reason.trim()} onClick={() => void command('handover', { ownerStaffId: assignee.trim() })}>Reassign</Btn></div>
+          {details.assignees && (details.assignees.length ? <div className="form-row">
+            <Field label="Hand over to" hint="People who can see this case and manage its tasks.">
+              <select value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+                <option value="">Choose a person</option>
+                {details.assignees.map((person) => <option key={person.staffId} value={person.staffId}>{person.name}</option>)}
+              </select>
+            </Field>
+            <div className="field"><Btn disabled={busy || !assignee || !reason.trim()} onClick={() => void command('handover', { ownerStaffId: assignee })}>Hand over</Btn></div>
+          </div> : <p className="body-sm">Nobody else can take this task over.</p>)}
         </div>
       </Card>
     </Section>
@@ -118,10 +126,6 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
     const data = new FormData(event.currentTarget);
     const field = (name: string) => String(data.get(name) ?? '').trim();
     const observedAt = field('observedAt');
-    if (!/(?:Z|[+-]\d\d:\d\d)$/.test(observedAt) || Number.isNaN(Date.parse(observedAt))) {
-      setResult({ ok: false, content: 'Enter the time from the source record with its UTC offset.' });
-      return;
-    }
     setBusy(true);
     setResult(undefined);
     try {
@@ -139,7 +143,7 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
   return <Section title={title} note={`Case version ${facts.caseVersion}`}>
     <Card><form className="form" onSubmit={submit}>
       <KV items={[
-        ['Booking date', facts.bookingDate], ['Provider', facts.providerId ?? '—'],
+        [facts.openingId ? 'Opening date' : 'Booking date', facts.bookingDate], ['Provider', facts.providerId ?? '—'],
         ['Procedure and side', `${facts.procedure} · ${facts.side}`],
         ...(funding ? [['Plan', facts.planId ?? '—'] as [string, string]] : []),
       ]} />
@@ -147,11 +151,11 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
       <div className="form-row">
         <Field label="Source issuer"><input name="issuer" required /></Field>
         <Field label="Source record reference"><input name="reference" required /></Field>
-        <Field label="Observed at" hint="Use the source time and UTC offset, for example 2026-12-06T14:00:00+02:00."><input name="observedAt" required /></Field>
+        <ObservedAt />
       </div>
       <div className="form-row">
         <Field label="Decision"><select name="status">{(funding ? ['approved'] : ['verified', 'needs_review', 'unavailable', 'denied', 'withdrawn'])
-          .map((status) => <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>)}</select></Field>
+          .map((status) => <option key={status} value={status}>{sentence(status)}</option>)}</select></Field>
         <Field label="Valid from"><input type="date" name="from" defaultValue={facts.bookingDate} required /></Field>
         <Field label="Valid through"><input type="date" name="through" defaultValue={facts.bookingDate} required /></Field>
       </div>

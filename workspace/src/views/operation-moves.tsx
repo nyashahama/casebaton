@@ -4,7 +4,7 @@ import { useStore } from '../data/store';
 import { useBase } from '../roles';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
-import { dateTime, field, ObservedAt, OperationForm, Referenced, useOperation, words } from './operation-ui';
+import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, useOperation, words } from './operation-ui';
 
 type Instruction = {
   usableUntil: string;
@@ -17,7 +17,7 @@ function moveText(state: string) {
   if (state === 'prepared') return 'Ready for booker';
   if (state === 'submitted') return 'Checking both ends';
   if (state === 'unknown') return 'Reply missing';
-  return words(state);
+  return sentence(state);
 }
 
 export function LiveMoveRow({ move }: { move: MoveSummary }) {
@@ -91,6 +91,14 @@ export function LiveMoveDetail({ id }: { id: string }) {
     })}</ol>
     <div className="split">
       <div className="split-main">
+        {move?.moveId === id && move.origin && move.destination && <Section title="The change">
+          <div className="held">{([['Original place', move.origin], ['New place', move.destination]] as const).map(([label, end]) =>
+            <div className="held-slot" key={label}>
+              <span className="held-label">{label}</span>
+              <strong>{end.start ? dateTime(end.start, zone) : end.disposition === 'waiting' ? 'On the waiting list' : sentence(end.disposition)}</strong>
+              <span className="held-sub">{end.sessionRef ?? end.waitingListRef}{end.start && ` · ${words(end.disposition)}`}</span>
+            </div>)}</div>
+        </Section>}
         {record.state === 'prepared' && canOperate(api!, 'submit_booking_move') && <Section title="Hospital preflight checks">
           <Preflight onSubmit={async (payload) => {
             await api!.post(`${path}/submit`, payload, record.version);
@@ -119,7 +127,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
               const slot = instruction.endpoints.slots[key];
               return <div className="held-slot" key={key}>
                 <span className="held-label">{key === 'origin' ? 'Original place' : 'New place'}</span>
-                <strong>{slot.start ? dateTime(slot.start, zone) : words(slot.disposition)}</strong>
+                <strong>{slot.start ? dateTime(slot.start, zone) : sentence(slot.disposition)}</strong>
                 <span className="held-sub">{slot.sessionRef ?? slot.waitingListRef}</span>
               </div>;
             })}</div>
@@ -181,11 +189,11 @@ function EndpointReadback({ label, name, dispositions, observations, zone }: {
     <Field label="Hospital result">
       <select name={`${name}-disposition`} value={disposition} required onChange={(event) => setDisposition(event.target.value)}>
         <option value="" disabled>Choose one</option>
-        {dispositions.map((value) => <option key={value} value={value}>{value === 'placed' ? 'Placed with no duplicate booking' : words(value)}</option>)}
+        {dispositions.map((value) => <option key={value} value={value}>{value === 'placed' ? 'Placed with no duplicate booking' : sentence(value)}</option>)}
       </select>
     </Field>
     {['booked', 'released'].includes(disposition) && <Field label="Published booking observation">
-      <select name={`${name}-observation`} required defaultValue="">
+      <select name={`${name}-observation`} required defaultValue={matching.length === 1 ? matching[0].bookingObservationId : ''}>
         <option value="" disabled>{matching.length ? 'Choose an observation' : 'No matching observations published'}</option>
         {matching.map((item) => <option key={item.bookingObservationId} value={item.bookingObservationId}>
           {item.sessionRef} · {dateTime(item.startsAt, zone)} · {item.disposition}
