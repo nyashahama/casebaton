@@ -7,10 +7,11 @@ test('loads every page of the opening queue and protects the opaque cursor', asy
   const paths = [];
   const api = {
     session: { capabilities: ['review_opening_candidates'] },
-    async get(path) {
+    async get(path, { query } = {}) {
       paths.push(path);
-      if (path === '/openings') return { items: [{ openingId: 'one' }], nextCursor: 'next+=/' };
-      assert.equal(path, '/openings?cursor=next%2B%3D%2F');
+      if (!query?.cursor) return { items: [{ openingId: 'one' }], nextCursor: 'next+=/' };
+      assert.equal(path, '/openings');
+      assert.equal(query.cursor, 'next+=/');
       return { items: [{ openingId: 'two' }], nextCursor: null };
     },
   };
@@ -38,7 +39,7 @@ test('creates an offer against the exact screened observations and opening versi
   const screen = { openingId: 'opening', openingVersion: 3, policyId: 'policy', destinationObservationId: 'destination', offersEnabled: true };
   const candidate = { caseId: 'case', caseVersion: 4, permissionVersion: 2, originObservationId: 'origin', eligible: true };
   await createScreenedOffer(api, screen, candidate);
-  assert.deepEqual(command, ['/openings/opening/offers', { caseId: 'case', caseVersion: 4, policyId: 'policy', permissionVersion: 2, originObservationId: 'origin', destinationObservationId: 'destination' }, 3]);
+  assert.deepEqual(command, ['/openings/{opening}/offers', { path: { opening: 'opening' }, version: 3, body: { caseId: 'case', caseVersion: 4, policyId: 'policy', permissionVersion: 2, originObservationId: 'origin', destinationObservationId: 'destination' } }]);
 });
 
 test('handles filled or closed opening candidates gracefully and loads contact alongside booking grants', async () => {
@@ -46,8 +47,8 @@ test('handles filled or closed opening candidates gracefully and loads contact a
     session: { capabilities: ['review_opening_candidates', 'approve_opening'] },
     async get(path) {
       if (path === '/openings') return { items: [], nextCursor: null };
-      if (path === '/openings/op-1') return { openingId: 'op-1', state: 'filled', version: 2, startsAt: '2026-08-12T08:00:00Z', usableUntil: '2026-08-12T08:00:00Z' };
-      if (path === '/openings/op-1/candidates') throw Object.assign(new Error('This opening is no longer staffed.'), { status: 409 });
+      if (path === '/openings/{opening}') return { openingId: 'op-1', state: 'filled', version: 2, startsAt: '2026-08-12T08:00:00Z', usableUntil: '2026-08-12T08:00:00Z' };
+      if (path === '/openings/{opening}/candidates') throw Object.assign(new Error('This opening is no longer staffed.'), { status: 409 });
       throw new Error(`unexpected ${path}`);
     },
   };
@@ -60,8 +61,8 @@ test('handles filled or closed opening candidates gracefully and loads contact a
     session: { capabilities: ['reconcile_booking_move', 'record_patient_contact'] },
     async get(path) {
       if (path === '/moves') return { items: [], nextCursor: null };
-      if (path === '/moves/m-1') return { moveId: 'm-1', state: 'confirmed', version: 3 };
-      if (path === '/moves/m-1/patient-contact') return { moveId: 'm-1', contactStatus: 'ready_for_verification', version: 3 };
+      if (path === '/moves/{move}') return { moveId: 'm-1', state: 'confirmed', version: 3 };
+      if (path === '/moves/{move}/patient-contact') return { moveId: 'm-1', contactStatus: 'ready_for_verification', version: 3 };
       throw new Error(`unexpected ${path}`);
     },
   };
@@ -74,10 +75,11 @@ test('pharmacy verification can select cases beyond the first directory page', a
   const paths = [];
   const api = {
     session: { capabilities: ['verify_resources'] },
-    async get(path) {
+    async get(path, { query } = {}) {
       paths.push(path);
-      if (path === '/workspace') return { cases: [{ id: 'one' }], nextCursor: 'cursor+/=' };
-      if (path === '/workspace?after=cursor%2B%2F%3D') return { cases: [{ id: 'two' }], nextCursor: '' };
+      assert.equal(path, '/workspace');
+      if (!query?.after) return { cases: [{ id: 'one' }], nextCursor: 'cursor+/=' };
+      if (query.after === 'cursor+/=') return { cases: [{ id: 'two' }], nextCursor: '' };
       throw new Error(`unexpected ${path}`);
     },
   };
@@ -89,9 +91,10 @@ test('pharmacy verification can select cases beyond the first directory page', a
 test('the manager release queue follows the dedicated released-bookings cursor', async () => {
   const api = {
     session: { capabilities: ['record_release_follow_up'] },
-    async get(path) {
-      if (path === '/released-bookings') return { items: [{ bookingId: 'one' }], nextCursor: 'cursor+/' };
-      if (path === '/released-bookings?cursor=cursor%2B%2F') return { items: [{ bookingId: 'two' }], nextCursor: null };
+    async get(path, { query } = {}) {
+      assert.equal(path, '/released-bookings');
+      if (!query?.cursor) return { items: [{ bookingId: 'one' }], nextCursor: 'cursor+/' };
+      if (query.cursor === 'cursor+/') return { items: [{ bookingId: 'two' }], nextCursor: null };
       throw new Error(`unexpected ${path}`);
     },
   };
@@ -113,4 +116,10 @@ test('withdrawn openings leave released time available for a new approval', asyn
   const { needsOpeningApproval } = await import('../src/data/operations.ts');
   const awaitingApproval = [null, 'withdrawn', 'staffed', 'filled'].map((openingState) => needsOpeningApproval({ openingState }));
   assert.deepEqual(awaitingApproval, [true, true, false, false]);
+});
+
+test('an offer requires the current waiting-list or booking observation', () => {
+  const api = { post: () => assert.fail('offer should not be sent') };
+  const screen = { openingId: 'opening', openingVersion: 3, policyId: 'policy', destinationObservationId: 'destination' };
+  assert.throws(() => createScreenedOffer(api, screen, { originObservationId: null }), /current source observation/);
 });

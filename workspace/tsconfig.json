@@ -21,5 +21,5 @@
       "react/*": ["./node_modules/@types/react/*"]
     }
   },
-  "include": ["src", "../site/src/components/Icon.tsx", "../site/src/components/ui.tsx"]
+  "include": ["src", "test/api-contract.types.ts", "../site/src/components/Icon.tsx", "../site/src/components/ui.tsx"]
 }

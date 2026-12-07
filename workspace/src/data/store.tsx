@@ -4,7 +4,7 @@
 // it closes). A live integration must not keep patient records in browser
 // storage: see docs/design/10-security.md.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ApiError, readSession, request, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
+import { ApiError, readSession, signInRequest, signOutRequest, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
 import { emptyState, loadWorkspace } from './live';
 import { loadOperations } from './operations';
 import { roles, useRoute } from '../roles';
@@ -529,14 +529,13 @@ function useLiveStore(): Store {
   return { state, act, me, toasts, api, live: {
     session, signInUrl, pending, ended, error, loadError, retry: () => session ? refresh() : void recoverSession(),
     async signIn(username, password) {
-      await request('/v1/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, password }) });
+      await signInRequest({ username, password });
       await recoverSession();
     },
     async signOut() {
       if (!session) return;
       try {
-        await request('/v1/logout', { method: 'POST', headers: { 'X-CSRF-Token': session.csrfToken } });
+        await signOutRequest(session.csrfToken);
       } catch (failure) {
         if (!(failure instanceof ApiError && failure.status === 401)) {
           toast('Sign-out failed. Please try again.', 'risk');

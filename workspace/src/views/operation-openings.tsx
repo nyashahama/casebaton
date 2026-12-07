@@ -4,7 +4,7 @@ import { useStore } from '../data/store';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { CaseVerificationPanel } from './task-actions';
-import { dateTime, field, OperationForm, Referenced, sentence, words } from './operation-ui';
+import { dateTime, field, fieldChoice, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 export function LiveOpenings() {
   const { state, api } = useStore();
@@ -33,14 +33,15 @@ export function LiveOpenings() {
 }
 
 /** Opening evidence a candidate lacks, read from blockers such as clinical_required. */
-const evidenceKinds = ['funding', 'clinical', 'anaesthesia', 'resources'];
+const evidenceKinds = ['funding', 'clinical', 'anaesthesia', 'resources'] as const;
 const missingEvidence = (candidate: OpeningCandidate) =>
   evidenceKinds.filter((kind) => candidate.blockers?.includes(`${kind}_required`));
 
 export function LiveOpeningDetail({ id }: { id: string }) {
   const { state, api } = useStore();
   const { openings, opening: detail, offers, candidates, candidatesError, departures } = state.operations ?? {};
-  const opening = openings?.find((item) => item.openingId === id) ?? (detail?.openingId === id ? detail : undefined);
+  const summary = openings?.find((item) => item.openingId === id);
+  const opening = summary ?? (detail?.openingId === id ? detail : undefined);
   const offer = offers?.find((item) => item.openingId === id);
   const [selected, select] = useState<OpeningCandidate>();
   const [asking, ask] = useState<OpeningCandidate>();
@@ -55,7 +56,7 @@ export function LiveOpeningDetail({ id }: { id: string }) {
   async function requestEvidence(candidate: OpeningCandidate) {
     const kinds = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
     try {
-      await api!.post(`/openings/${id}/readiness-requests`, { caseId: candidate.caseId, kinds });
+      await api!.post('/openings/{opening}/readiness-requests', { path: { opening: id }, body: { caseId: candidate.caseId, kinds } });
       setRequestError('');
       api!.refresh();
     } catch (failure) {
@@ -70,7 +71,7 @@ export function LiveOpeningDetail({ id }: { id: string }) {
 
   return <>
     <PageHead back={{ to: '/clerk/openings', label: 'Openings' }}
-      title={opening ? showDate(opening.startsAt) : 'Opening'}
+      title={summary ? showDate(summary.startsAt) : 'Opening'}
       sub={candidates?.serviceDate} aside={opening && <Pill tone={stateTone}>{words(opening.state)}</Pill>} />
     {responseNotice && <Notice tone="ok" icon="check">
       {responseNotice.text}{' '}
@@ -151,8 +152,9 @@ export function LiveOpeningDetail({ id }: { id: string }) {
       sub="A higher-priority patient is eligible for this time. A theatre manager reviews the reason before you can make this offer.">
       {asking && candidates && <OperationForm label="Request priority review" onCancel={() => ask(undefined)}
         onSubmit={async (values) => {
-          await api!.post(`/openings/${candidates.openingId}/priority-departures`,
-            { caseId: asking.caseId, reason: field(values, 'reason') }, candidates.openingVersion);
+          await api!.post('/openings/{opening}/priority-departures', {
+            path: { opening: candidates.openingId }, body: { caseId: asking.caseId, reason: field(values, 'reason') }, version: candidates.openingVersion,
+          });
           ask(undefined);
           api!.refresh();
         }}>
@@ -178,10 +180,12 @@ function OfferResponse({ offer, onClose, onDone }: {
   const { api } = useStore();
   return <Modal open onClose={onClose} title="Record offer response">
     <OperationForm label="Record response" onCancel={onClose} onSubmit={async (values) => {
-      const decision = field(values, 'decision');
-      const reply = await api!.post<{ moveId?: string }>(`/offers/${offer.offerId}/responses`, {
-        decision, respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
-      }, offer.version);
+      const decision = fieldChoice(values, 'decision', ['accepted', 'declined']);
+      const reply = await api!.post('/offers/{offer}/responses', {
+        path: { offer: offer.offerId }, body: {
+          decision, respondentRef: field(values, 'respondentRef'), authorityRef: field(values, 'authorityRef'),
+        }, version: offer.version,
+      });
       onDone({ decision, moveId: reply.moveId });
       onClose();
       api!.refresh();

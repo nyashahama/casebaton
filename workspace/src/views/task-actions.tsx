@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError } from '../data/api';
+import { ApiError, type ApiBody } from '../data/api';
 import type { CaseFacts } from '../data/live';
 import { collect, type OpeningSummary } from '../data/operations';
 import { useStore } from '../data/store';
@@ -22,7 +22,7 @@ export function LiveTaskActions({ task, evidence = true }: { task: Task; evidenc
   useEffect(() => {
     if (!api || !details || details.kind !== 'clinical_list_review' || details.clinicalReview) return;
     let active = true;
-    api.get<{ clinicalReview?: ClinicalReview }>(`/tasks/${encodeURIComponent(task.id)}`).then((detail) => {
+    api.get('/tasks/{task}', { path: { task: task.id } }).then((detail) => {
       if (active && detail.clinicalReview) setLoadedReview(detail.clinicalReview);
     }, () => undefined);
     return () => { active = false; };
@@ -31,12 +31,13 @@ export function LiveTaskActions({ task, evidence = true }: { task: Task; evidenc
   if (!api || !details || !['open', 'in_progress', 'awaiting_evidence'].includes(task.state)) return null;
   const review = details.clinicalReview ?? loadedReview;
   const followUp = ['displacement_follow_up', 'patient_follow_up', 'move_follow_up', 'move_withdrawal_follow_up'].includes(details.kind);
-  const command = async (action: string, fields: Record<string, string> = {}) => {
+  const command = async (action: ApiBody<'/tasks/{task}/actions'>['action'],
+    fields: Pick<ApiBody<'/tasks/{task}/actions'>, 'ownerStaffId' | 'bookingObservationId'> = {}) => {
     setBusy(true);
     setMessage('');
     setSaved(false);
     try {
-      await api.post(`/tasks/${task.id}/actions`, { action, reason: reason.trim() || 'Reviewed assigned work', ...fields }, details.version);
+      await api.post('/tasks/{task}/actions', { path: { task: task.id }, body: { action, reason: reason.trim() || 'Reviewed assigned work', ...fields }, version: details.version });
       setSaved(true);
       api.refresh();
     } catch (error) {
@@ -98,19 +99,18 @@ export function CaseEvidenceRecorder({ caseId, kind, bookingId, openingId, title
   const { api } = useStore();
   const [read, setRead] = useState<EvidenceState>();
   const [review, setReview] = useState(0);
-  const casePath = `/cases/${encodeURIComponent(caseId)}`;
-  const target = openingId ? `?openingId=${encodeURIComponent(openingId)}` : bookingId ? `?bookingId=${encodeURIComponent(bookingId)}` : '';
   useEffect(() => {
     if (!api) return;
     let current = true;
     setRead(undefined);
-    api.get<CaseFacts>(casePath + target).then((facts) => {
+    const query = openingId ? { openingId } : { bookingId: bookingId || undefined };
+    api.get('/cases/{case}', { path: { case: caseId }, query }).then((facts) => {
       if (current) setRead({ facts });
     }, (error) => {
       if (current) setRead({ error: error instanceof Error ? error.message : 'Evidence target unavailable.' });
     });
     return () => { current = false; };
-  }, [api, casePath, target, review]);
+  }, [api, caseId, bookingId, openingId, review]);
   if (!api) return null;
   if (!read) return <Notice tone="info">Loading current evidence target.</Notice>;
   if ('error' in read) return <Notice tone="warn">Evidence target unavailable. {read.error}</Notice>;
@@ -122,22 +122,26 @@ export function CaseEvidenceRecorder({ caseId, kind, bookingId, openingId, title
   return <EvidenceFields key={`${caseId}:${kind}:${openingId ?? bookingId ?? 'case'}:${review}`} title={title} facts={facts} funding={funding}
     onReview={() => setReview(review + 1)}
     save={async (fields) => {
+      const providerId = facts.providerId ?? fields.providerId;
+      if (!providerId) throw new Error('Enter the provider reference for this evidence.');
       const scope = {
         facilityId: api.session.facilityId,
         ...(funding ? { planId: facts.planId } : {}),
-        providerId: facts.providerId ?? fields.providerId,
+        providerId,
         procedure: facts.procedure,
         side: facts.side,
         validFrom: fields.from,
         validThrough: fields.through,
       };
-      const saved = await api.post<{ caseVersion: number }>(casePath + '/evidence', {
-        kind, status: fields.status,
-        ...(facts.openingId ? { openingId: facts.openingId, openingVersion: facts.openingVersion }
-          : facts.bookingId ? { bookingId: facts.bookingId } : {}),
-        issuer: fields.issuer, sourceRef: fields.reference, observedAt: fields.observedAt,
-        scope,
-      }, facts.caseVersion);
+      const saved = await api.post('/cases/{case}/evidence', {
+        path: { case: caseId }, version: facts.caseVersion,
+        body: {
+          kind, status: fields.status,
+          ...(facts.openingId ? { openingId: facts.openingId, openingVersion: facts.openingVersion }
+            : facts.bookingId ? { bookingId: facts.bookingId } : {}),
+          issuer: fields.issuer, sourceRef: fields.reference, observedAt: fields.observedAt, scope,
+        },
+      });
       setRead((current) => current && 'facts' in current && current.facts === facts
         ? { facts: { ...facts, caseVersion: saved.caseVersion } }
         : current);
@@ -158,7 +162,7 @@ export function CaseVerificationPanel({ caseId, bookingId, fixedOpeningId, allow
   useEffect(() => {
     if (!api || fixedOpeningId) return;
     let active = true;
-    collect<OpeningSummary>(api, '/openings').then((items) => {
+    collect((cursor) => api.get('/openings', { query: { cursor } })).then((items) => {
       if (active) setOpenings(items);
     }, () => {
       if (active) setOpenings([]);

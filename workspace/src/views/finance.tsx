@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { WorkspaceAPI } from '../data/api';
+import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
 import {
-  awaitsRemittance, caseOutcomePath, formatPostingAmount, isRecordId, postingAmountInput, recordFinancePosting, recordFormerSlot, recordReversal,
-  recordSettlement, remainingPostingMinor, slotDispositionPath, type CaseOutcomes, type FinancePostingKind, type Posting, type SlotDispositions,
+  awaitsRemittance, caseOutcomeParams, formatPostingAmount, isRecordId, postingAmountInput, recordFinancePosting, recordFormerSlot, recordReversal,
+  recordSettlement, remainingPostingMinor, slotDispositionParams, type CaseOutcomes, type FinancePostingKind, type Posting, type SlotDispositions,
 } from '../data/finance';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Segmented, Stats } from '../ui/ui';
 import { dateTime, ObservedAt } from './operation-ui';
@@ -72,9 +72,9 @@ function RecordLookup<T>({
 
 // Record what was checked in the ledger or register, then use that observation for the command.
 export async function recordWitness(api: WorkspaceAPI, sourceId: string, kind: 'register' | 'finance' | 'slot', form: FormData) {
-  const result = await api.post<{ sourceObservationId: string }>(`/sources/${sourceId}/outcome-observations`, {
+  const result = await api.post('/sources/{source}/outcome-observations', { path: { source: sourceId }, body: {
     kind, reference: formValue(form, 'reference'), observedAt: formValue(form, 'observedAt'),
-  });
+  } });
   return result.sourceObservationId;
 }
 
@@ -84,7 +84,7 @@ type SourceOption = { sourceId: string; sourceRef: string };
 export function useWitnessSources(api: WorkspaceAPI) {
   const [sources, setSources] = useState<SourceOption[]>();
   useEffect(() => {
-    api.get<{ items: SourceOption[] }>('/sources').then((value) => setSources(value.items), () => setSources([]));
+    api.get('/sources').then((value) => setSources(value.items), () => setSources([]));
   }, [api]);
   return sources;
 }
@@ -159,26 +159,15 @@ function EvidenceDialog({ title, label, kind, children, submit, refresh, onClose
   );
 }
 
-type RegisterItem = {
-  caseId: string; operationRef: string; linkedAt: string; collections: number; settled: number;
-  currency: string | null; collectedMinor: number; lastPostedOn: string | null; openQueries: number;
-};
-type SlotItem = {
-  moveId: string; caseId: string; verifiedAt: string;
-  hasOriginSlot?: boolean; hasDestinationSlot?: boolean;
-  origin: string | null; destination: string | null;
-};
-type FinanceQuery = {
-  id: string; caseId: string; question: string; raisedBy: string; raisedAt: string;
-  answer: string | null; answeredBy: string | null; answeredAt: string | null;
-};
-type FinanceQueue = { register: RegisterItem[]; slots: SlotItem[]; queries: FinanceQuery[]; canPost: boolean; canRecordSlots: boolean; canQuery: boolean };
+type FinanceQueue = ApiResult<'get', '/finance/queue'>;
+type FinanceQuery = FinanceQueue['queries'][number];
+type SlotItem = FinanceQueue['slots'][number];
 
 function useFinanceQueue(api: WorkspaceAPI) {
   const [queue, setQueue] = useState<FinanceQueue>();
   const [error, setError] = useState('');
   const reload = useCallback(() => {
-    api.get<FinanceQueue>('/finance/queue').then((value) => { setQueue(value); setError(''); }, (failure: unknown) => setError(message(failure)));
+    api.get('/finance/queue').then((value) => { setQueue(value); setError(''); }, (failure: unknown) => setError(message(failure)));
   }, [api]);
   useEffect(reload, [reload]);
   return { queue, error, reload };
@@ -224,7 +213,7 @@ export function LiveReconciliation({ api }: { api: WorkspaceAPI }) {
         </Section>
       </>}
       <Section title="Case ledger" note="Or enter a case ID from another system">
-        <RecordLookup selected={selected} label="CaseBaton case ID" get={(id) => api.get<CaseOutcomes>(caseOutcomePath(id))}>
+        <RecordLookup selected={selected} label="CaseBaton case ID" get={(id) => api.get('/cases/{case}/outcomes', { path: caseOutcomeParams(id) })}>
           {(record, replace, refresh) => <>
             <CaseLedger api={api} record={record} refresh={async () => { replace(await refresh()); reload(); }} />
             {queue?.canQuery && <RaiseQuery api={api} caseId={record.caseId} onSaved={reload} />}
@@ -247,7 +236,7 @@ function RaiseQuery({ api, caseId, onSaved }: { api: WorkspaceAPI; caseId: strin
         <Field label="Question"><input value={question} maxLength={1000} onChange={(e) => setQuestion(e.target.value)} placeholder="For example: remittance missing for this episode" /></Field>
         <div className="field"><Btn disabled={saving || !question.trim()} onClick={() => {
           setSaving(true);
-          api.post('/finance/queries', { caseId, question: question.trim() }).then(() => { setQuestion(''); setError(''); onSaved(); },
+          api.post('/finance/queries', { body: { caseId, question: question.trim() } }).then(() => { setQuestion(''); setError(''); onSaved(); },
             (failure: unknown) => setError(message(failure))).finally(() => setSaving(false));
         }}>Raise query</Btn></div>
       </div>
@@ -272,7 +261,7 @@ function FinanceQueries({ api, queries, onSaved }: { api: WorkspaceAPI; queries:
           {!q.answeredAt ? <span className="duty-edit">
             <input aria-label="Answer" value={answers[q.id] ?? ''} maxLength={1000} onChange={(e) => setAnswers({ ...answers, [q.id]: e.target.value })} placeholder="Answer or resolution" />
             <Btn size="sm" disabled={!answers[q.id]?.trim()} onClick={() => {
-              api.post(`/finance/queries/${q.id}/answers`, { answer: answers[q.id].trim() }).then(() => { setError(''); onSaved(); },
+              api.post('/finance/queries/{query}/answers', { path: { query: q.id }, body: { answer: answers[q.id].trim() } }).then(() => { setError(''); onSaved(); },
                 (failure: unknown) => setError(message(failure)));
             }}>Close query</Btn>
           </span> : <Pill tone="ok">Answered</Pill>}
@@ -439,7 +428,7 @@ export function LiveFormerSlots({ api }: { api: WorkspaceAPI }) {
         ))}</div>}
       </Section> : <Notice>Your account cannot record former-slot outcomes.</Notice>)}
       <Section title="Former slot" note="Or enter a move ID">
-        <RecordLookup selected={selected} label="CaseBaton move ID" get={(id) => api.get<SlotDispositions>(slotDispositionPath(id))}>
+        <RecordLookup selected={selected} label="CaseBaton move ID" get={(id) => api.get('/moves/{move}/slot-dispositions', { path: slotDispositionParams(id) })}>
           {(record, replace, refresh) => <FormerSlotReview api={api} record={record} refresh={async () => { replace(await refresh()); reload(); }} />}
         </RecordLookup>
       </Section>
@@ -447,10 +436,14 @@ export function LiveFormerSlots({ api }: { api: WorkspaceAPI }) {
   );
 }
 
+function slotDisposition(value: string | undefined) {
+  return Object.keys(dispositions).find((choice): choice is keyof typeof dispositions => choice === value);
+}
+
 function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record: SlotDispositions; refresh: () => Promise<void> }) {
   const [edit, setEdit] = useState<null | 'origin' | 'destination'>(null);
   const [stale, setStale] = useState(false);
-  const [disposition, setDisposition] = useState('unresolved');
+  const [disposition, setDisposition] = useState<ApiBody<'/moves/{move}/slot-dispositions'>['disposition']>('unresolved');
   const zone = api.session.timeZone;
   const activeChoices = edit === 'origin' ? record.choices : record.destinationChoices;
   const openings = activeChoices?.openings ?? [];
@@ -475,7 +468,7 @@ function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record:
               {slot?.waitingListRef && <small>Waiting list {slot.waitingListRef}</small>}
               {current && <small>Revision {current.revision}</small>}
             </span>
-            {hasSlot !== false && <Btn size="sm" onClick={() => { setDisposition(current?.disposition ?? 'unresolved'); setEdit(kind); }}>
+            {hasSlot !== false && <Btn size="sm" onClick={() => { setDisposition(slotDisposition(current?.disposition) ?? 'unresolved'); setEdit(kind); }}>
               {current ? 'Revise outcome' : 'Record outcome'}
             </Btn>}
           </div>;
@@ -492,7 +485,10 @@ function FormerSlotReview({ api, record, refresh }: { api: WorkspaceAPI; record:
         })}
       >
         <Field label="Outcome">
-          <select value={disposition} onChange={(event) => setDisposition(event.target.value)}>
+          <select value={disposition} onChange={(event) => {
+            const value = slotDisposition(event.target.value);
+            if (value) setDisposition(value);
+          }}>
             {Object.entries(dispositions).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </Field>

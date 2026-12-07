@@ -1,3 +1,4 @@
+import type { ApiBody, ApiResult } from '../data/api';
 import { useEffect, useState } from 'react';
 import { canOperate, type BookingObservation, type MoveSummary } from '../data/operations';
 import { useStore } from '../data/store';
@@ -7,12 +8,7 @@ import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Secti
 import { ContactPanel } from './operation-contact';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, useOperation, words } from './operation-ui';
 
-type Instruction = {
-  usableUntil: string;
-  endpoints: { caseRef: string; procedure: string; side: string; slots: Record<'origin' | 'destination', {
-    disposition: string; sessionRef?: string; start?: string; end?: string; waitingListRef?: string;
-  }> };
-};
+type Instruction = NonNullable<ApiResult<'post', '/moves/{move}/execution-instructions'>['instruction']>;
 
 function moveText(state: string) {
   if (state === 'prepared') return 'Ready for booker';
@@ -74,7 +70,6 @@ export function LiveMoveDetail({ id }: { id: string }) {
   const [instructionStatus, setInstructionStatus] = useState('');
   const issue = useOperation();
   const zone = api!.session.timeZone;
-  const path = `/moves/${encodeURIComponent(id)}`;
   useEffect(() => {
     if (!instruction) return;
     const timer = window.setTimeout(() => setInstruction(undefined), Math.max(0, Date.parse(instruction.usableUntil) - Date.now()));
@@ -100,7 +95,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
   return <>
     <PageHead title={<>Move <span className="ref">{state.cases[record.caseId]?.label ?? record.caseId}</span></>}
       back={{ to: base === '/booker' ? base : `${base}/moves`, label: base === '/booker' ? 'Booking queue' : 'Moves' }}
-      sub={record.submittedAt && `Submitted ${dateTime(record.submittedAt, zone)}`}
+      sub={move?.submittedAt && `Submitted ${dateTime(move.submittedAt, zone)}`}
       aside={<Pill tone={record.state === 'confirmed' ? 'ok' : ['unknown', 'conflict', 'superseded'].includes(record.state) ? 'warn' : ['not_applied', 'withdrawn'].includes(record.state) ? 'risk' : 'info'}>{moveText(record.state)}</Pill>} />
     <ol className="track">{steps.map((s) => <li key={s.label} className={`is-${s.state}`}><span className="track-dot" />{s.label}</li>)}</ol>
     <div className="split">
@@ -114,12 +109,12 @@ export function LiveMoveDetail({ id }: { id: string }) {
             <div className="held-slot" key={label}>
               <span className="held-label">{label}</span>
               <strong>{end.start ? dateTime(end.start, zone) : end.disposition === 'waiting' ? 'On the waiting list' : sentence(end.disposition)}</strong>
-              <span className="held-sub">{end.sessionRef ?? end.waitingListRef}{end.start && ` · ${words(end.disposition)}`}</span>
+              <span className="held-sub">{end.sessionRef ?? ('waitingListRef' in end ? end.waitingListRef : undefined)}{end.start && ` · ${words(end.disposition)}`}</span>
             </div>)}</div>
         </Section>}
         {record.state === 'prepared' && canOperate(api!, 'submit_booking_move') && <Section title="Hospital preflight checks">
           <Preflight onSubmit={async (payload) => {
-            await api!.post(`${path}/submit`, payload, record.version);
+            await api!.post('/moves/{move}/submit', { path: { move: id }, body: payload, version: record.version });
             api!.refresh();
           }} />
         </Section>}
@@ -130,7 +125,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
           {!!instructionStatus && !instruction && <Notice tone="warn">Verify the hospital record before any further action.</Notice>}
           {!instructionStatus && <Btn variant="primary" disabled={issue.busy} onClick={() => {
             void issue.run(async () => {
-              const reply = await api!.post<{ instructionStatus: string; instruction?: Instruction }>(`${path}/execution-instructions`, {}, record.version);
+              const reply = await api!.post('/moves/{move}/execution-instructions', { path: { move: id }, body: {}, version: record.version });
               setInstructionStatus(reply.instructionStatus);
               setInstruction(reply.instruction);
             });
@@ -146,7 +141,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
               return <div className="held-slot" key={key}>
                 <span className="held-label">{key === 'origin' ? 'Original place' : 'New place'}</span>
                 <strong>{slot.start ? dateTime(slot.start, zone) : sentence(slot.disposition)}</strong>
-                <span className="held-sub">{slot.sessionRef ?? slot.waitingListRef}</span>
+                <span className="held-sub">{slot.sessionRef ?? ('waitingListRef' in slot ? slot.waitingListRef : undefined)}</span>
               </div>;
             })}</div>
           </Card>}
@@ -154,7 +149,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
         {readback && <Section title="Verify both ends in the hospital record">
           <ReadbackForm observations={observations} zone={zone} supervises={canOperate(api!, 'supervise_booking_move')}
             allowSuperseded={record.state !== 'submitted'} onSubmit={async (payload) => {
-              await api!.post(`${path}/reconciliations`, payload, record.version);
+              await api!.post('/moves/{move}/reconciliations', { path: { move: id }, body: payload, version: record.version });
               api!.refresh();
             }} />
         </Section>}
@@ -177,7 +172,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
     </div>
     <Modal open={withdraw} onClose={() => setWithdraw(false)} title="Withdraw prepared move">
       {withdraw && <OperationForm label="Withdraw move" onCancel={() => setWithdraw(false)} onSubmit={async (values) => {
-        await api!.post(`${path}/withdrawals`, { reason: field(values, 'reason') }, record.version);
+        await api!.post('/moves/{move}/withdrawals', { path: { move: id }, body: { reason: field(values, 'reason') }, version: record.version });
         setWithdraw(false);
         api!.refresh();
       }}>
@@ -187,7 +182,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
   </>;
 }
 
-function Preflight({ onSubmit }: { onSubmit: (payload: unknown) => Promise<void> }) {
+function Preflight({ onSubmit }: { onSubmit: (payload: ApiBody<'/moves/{move}/submit'>) => Promise<void> }) {
   return <OperationForm label="Record hospital checks" onSubmit={(values) => onSubmit({
     origin: { reference: field(values, 'originRef'), observedAt: field(values, 'originTime') },
     destination: { reference: field(values, 'destinationRef'), observedAt: field(values, 'destinationTime') },
@@ -230,9 +225,17 @@ function EndpointReadback({ label, name, dispositions, observations, zone }: {
 
 function ReadbackForm({ observations, zone, supervises, allowSuperseded, onSubmit }: {
   observations: BookingObservation[]; zone: string; supervises: boolean; allowSuperseded: boolean;
-  onSubmit: (payload: unknown) => Promise<void>;
+  onSubmit: (payload: ApiBody<'/moves/{move}/reconciliations'>) => Promise<void>;
 }) {
-  const [outcome, setOutcome] = useState('');
+  type Outcome = ApiBody<'/moves/{move}/reconciliations'>['outcome'];
+  const [outcome, setOutcome] = useState<Outcome | ''>('');
+  const outcomes: { value: Outcome; label: string }[] = [
+    { value: 'confirmed', label: 'Confirmed' },
+    { value: 'not_applied', label: 'Hospital did not apply the change' },
+    { value: 'unknown', label: 'Reply missing' },
+    { value: 'conflict', label: 'Conflicting observations' },
+  ];
+  if (supervises && allowSuperseded) outcomes.push({ value: 'superseded', label: 'Superseded by another arrangement' });
   const final = ['confirmed', 'not_applied', 'superseded'].includes(outcome);
   const origin = outcome === 'confirmed' ? ['released', 'placed'] : outcome === 'not_applied' ? ['booked', 'waiting'] : ['booked', 'released', 'waiting', 'placed'];
   const destination = outcome === 'confirmed' ? ['booked'] : outcome === 'not_applied' ? ['vacant'] : ['booked', 'vacant', 'unavailable'];
@@ -245,6 +248,7 @@ function ReadbackForm({ observations, zone, supervises, allowSuperseded, onSubmi
         noDuplicateBooking: disposition === 'placed' || undefined,
       };
     };
+    if (!outcome) throw new Error('Choose a move outcome.');
     return onSubmit({
       outcome,
       ...(final ? { origin: read('origin'), destination: read('destination'), finalityRef: field(values, 'finalityRef') } : {}),
@@ -252,11 +256,9 @@ function ReadbackForm({ observations, zone, supervises, allowSuperseded, onSubmi
     });
   }}>
     <Field label="Move outcome">
-      <select required value={outcome} onChange={(event) => setOutcome(event.target.value)}>
+      <select required value={outcome} onChange={(event) => setOutcome(outcomes.find((item) => item.value === event.target.value)?.value ?? '')}>
         <option value="" disabled>Choose an outcome</option>
-        <option value="confirmed">Confirmed</option><option value="not_applied">Hospital did not apply the change</option>
-        <option value="unknown">Reply missing</option><option value="conflict">Conflicting observations</option>
-        {supervises && allowSuperseded && <option value="superseded">Superseded by another arrangement</option>}
+        {outcomes.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
       </select>
     </Field>
     {final && <div key={outcome}>

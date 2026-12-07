@@ -1,3 +1,4 @@
+import type { ApiBody, ApiResult } from '../data/api';
 // Verified intake: register a staffed session, a new patient and case, a waiting-list check
 // or a newly issued booking identity. Each form records what the clerk checked in the
 // hospital's own system. See docs/api/intake.md.
@@ -5,14 +6,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import { Btn, Card, Empty, Field, Notice, PageHead, Segmented } from '../ui/ui';
-import { field, ObservedAt, OperationForm, ZonedTime } from './operation-ui';
+import { field, fieldChoice, ObservedAt, OperationForm, ZonedTime } from './operation-ui';
 
-type StaffOption = { staffId: string; subject: string };
-type Options = {
-  sourceId: string; activeEpochId: string; canRegisterSession: boolean; canRegisterCase: boolean;
-  roomRefs: string[]; surgeonRefs: string[];
-  practices: { practiceId: string; practiceRef: string; clinicalOwners: StaffOption[]; fundingLiaisons: StaffOption[] }[];
-};
+type Options = ApiResult<'get', '/sources/{source}/intake-options'>;
 type Saved = { label: string; detail: ReactNode };
 type Tab = 'session' | 'case' | 'waiting' | 'booking';
 
@@ -35,7 +31,7 @@ export function LiveIntake() {
   const [saved, setSaved] = useState<Saved>();
 
   useEffect(() => {
-    api!.get<{ items: SourceSummary[] }>('/sources').then((value) => {
+    api!.get('/sources').then((value) => {
       const usable = value.items.filter((s) => s.activeEpochId);
       setSources(usable);
       setSourceId((current) => current || usable[0]?.sourceId || '');
@@ -43,17 +39,16 @@ export function LiveIntake() {
   }, [api]);
   const loadOptions = useCallback(() => {
     if (!sourceId) return;
-    api!.get<Options>(`/sources/${sourceId}/intake-options`).then((value) => { setOptions(value); setError(''); },
+    api!.get('/sources/{source}/intake-options', { path: { source: sourceId } }).then((value) => { setOptions(value); setError(''); },
       (failure: unknown) => { setOptions(undefined); setError(failure instanceof Error ? failure.message : 'Intake is unavailable.'); });
   }, [api, sourceId]);
   useEffect(loadOptions, [loadOptions]);
 
   const source = sources?.find((s) => s.sourceId === sourceId);
-  const post = <T,>(path: string, body: Record<string, unknown>, version?: number) =>
-    api!.post<T>(`/sources/${sourceId}${path}`, body, version);
-  const evidence = (values: FormData) => ({
-    epochId: options!.activeEpochId, reference: field(values, 'reference'), observedAt: field(values, 'observedAt'),
-  });
+  const evidence = (values: FormData) => {
+    if (!options?.activeEpochId) throw new Error('This source has no active epoch.');
+    return { epochId: options.activeEpochId, reference: field(values, 'reference'), observedAt: field(values, 'observedAt') };
+  };
   // Each save remounts the forms, so the next entry starts from empty fields and a fresh check time.
   const [generation, setGeneration] = useState(0);
   const done = (label: string, detail: ReactNode) => {
@@ -86,10 +81,10 @@ export function LiveIntake() {
 
         {tab === 'session' && (options.canRegisterSession ? <Card>
           <OperationForm key={`session-${generation}`} label="Register session" onSubmit={async (values) => {
-            const result = await post<{ sessionId: string }>('/sessions', {
+            const result = await api!.post('/sources/{source}/sessions', { path: { source: sourceId }, body: {
               ...evidence(values), sessionRef: field(values, 'sessionRef'), roomRef: field(values, 'roomRef'),
               surgeonRef: field(values, 'surgeonRef'), startsAt: field(values, 'startsAt'), endsAt: field(values, 'endsAt'),
-            });
+            } });
             done('Session registered', <>Publish its roster with session reference <strong>{field(values, 'sessionRef')}</strong>. ID {result.sessionId.slice(0, 8)}.</>);
           }}>
             <div className="form-row">
@@ -105,15 +100,15 @@ export function LiveIntake() {
           </OperationForm>
         </Card> : <Empty title="Your account cannot register sessions for this source" />)}
 
-        {tab === 'case' && (options.canRegisterCase ? <CaseForm key={generation} options={options} evidence={evidence} post={post} done={done} /> :
+        {tab === 'case' && (options.canRegisterCase ? <CaseForm key={generation} options={options} evidence={evidence} post={(body) => api!.post('/sources/{source}/cases', { path: { source: sourceId }, body })} done={done} /> :
           <Empty title="Your account cannot register cases for this source" />)}
 
         {tab === 'waiting' && <Card>
           <OperationForm key={`waiting-${generation}`} label="Record waiting-list check" onSubmit={async (values) => {
             const c = state.cases[field(values, 'caseId')];
-            await post(`/cases/${c.id}/waiting-observations`, {
+            await api!.post('/sources/{source}/cases/{case}/waiting-observations', { path: { source: sourceId, case: c.id }, body: {
               ...evidence(values), caseRef: field(values, 'caseRef'), waitingListRef: field(values, 'waitingListRef'),
-            }, c.version);
+            }, version: c.version });
             done('Waiting-list entry verified', <>{c.label} can now be screened for an earlier date.</>);
           }}>
             <p className="body-sm">Confirm the patient is still on the hospital waiting list and has no current booking.</p>
@@ -132,9 +127,9 @@ export function LiveIntake() {
         {tab === 'booking' && <Card>
           <OperationForm key={`booking-${generation}`} label="Register booking identity" onSubmit={async (values) => {
             const c = state.cases[field(values, 'caseId')];
-            const result = await post<{ bookingId: string }>(`/cases/${c.id}/booking-identities`, {
+            const result = await api!.post('/sources/{source}/cases/{case}/booking-identities', { path: { source: sourceId, case: c.id }, body: {
               ...evidence(values), caseRef: field(values, 'caseRef'), bookingRef: field(values, 'bookingRef'),
-            }, c.version);
+            }, version: c.version });
             done('Booking identity registered', <>Use booking reference <strong>{field(values, 'bookingRef')}</strong> in the roster for {c.label}. ID {result.bookingId.slice(0, 8)}.</>);
           }}>
             <p className="body-sm">Record a new appointment key the hospital issued for a known case.</p>
@@ -157,8 +152,8 @@ export function LiveIntake() {
 
 function CaseForm({ options, evidence, post, done }: {
   options: Options;
-  evidence: (values: FormData) => Record<string, unknown>;
-  post: <T>(path: string, body: Record<string, unknown>) => Promise<T>;
+  evidence: (values: FormData) => { epochId: string; reference: string; observedAt: string };
+  post: (body: ApiBody<'/sources/{source}/cases'>) => Promise<ApiResult<'post', '/sources/{source}/cases'>>;
   done: (label: string, detail: ReactNode) => void;
 }) {
   const [practiceId, setPracticeId] = useState(options.practices[0]?.practiceId ?? '');
@@ -171,11 +166,11 @@ function CaseForm({ options, evidence, post, done }: {
   if (!options.practices.length) return <Empty title="No practice has both a clinical owner and a funding liaison you can assign" />;
   return <Card>
     <OperationForm key="case" label="Register patient and case" onSubmit={async (values) => {
-      const result = await post<{ caseId: string }>('/cases', {
+      const result = await post({
         ...evidence(values),
         patientIssuer: field(values, 'patientIssuer'), patientId: field(values, 'patientId'), caseRef: field(values, 'caseRef'),
         practiceId, clinicalOwnerId: field(values, 'clinicalOwnerId'), fundingLiaisonId: field(values, 'fundingLiaisonId'),
-        procedureCode: field(values, 'procedureCode'), side: field(values, 'side'),
+        procedureCode: field(values, 'procedureCode'), side: fieldChoice(values, 'side', ['left', 'right']),
         ...(field(values, 'planRef') && { planRef: field(values, 'planRef') }),
         priority: field(values, 'priority'), waitingSince: field(values, 'waitingSince'), waitingListRef: field(values, 'waitingListRef'),
       });

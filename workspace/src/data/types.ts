@@ -1,3 +1,4 @@
+import type { ApiResult } from './api';
 import type { OperationsData } from './operations';
 
 // The workspace's records. Every name, case and date is fictional.
@@ -102,26 +103,7 @@ export type TaskKind =
 
 export type Task = {
   id: string;
-  live?: {
-    bookingId: string | null;
-    openingId: string | null;
-    version: number;
-    kind: string;
-    context: string;
-    /** Names from the task detail read; list reads leave them out. */
-    ownerName?: string;
-    escalationOwnerName?: string;
-    /** People who can see the case and manage its tasks, for a handover. */
-    assignees?: { staffId: string; name: string }[];
-    clinicalReview?: {
-      bookingObservationId: string;
-      listedProcedure: string;
-      listedSide: string;
-      caseProcedure: string;
-      caseSide: string;
-      canConfirm: boolean;
-    };
-  };
+  live?: ApiResult<'get', '/tasks/{task}'>;
   kind: TaskKind;
   caseId?: string;
   title: string;

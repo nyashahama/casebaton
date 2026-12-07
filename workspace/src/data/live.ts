@@ -1,28 +1,12 @@
-import type { WorkspaceAPI } from './api';
+import type { ApiResult, WorkspaceAPI } from './api';
 import { ApiError } from './api';
+import { collect } from './operations';
 import { DAY } from './time';
-import type { Case, Role, Session, State, Task, TaskKind } from './types';
+import type { Case, Role, Session, State, TaskKind } from './types';
 
-type DirectoryCase = {
-  id: string; label: string; procedure: string; side: string; priority: string; practice: string;
-  waitingSince: string; version: number; plan: string | null; bookingId: string | null;
-  sessionId: string | null; sessionRef: string | null; room: string | null; provider: string | null;
-  sessionStart: string | null; sessionEnd: string | null; startsAt: string | null; endsAt: string | null;
-  observedAt: string | null; revision: number | null; fundingStatus: string | null;
-};
-
-export type CaseFacts = {
-  caseVersion: number; bookingDate: string; bookingId?: string; openingId?: string; openingVersion?: number;
-  planId: string | null; providerId: string | null; procedure: string; side: string;
-  fundingStatus: string; holdReason: string | null; permittedActions: string[];
-};
-
-type TaskRow = NonNullable<Task['live']> & {
-  taskId: string; caseId: string; state: Task['state']; ownerStaffId: string | null;
-  ownerName?: string | null; ownerRole: string | null; escalationOwnerId: string | null;
-  escalationOwnerName?: string | null; dueAt: string;
-};
-
+type DirectoryCase = ApiResult<'get', '/workspace'>['cases'][number];
+export type CaseFacts = ApiResult<'get', '/cases/{case}'>;
+type TaskRow = ApiResult<'get', '/tasks'>['items'][number];
 const kinds: Record<string, [TaskKind, string]> = {
   funding: ['funding', 'Verify funding'], clinical: ['clinical', 'Verify procedure and side'],
   clinical_list_review: ['clinical', 'Review procedure and side on theatre list'],
@@ -49,17 +33,6 @@ export function emptyState(): State {
     exceptions: [], register: [], dispositions: [], members: [], audit: [], overrides: [], duty: [], handover: '' };
 }
 
-async function allPages<T>(read: (cursor: string) => Promise<{items: T[]; nextCursor: string | null}>) {
-  const items: T[] = [];
-  let cursor = '';
-  do {
-    const page = await read(cursor);
-    items.push(...page.items);
-    cursor = page.nextCursor ?? '';
-  } while (cursor);
-  return items;
-}
-
 export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[]): Promise<State> {
   const { staffId, timeZone, capabilities } = api.session;
   const minute = (iso: string) => localMinute(iso, timeZone);
@@ -70,13 +43,13 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
   const taskState = rest[0] === 'done' ? 'closed' : rest[0] === 'worklist' ? 'all' : 'open';
   const [directory, tasks, detail] = await Promise.all([
     role !== 'pharmacy' && capabilities.includes('view_case')
-      ? allPages<DirectoryCase>(async (cursor) => {
-        const page = await api.get<{ cases: DirectoryCase[]; nextCursor: string }>(`/workspace?after=${encodeURIComponent(cursor)}`);
+      ? collect<DirectoryCase>(async (cursor) => {
+        const page = await api.get('/workspace', { query: { after: cursor || undefined } });
         return { items: page.cases, nextCursor: page.nextCursor };
       }) : [],
-    capabilities.includes('manage_task') ? allPages<TaskRow>((cursor) =>
-      api.get<{ items: TaskRow[]; nextCursor: string | null }>(`/tasks?state=${taskState}&cursor=${encodeURIComponent(cursor)}`)) : ([] as TaskRow[]),
-    detailId ? api.get<TaskRow>(`/tasks/${encodeURIComponent(detailId)}`).catch((error) => {
+    capabilities.includes('manage_task') ? collect<TaskRow>((cursor) =>
+      api.get('/tasks', { query: { state: taskState, cursor: cursor || undefined } })) : ([] as TaskRow[]),
+    detailId ? api.get('/tasks/{task}', { path: { task: detailId } }).catch((error) => {
       if (error instanceof ApiError && error.status === 404) return undefined;
       throw error;
     }) : undefined,
@@ -136,9 +109,9 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     };
   });
   if (rest[0] === 'worklist' && capabilities.includes('view_worklist')) {
-    type FundingRow = { caseId: string; taskId: string; taskState: Task['state']; dueAt: string; owner: string; holdReason: string | null };
+    type FundingRow = ApiResult<'get', '/worklist'>['items'][number];
     const pages = await Promise.all(state.sessions.map((session) =>
-      allPages<FundingRow>((cursor) => api.get(`/worklist?sessionUuid=${session.id}&taskState=all&cursor=${encodeURIComponent(cursor)}`))
+      collect<FundingRow>((cursor) => api.get('/worklist', { query: { sessionUuid: session.id, taskState: 'all', cursor: cursor || undefined } }))
         .catch((error) => {
           if (error instanceof ApiError && [403, 404].includes(error.status)) return [];
           throw error;

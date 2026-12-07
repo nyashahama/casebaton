@@ -55,3 +55,18 @@ Run `make test-staff-browser` to exercise sign-in, reserve permission, list
 upload, and funding evidence against a disposable PostgreSQL database.
 Run `node --test workspace/test/operations.test.mjs workspace/test/finance.test.mjs`
 for the workspace command and response checks.
+
+## Staff API types
+
+The live workspace uses the method, request and response types generated from
+[the staff OpenAPI contract](../docs/design/openapi.yaml). When that contract changes,
+regenerate the declarations and run the workspace build from the repository root.
+The generator has its own lockfile so its TypeScript peer dependency can use the
+version it supports.
+
+```sh
+npm --prefix workspace/tools/openapi ci --ignore-scripts --no-audit --no-fund
+npm --prefix workspace run generate:api
+npm --prefix workspace run check:api
+npm --prefix workspace run build
+```
