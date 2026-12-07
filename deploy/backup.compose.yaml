@@ -1,0 +1,12 @@
+# Use alongside compose.yaml once the backup operator has provisioned the WAL spool.
+services:
+  postgres:
+    command: ["postgres", "-c", "archive_mode=on", "-c", "archive_timeout=60s",
+              "-c", "archive_command=/opt/casebaton/archive-wal.sh %p %f"]
+    secrets: [backup_pgpass]
+    volumes:
+      - ./archive-wal.sh:/opt/casebaton/archive-wal.sh:ro
+      - "${CASEBATON_WAL_DIR:?configure an existing private WAL spool}:/var/lib/casebaton-wal"
+
+secrets:
+  backup_pgpass: { file: ./secrets/backup.pgpass }
