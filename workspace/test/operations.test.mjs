@@ -108,3 +108,9 @@ test('saving a contact outcome immediately discards the one-time instructions', 
   assert.equal(updated.version, 3);
   assert.equal(updated.nextReviewAt, '2026-12-08T11:30:00Z');
 });
+
+test('withdrawn openings leave released time available for a new approval', async () => {
+  const { needsOpeningApproval } = await import('../src/data/operations.ts');
+  const awaitingApproval = [null, 'withdrawn', 'staffed', 'filled'].map((openingState) => needsOpeningApproval({ openingState }));
+  assert.deepEqual(awaitingApproval, [true, true, false, false]);
+});
