@@ -47,6 +47,8 @@ func commandReceipt(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, erro
 		return core.ReadReceipt(r, tx, a, offers.WithdrawOpeningOperation)
 	case offers.ReserveOperation:
 		return offers.ReserveReceipt(r, tx, a)
+	case offers.RequestReadinessOperation:
+		return core.ReadScopedCaseReceipt(r, tx, a, offers.RequestReadinessOperation, offers.CreateOfferOperation)
 	case offers.CreateOfferOperation:
 		return core.ReadCaseReceipt(r, tx, a, offers.CreateOfferOperation)
 	case offers.RespondOfferOperation:

@@ -108,9 +108,31 @@ func GetSlotDispositions(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply,
 	if err != nil {
 		return core.Reply{}, err
 	}
+	// Offer the former slot and the records an outcome can cite, so nobody types record IDs.
+	// The database still checks each choice when the outcome is saved.
+	var choices json.RawMessage
+	err = tx.QueryRowContext(ctx, `
+		WITH former AS (
+			SELECT e.* FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
+			JOIN booking_endpoint e ON (e.facility_id,e.id)=(o.facility_id,o.origin_endpoint_id)
+			WHERE (m.facility_id,m.id)=($1,$2)
+		)
+		SELECT jsonb_build_object(
+		    'formerSlot',(SELECT jsonb_strip_nulls(jsonb_build_object('sessionRef',s.session_ref,'start',lower(f.slot),'end',upper(f.slot),
+		        'waitingListRef',f.waiting_list_ref)) FROM former f LEFT JOIN theatre_session s ON (s.facility_id,s.id)=(f.facility_id,f.session_id)),
+		    'openings',coalesce((SELECT jsonb_agg(jsonb_build_object('openingId',n.id,'state',n.state,'approvedAt',n.approved_at) ORDER BY n.approved_at DESC)
+		        FROM former f JOIN booking_endpoint e ON e.facility_id=f.facility_id AND same_endpoint_scope(f,e)
+		        JOIN opening n ON (n.facility_id,n.destination_endpoint_id)=(e.facility_id,e.id)),'[]'::jsonb),
+		    'completions',coalesce((SELECT jsonb_agg(jsonb_build_object('registerRevisionId',r.id,'happenedAt',r.happened_at) ORDER BY r.happened_at)
+		        FROM former f JOIN operative_register_revision r ON (r.facility_id,r.session_id)=(f.facility_id,f.session_id)
+		        WHERE r.disposition='completed' AND f.slot @> r.happened_at),'[]'::jsonb))
+	`, a.FacilityID, m.ID).Scan(&choices)
+	if err != nil {
+		return core.Reply{}, err
+	}
 	if err := core.AuditAccess(r, tx, a, "booking_move", "allowed"); err != nil {
 		return core.Reply{}, err
 	}
 	return core.Reply{Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(m.Version, 10))}},
-		Body: map[string]any{"moveId": m.ID, "version": m.Version, "items": rows}}, nil
+		Body: map[string]any{"moveId": m.ID, "version": m.Version, "items": rows, "choices": choices}}, nil
 }

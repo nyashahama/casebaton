@@ -70,10 +70,10 @@ export function Empty({ icon = 'check', title, children }: { icon?: IconName; ti
   );
 }
 
-export function Notice({ tone = 'info', icon = 'alert', children, action }: { tone?: Tone; icon?: IconName; children: ReactNode; action?: ReactNode }) {
+export function Notice({ tone = 'info', icon, children, action }: { tone?: Tone; icon?: IconName; children: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`notice notice-${tone}`} role={tone === 'risk' ? 'alert' : undefined}>
-      <Icon name={icon} size={14} />
+    <div className={`notice notice-${tone}`} role={tone === 'risk' ? 'alert' : tone === 'ok' ? 'status' : undefined}>
+      <Icon name={icon ?? (tone === 'ok' ? 'check' : 'alert')} size={14} />
       <div className="notice-body">{children}</div>
       {action}
     </div>

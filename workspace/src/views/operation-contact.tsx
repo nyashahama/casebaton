@@ -3,7 +3,7 @@ import { canOperate, type ContactDetail } from '../data/operations';
 import { useStore } from '../data/store';
 import { useSearch } from '../router';
 import { Card, Empty, Field, Icon, KV, Notice, PageHead, Pill } from '../ui/ui';
-import { dateTime, field, OperationForm, Referenced, words } from './operation-ui';
+import { dateTime, field, OperationForm, Referenced, sentence } from './operation-ui';
 
 export function LiveCalls() {
   const { api, state } = useStore();
@@ -58,9 +58,9 @@ function ContactPanel({ id }: { id: string }) {
   return <Card className="call">
     <div className="call-head">
       <h2 className="call-title">{state.cases[contact.caseId]?.label ?? contact.caseId}</h2>
-      <Pill tone={contact.contactStatus === 'authorised' || final ? 'ok' : 'info'}>{words(contact.contactStatus)}</Pill>
+      <Pill tone={contact.contactStatus === 'authorised' || final ? 'ok' : 'info'}>{sentence(contact.contactStatus)}</Pill>
     </div>
-    {contact.reason && <Notice tone="warn">{words(contact.reason)}</Notice>}
+    {contact.reason && <Notice tone="warn">{sentence(contact.reason)}</Notice>}
     {contact.contactStatus === 'verify_contact_record' && <Notice tone="warn">Check the hospital contact record before making another attempt.</Notice>}
     {canAuthorise && <OperationForm label="Authorise contact" onSubmit={async (values) => {
       const result = await api!.post<ContactDetail>(path, {
@@ -76,11 +76,11 @@ function ContactPanel({ id }: { id: string }) {
     </OperationForm>}
     {contact.instruction && <KV items={[
       ['Confirmed booking', dateTime(contact.instruction.startsAt, zone)],
-      ['Authorised channel', words(contact.instruction.channel)],
+      ['Authorised channel', sentence(contact.instruction.channel)],
       ['Hospital channel reference', contact.instruction.verifiedChannelRef],
       ['Use by', dateTime(contact.instruction.usableUntil, zone)],
     ]} />}
-    {contact.outcome && <Notice tone={final ? 'ok' : 'info'}>Recorded outcome · {words(contact.outcome)}</Notice>}
+    {contact.outcome && <Notice tone={final ? 'ok' : 'info'}>Recorded outcome · {sentence(contact.outcome)}</Notice>}
     {canRecord && <OperationForm label="Record contact outcome" onSubmit={async (values) => {
       const result = await api!.post<ContactDetail>(`${path}/${contact.attemptId}/outcomes`, {
         outcome: field(values, 'outcome'), resultRef: field(values, 'resultRef'),

@@ -3,7 +3,7 @@ import { canOperate, createScreenedOffer, type OpeningCandidate, type OfferSumma
 import { useStore } from '../data/store';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
-import { dateTime, field, OperationForm, Referenced, words } from './operation-ui';
+import { dateTime, field, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 export function LiveOpenings() {
   const { state, api } = useStore();
@@ -31,6 +31,11 @@ export function LiveOpenings() {
   </>;
 }
 
+/** Opening evidence a candidate lacks, read from blockers such as clinical_required. */
+const evidenceKinds = ['funding', 'clinical', 'anaesthesia', 'resources'];
+const missingEvidence = (candidate: OpeningCandidate) =>
+  evidenceKinds.filter((kind) => candidate.blockers?.includes(`${kind}_required`));
+
 export function LiveOpeningDetail({ id }: { id: string }) {
   const { state, api } = useStore();
   const { openings, offers, candidates, departures } = state.operations ?? {};
@@ -42,6 +47,17 @@ export function LiveOpeningDetail({ id }: { id: string }) {
   const departureFor = (candidate: OpeningCandidate): PriorityDeparture | undefined =>
     departures?.find((d) => d.caseId === candidate.caseId && d.openingVersion === candidates?.openingVersion && !d.offerId);
   const [responding, respond] = useState(false);
+  const [requestError, setRequestError] = useState('');
+  async function requestEvidence(candidate: OpeningCandidate) {
+    const kinds = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
+    try {
+      await api!.post(`/openings/${id}/readiness-requests`, { caseId: candidate.caseId, kinds });
+      setRequestError('');
+      api!.refresh();
+    } catch (failure) {
+      setRequestError(failure instanceof Error ? failure.message : 'The evidence request could not be recorded.');
+    }
+  }
   const showDate = (value: string) => dateTime(value, api!.session.timeZone);
   const first = candidates?.items.find((candidate) => candidate.eligible);
   const canOffer = canOperate(api!, 'create_offer') && offers !== undefined && !offer &&
@@ -62,15 +78,18 @@ export function LiveOpeningDetail({ id }: { id: string }) {
           </div>}
         </Card>}
         <Section title="Screened reserve list">
-          {candidates?.holdReason && <Notice tone="warn">{words(candidates.holdReason)}</Notice>}
+          {candidates?.holdReason && <Notice tone="warn">{sentence(candidates.holdReason)}</Notice>}
           {candidates && !candidates.offersEnabled && <Notice>Offers are paused for this facility.</Notice>}
+          {requestError && <Notice tone="risk">{requestError}</Notice>}
           {candidates === undefined ? <Empty title="Candidate screening is unavailable for this account" /> :
             candidates.items.length === 0 ? <Empty title="No candidates to screen" /> :
             <div className="rows">{candidates.items.map((candidate, index) => <div key={candidate.caseId} className="row cand">
               <span className="cand-rank num">{index + 1}</span>
               <span className="row-main">
                 <strong>{candidate.caseLabel}</strong>
-                <small>{candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : words(candidate.priority)}</small>
+                <small>{sentence(candidate.blockers?.length ? candidate.blockers.map(words).join(' · ') : candidate.priority)}</small>
+                {!!candidate.requests?.length && <small>Requested: {candidate.requests.map((request) =>
+                  `${words(request.kind)} from ${request.ownerName} by ${showDate(request.dueAt)}`).join(' · ')}</small>}
               </span>
               {(() => {
                 const departure = departureFor(candidate);
@@ -82,6 +101,11 @@ export function LiveOpeningDetail({ id }: { id: string }) {
                 if (canOffer && candidate.eligible && candidate.originObservationId && departures !== undefined) {
                   return <Btn size="sm" onClick={() => ask(candidate)}>Ask to offer out of order</Btn>;
                 }
+                const unrequested = missingEvidence(candidate).filter((kind) => !candidate.requests?.some((request) => request.kind === kind));
+                if (canOperate(api!, 'create_offer') && unrequested.length) {
+                  return <Btn size="sm" onClick={() => void requestEvidence(candidate)}>Request {unrequested.map(words).join(', ')}</Btn>;
+                }
+                if (candidate.requests?.length) return <Pill tone="info">Evidence requested</Pill>;
                 return <Pill tone={candidate.eligible ? 'ok' : 'plain'}>{candidate.eligible ? 'Screened' : 'Excluded'}</Pill>;
               })()}
             </div>)}</div>}

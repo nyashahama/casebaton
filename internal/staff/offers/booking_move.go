@@ -29,6 +29,10 @@ type MoveRecord struct {
 	FollowUpTaskID      *string         `json:"followUpTaskId,omitempty"`
 	NextReviewAt        *time.Time      `json:"nextReviewAt,omitempty"`
 	BookingObservations json.RawMessage `json:"bookingObservations,omitempty"`
+	// Origin and Destination say where the patient is now and where the move takes them, so the
+	// booker can check both in the hospital system before submitting. They carry no instruction.
+	Origin      json.RawMessage `json:"origin,omitempty"`
+	Destination json.RawMessage `json:"destination,omitempty"`
 
 	executorID     *string
 	submissionID   *string
@@ -85,10 +89,41 @@ func MoveDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 			return core.Reply{}, err
 		}
 	}
+	if err := loadMoveEnds(ctx, tx, a, &m); err != nil {
+		return core.Reply{}, err
+	}
 	if err := core.AuditAccess(r, tx, a, "booking_move", "allowed"); err != nil {
 		return core.Reply{}, err
 	}
 	return core.Reply{Body: m, Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(m.Version, 10))}}}, nil
+}
+
+// loadMoveEnds summarises the endpoints the move was checked against, or the offer's before submission.
+func loadMoveEnds(ctx context.Context, tx *sql.Tx, a core.Actor, m *MoveRecord) error {
+	var data []byte
+	err := tx.QueryRowContext(ctx, `
+		SELECT jsonb_object_agg(side.name,jsonb_strip_nulls(jsonb_build_object(
+		           'disposition',e.disposition,'sessionRef',s.session_ref,'start',lower(e.slot),'end',upper(e.slot),
+		           'waitingListRef',e.waiting_list_ref)))
+		FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
+		CROSS JOIN LATERAL (VALUES ('origin',coalesce(m.expected_origin_endpoint_id,o.origin_endpoint_id)),
+		                           ('destination',coalesce(m.expected_destination_endpoint_id,o.destination_endpoint_id))) side(name,id)
+		JOIN booking_endpoint e ON (e.facility_id,e.id)=(m.facility_id,side.id)
+		LEFT JOIN theatre_session s ON (s.facility_id,s.id)=(e.facility_id,e.session_id)
+		WHERE (m.facility_id,m.id)=($1,$2)
+	`, a.FacilityID, m.ID).Scan(&data)
+	if err != nil || data == nil {
+		return err
+	}
+	var ends struct {
+		Origin      json.RawMessage `json:"origin"`
+		Destination json.RawMessage `json:"destination"`
+	}
+	if err := json.Unmarshal(data, &ends); err != nil {
+		return err
+	}
+	m.Origin, m.Destination = ends.Origin, ends.Destination
+	return nil
 }
 
 func RunMoveCommand(r *http.Request, tx *sql.Tx, a core.Actor, operation string, input any,

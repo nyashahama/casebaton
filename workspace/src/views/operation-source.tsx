@@ -3,7 +3,7 @@ import type { ImportStatus, SourceIssue, SourceSummary } from '../data/operation
 import { useStore } from '../data/store';
 import { Link, navigate, useSearch } from '../router';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Section } from '../ui/ui';
-import { field, OperationForm, Referenced, words } from './operation-ui';
+import { field, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 export function LiveExceptions() {
   const { api, state } = useStore();
@@ -16,7 +16,7 @@ export function LiveExceptions() {
       !rows.length ? <Empty title="No unresolved source issues assigned to you" /> : <div className="rows">
         {rows.map(({ source, issue }) => <div className="row exc" key={issue.issueId}>
           <span className="row-icon is-warn"><Icon name="alert" size={14} /></span>
-          <span className="row-main"><strong>{words(issue.reason)}</strong>
+          <span className="row-main"><strong>{sentence(issue.reason)}</strong>
             <small>{source.sourceRef}{issue.record ? ` · record ${issue.record}` : ''}{issue.field ? ` · ${issue.field}` : ''}</small>
           </span>
           {issue.importId && api?.session.roles.includes('clerk') && <Link to={`/clerk/lists/import?id=${issue.importId}`} className="link">View import</Link>}
@@ -111,7 +111,7 @@ export function LiveImportList() {
           Revision {result.submittedRevision} · {words(result.state)}
           {result.publishedRevision !== null && <> · Published revision {result.publishedRevision}</>}
         </Notice>
-        {result.problem && <p>{words(result.problem.code)}{result.problem.record ? ` · Record ${result.problem.record}` : ''}{result.problem.field ? ` · ${result.problem.field}` : ''}</p>}
+        {result.problem && <p>{sentence(result.problem.code)}{result.problem.record ? ` in record ${result.problem.record}` : ''}{result.problem.field ? `, field ${result.problem.field}` : ''}.</p>}
         <Link to="/clerk/lists" className="link">Open theatre lists</Link>
       </div>}
     </Section>}

@@ -7,7 +7,7 @@ import { caseOutcomePath, type CaseOutcomes } from '../data/finance';
 import { useStore } from '../data/store';
 import { Btn, Card, Empty, Field, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { recordWitness, useWitnessSources, WitnessFields } from './finance';
-import { dateTime, field, OperationForm } from './operation-ui';
+import { dateTime, field, OperationForm, sentence, ZonedTime } from './operation-ui';
 
 export function LiveRegister() {
   const { api, state } = useStore();
@@ -15,6 +15,8 @@ export function LiveRegister() {
   const [caseId, setCaseId] = useState('');
   const [record, setRecord] = useState<CaseOutcomes>();
   const [saved, setSaved] = useState('');
+  // The current revision being corrected, if any. A correction keeps the register operation reference.
+  const [correcting, setCorrecting] = useState<NonNullable<CaseOutcomes['register']>[number]>();
   const cases = Object.values(state.cases).filter((c) => c.slot).sort((a, b) => (a.label ?? '').localeCompare(b.label ?? ''));
   const chosen = state.cases[caseId];
   const load = async (id: string) => {
@@ -27,9 +29,9 @@ export function LiveRegister() {
       {saved && <Notice tone="ok" icon="check">{saved}</Notice>}
       <Card>
         <Field label="Booked case">
-          <select value={caseId} onChange={(e) => { setCaseId(e.target.value); setSaved(''); void load(e.target.value); }}>
+          <select value={caseId} onChange={(e) => { setCaseId(e.target.value); setSaved(''); setCorrecting(undefined); void load(e.target.value); }}>
             <option value="">Choose a case on a published list</option>
-            {cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {c.eye} · {c.procedure}</option>)}
+            {cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {c.eye} eye · {sentence(c.procedure.toLowerCase())}</option>)}
           </select>
         </Field>
       </Card>
@@ -37,35 +39,41 @@ export function LiveRegister() {
         <Section title="Recorded outcomes">
           {record.register?.length ? <div className="rows">{record.register.map((entry) => (
             <div key={entry.registerRevisionId} className="row">
-              <span className="row-main"><strong className="num">{entry.operationRef}</strong><small>{dateTime(entry.happenedAt, api!.session.timeZone)}</small></span>
-              <Pill tone={entry.disposition === 'completed' ? 'ok' : 'plain'}>{entry.disposition}</Pill>
+              <span className="row-main"><strong className="num">{entry.operationRef}</strong>
+                <small>{dateTime(entry.happenedAt, api!.session.timeZone)}{entry.revision > 1 && ` · corrected, revision ${entry.revision}`}</small></span>
+              <Pill tone={entry.disposition === 'completed' ? 'ok' : 'plain'}>{sentence(entry.disposition)}</Pill>
+              {!correcting && <Btn size="sm" variant="ghost" onClick={() => { setSaved(''); setCorrecting(entry); }}>Correct</Btn>}
             </div>
           ))}</div> : <Empty title="No outcome recorded for this case" />}
         </Section>
-        {!record.register?.length && sources && (sources.length === 0
+        {(!record.register?.length || correcting) && sources && (sources.length === 0
           ? <Notice tone="warn">Your account cannot record register evidence against any source.</Notice>
-          : <Card><OperationForm label="Record outcome" onSubmit={async (values) => {
+          : <Card><OperationForm key={correcting?.registerRevisionId ?? 'new'} label={correcting ? 'Record correction' : 'Record outcome'}
+            onCancel={correcting && (() => setCorrecting(undefined))} onSubmit={async (values) => {
             const observation = await recordWitness(api!, field(values, 'sourceId') || sources[0].sourceId, 'register', values);
             await api!.post(caseOutcomePath(chosen.id), {
               kind: 'register',
               register: {
-                sourceObservationId: observation, operationRef: field(values, 'operationRef'), sessionId: chosen.slot!.sessionId,
+                sourceObservationId: observation, operationRef: correcting?.operationRef ?? field(values, 'operationRef'), sessionId: chosen.slot!.sessionId,
+                ...(correcting && { previousRevisionId: correcting.registerRevisionId }),
                 ...(chosen.bookingId && { bookingId: chosen.bookingId }),
                 procedureCode: chosen.procedure, side: chosen.eye.toLowerCase(), disposition: field(values, 'disposition'),
-                happenedAt: new Date(field(values, 'happenedAt')).toISOString(),
+                happenedAt: field(values, 'happenedAt'),
               },
             }, record.caseVersion);
-            setSaved(`Outcome recorded for ${chosen.label}.`);
+            setSaved(correcting ? `Correction recorded for ${chosen.label}.` : `Outcome recorded for ${chosen.label}.`);
+            setCorrecting(undefined);
             await load(chosen.id);
           }}>
             <div className="form-row">
-              <Field label="Outcome"><select name="disposition" required defaultValue="completed">
+              <Field label="Outcome"><select name="disposition" required defaultValue={correcting?.disposition ?? 'completed'}>
                 <option value="completed">Completed</option><option value="cancelled">Cancelled</option><option value="deferred">Deferred</option>
+                {correcting && <option value="voided">Voided: recorded in error</option>}
               </select></Field>
-              <Field label="Register operation reference"><input name="operationRef" required maxLength={200} /></Field>
-              <Field label="Happened at"><input name="happenedAt" type="datetime-local" required /></Field>
+              {!correcting && <Field label="Register operation reference"><input name="operationRef" required maxLength={200} /></Field>}
+              <ZonedTime label="Happened at" name="happenedAt" defaultValue={correcting?.happenedAt} />
             </div>
-            <p className="body-sm">Procedure {chosen.procedure}, {chosen.eye.toLowerCase()} eye, in the booked session. Correct the case first if the register differs.</p>
+            <p className="body-sm">{correcting ? `Replaces the current entry for ${correcting.operationRef}. The earlier revision stays in the audit history. ` : ''}Procedure {sentence(chosen.procedure).toLowerCase()}, {chosen.eye.toLowerCase()} eye, in the booked session. Correct the case first if the register differs.</p>
             <WitnessFields sources={sources} what="Register record" />
           </OperationForm></Card>)}
       </>}
@@ -90,7 +98,7 @@ export function CohortForm({ api, onSaved }: { api: WorkspaceAPI; onSaved: () =>
         await api.post('/reports/cohorts', {
           cohortKey: field(values, 'cohortKey'), definitionRef: reason,
           windowStart: field(values, 'windowStart'), windowEndExclusive: field(values, 'windowEnd'),
-          analysisCutoff: new Date(field(values, 'analysisCutoff')).toISOString(),
+          analysisCutoff: field(values, 'analysisCutoff'),
           sessions: sessions.map((sessionId) => ({ sessionId, eligibility: 'included', reasonRef: reason })),
           cases: cases.map((caseId) => ({ caseId, eligibility: 'included', reasonRef: reason })),
         });
@@ -104,7 +112,7 @@ export function CohortForm({ api, onSaved }: { api: WorkspaceAPI; onSaved: () =>
         <div className="form-row">
           <Field label="Window starts"><input name="windowStart" type="date" required /></Field>
           <Field label="Window ends (exclusive)"><input name="windowEnd" type="date" required /></Field>
-          <Field label="Analysis cutoff"><input name="analysisCutoff" type="datetime-local" required /></Field>
+          <ZonedTime label="Analysis cutoff" name="analysisCutoff" />
         </div>
         <Field label={`Staffed sessions (${sessions.length})`}>
           <div className="rows">{state.sessions.map((s) => (

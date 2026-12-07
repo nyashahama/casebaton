@@ -127,8 +127,11 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     const [kind, title] = kinds[row.kind] ?? ['identity', row.kind.replaceAll('_', ' ')];
     return {
       id: row.taskId, kind, title, caseId: row.caseId, detail: state.cases[row.caseId]?.label ?? row.caseId,
+      // Every task read here is assigned to the signed-in person, directly or through their role.
       ownerRole: role, ownerId: row.ownerStaffId ?? staffId, due: minute(row.dueAt), state: row.state,
-      escalation: row.escalationOwnerId ?? '—', history: [], live: row,
+      ownerLabel: row.ownerStaffId === staffId ? 'You'
+        : row.ownerName || (row.ownerRole ? row.ownerRole.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()) + ' team' : 'Another staff member'),
+      escalation: row.escalationOwnerName || (row.escalationOwnerId ? 'Escalation owner' : '—'), history: [], live: row,
     };
   });
   if (rest[0] === 'worklist' && capabilities.includes('view_worklist')) {

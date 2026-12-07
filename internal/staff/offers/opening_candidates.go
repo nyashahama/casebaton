@@ -73,6 +73,8 @@ type openingCandidate struct {
 	PermissionVersion   int       `json:"permissionVersion"`
 	Eligible            bool      `json:"eligible"`
 	Blockers            []string  `json:"blockers"`
+	// Requests lists the unresolved evidence tasks already asked for this opening.
+	Requests []OpeningRequest `json:"requests"`
 }
 
 type openingCandidates struct {
@@ -147,6 +149,12 @@ func ListOpeningCandidates(r *http.Request, tx *sql.Tx, a core.Actor) (core.Repl
 	}
 	if err := json.Unmarshal(rows, &result.Items); err != nil {
 		return core.Reply{}, err
+	}
+	for i := range result.Items {
+		item := &result.Items[i]
+		if item.Requests, err = ReadOpeningRequests(r.Context(), tx, a.FacilityID, id, item.CaseID); err != nil {
+			return core.Reply{}, err
+		}
 	}
 	if len(result.Items) > limit {
 		result.Items = result.Items[:limit]

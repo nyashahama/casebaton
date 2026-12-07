@@ -30,6 +30,16 @@ type assignedTask struct {
 	DueAt             time.Time           `json:"dueAt"`
 	EvidenceID        *string             `json:"evidenceId"`
 	ClinicalReview    *clinicalListReview `json:"clinicalReview,omitempty"`
+	// The detail view names people instead of showing staff IDs.
+	OwnerName           string     `json:"ownerName,omitempty"`
+	EscalationOwnerName string     `json:"escalationOwnerName,omitempty"`
+	Assignees           []assignee `json:"assignees,omitempty"`
+}
+
+// An assignee is someone a task can be handed to: they can see the case and manage its tasks.
+type assignee struct {
+	StaffID string `json:"staffId"`
+	Name    string `json:"name"`
 }
 
 const taskFields = `t.id,t.case_id,t.requirement_kind,t.context_kind,t.booking_id,t.opening_id,t.version,effective_task_state(t),
@@ -112,10 +122,51 @@ func TaskDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 		}
 		item.ClinicalReview = review
 	}
+	if err := readTaskPeople(r, tx, a, &item); err != nil {
+		return core.Reply{}, err
+	}
 	if err := core.AuditAccess(r, tx, a, "work_task", "allowed"); err != nil {
 		return core.Reply{}, err
 	}
 	return core.Reply{Body: item}, nil
+}
+
+// readTaskPeople names the owner and escalation owner and lists who could take the task over.
+func readTaskPeople(r *http.Request, tx *sql.Tx, a core.Actor, item *assignedTask) error {
+	ctx := r.Context()
+	err := tx.QueryRowContext(ctx, `
+		SELECT coalesce((SELECT `+core.DisplayNameSQL("s")+` FROM staff s WHERE (s.facility_id,s.id)=($1,$2::uuid)),
+		                initcap(replace($3,'_',' ')),''),
+		       coalesce((SELECT `+core.DisplayNameSQL("s")+` FROM staff s WHERE (s.facility_id,s.id)=($1,$4::uuid)),'')
+	`, a.FacilityID, item.OwnerStaffID, item.OwnerRole, item.EscalationOwnerID).Scan(&item.OwnerName, &item.EscalationOwnerName)
+	if err != nil {
+		return err
+	}
+	// Evidence work goes only to people who could record that evidence themselves.
+	verify := ""
+	switch item.Kind {
+	case "funding", "clinical", "anaesthesia", "resources":
+		verify = "verify_" + item.Kind
+	}
+	rows, err := tx.QueryContext(ctx, `
+		SELECT s.id,`+core.DisplayNameSQL("s")+` FROM staff s
+		WHERE s.facility_id=$1 AND s.id<>$2
+		  AND staff_allowed(s.id,'view_case','case',$3) AND staff_allowed(s.id,'`+manageTask+`','case',$3)
+		  AND ($4='' OR staff_allowed(s.id,$4,'case',$3))
+		ORDER BY 2,1 LIMIT 50
+	`, a.FacilityID, a.StaffID, item.CaseID, verify)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var person assignee
+		if err := rows.Scan(&person.StaffID, &person.Name); err != nil {
+			return err
+		}
+		item.Assignees = append(item.Assignees, person)
+	}
+	return rows.Err()
 }
 
 func readAssignedTask(r *http.Request, tx *sql.Tx, a core.Actor, taskID string, lock bool, item *assignedTask) error {

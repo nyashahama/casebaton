@@ -44,11 +44,13 @@ func Handler(db *sql.DB, site Site, assets fs.FS) http.Handler {
 	// Released bookings, staffed openings and reserve permission
 	s.mux.HandleFunc("POST "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("work_task", cases.RecordReleaseFollowUp))
 	s.mux.HandleFunc("GET "+prefix+"/bookings/{booking}/release-follow-up", s.withStaff("booking", cases.ReleaseFollowUpDetail))
+	s.mux.HandleFunc("GET "+prefix+"/released-bookings", s.withStaff("booking", cases.ListReleasedBookings))
 	s.mux.HandleFunc("POST "+prefix+"/openings", s.withStaff("opening", offers.ApproveOpening))
 	s.mux.HandleFunc("GET "+prefix+"/openings", s.withStaff("opening", offers.ListOperationalOpenings))
 	s.mux.HandleFunc("GET "+prefix+"/openings/{opening}", s.withStaff("opening", offers.OpeningDetail))
 	s.mux.HandleFunc("GET "+prefix+"/openings/{opening}/candidates", s.withStaff("opening", offers.ListOpeningCandidates))
 	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/withdrawals", s.withStaff("opening", offers.WithdrawOpening))
+	s.mux.HandleFunc("POST "+prefix+"/openings/{opening}/readiness-requests", s.withStaff("work_task", offers.RequestOpeningReadiness))
 	s.mux.HandleFunc("GET "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", offers.ReservePermissionDetail))
 	s.mux.HandleFunc("POST "+prefix+"/cases/{case}/reserve-permissions", s.withStaff("case", offers.RecordReservePermission))
 

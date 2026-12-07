@@ -132,6 +132,7 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 | --- | --- | --- |
 | `GET /bookings/{booking}/release-follow-up` | [Read a released booking and its follow-up](openings-and-offers.md#record-follow-up-for-a-released-booking) | |
 | `POST /bookings/{booking}/release-follow-up` | Give the displaced patient a follow-up owner | `record_release_follow_up` |
+| `GET /released-bookings` | [List released bookings and their follow-up](openings-and-offers.md#list-released-bookings) | |
 | `POST /openings` | [Approve a staffed opening](openings-and-offers.md#approve-a-staffed-opening) | `approve_opening` |
 | `GET /openings` | [Queue of staffed openings](work-and-evidence.md#pick-up-work-from-another-staff-member) | |
 | `GET /openings/{opening}` | Read an opening and its version | |
@@ -143,6 +144,7 @@ Send times as RFC 3339 with an offset, such as `2027-01-08T10:00:00+02:00`. Date
 | `GET /offers` | [Queue of open offers](work-and-evidence.md#pick-up-work-from-another-staff-member) | |
 | `GET /offers/{offer}` | Read an offer and its version | |
 | `POST /offers/{offer}/responses` | [Record an acceptance or decline](openings-and-offers.md#record-an-offer-response) | `record_offer_response` |
+| `POST /openings/{opening}/readiness-requests` | [Ask owners for a candidate's opening evidence](openings-and-offers.md#request-a-candidates-opening-evidence) | `request_opening_readiness` |
 | `POST /openings/{opening}/priority-departures` | [Ask to offer out of priority order](openings-and-offers.md#ask-to-depart-from-priority-order) | `request_priority_departure` |
 | `GET /priority-departures` | List departure requests | |
 | `POST /priority-departures/{departure}/decisions` | Approve or decline a request as a second person | `decide_priority_departure` |

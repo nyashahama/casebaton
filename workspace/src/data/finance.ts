@@ -18,7 +18,7 @@ export function caseOutcomePath(id: string) {
 export type CaseOutcomes = {
   caseId: string;
   caseVersion: number;
-  register?: { registerRevisionId: string; operationRef: string; disposition: string; happenedAt: string }[];
+  register?: { registerRevisionId: string; revision: number; operationRef: string; disposition: string; happenedAt: string }[];
   finance?: Posting[];
 };
 
@@ -30,6 +30,7 @@ export type Posting = {
   amountMinor: number;
   postedOn: string;
   settledOn: string | null;
+  reversesPostingId?: string | null;
 };
 
 export function formatPostingAmount({ currency, amountMinor }: Pick<Posting, 'currency' | 'amountMinor'>) {
@@ -51,15 +52,32 @@ type CollectionInput = {
   postedOn: string;
 };
 
-export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput) {
-  const { amount, ...finance } = input;
+/** Turn a decimal amount such as 1250.50 into minor units, or throw a message for the form. */
+export function minorUnits(amount: string) {
   if (!/^\d+(\.\d{1,2})?$/.test(amount)) throw new Error('Enter a positive amount with up to two decimal places.');
   const [whole, fraction = ''] = amount.split('.');
-  const amountMinor = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new Error('Enter a valid positive amount.');
+  const value = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  if (!Number.isSafeInteger(value) || value <= 0) throw new Error('Enter a valid positive amount.');
+  return value;
+}
+
+export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput) {
+  const { amount, ...finance } = input;
+  const amountMinor = minorUnits(amount);
   return api.post(caseOutcomePath(outcome.caseId), {
     kind: 'finance',
     finance: { ...finance, kind: 'collection', sourceObservationId: recordId(finance.sourceObservationId), amountMinor },
+  }, outcome.caseVersion);
+}
+
+type ReversalInput = CollectionInput & { reversesPostingId: string };
+
+/** A reversal backs out all or part of an earlier posting. The ledger stores it as a negative amount. */
+export function recordReversal(api: WorkspaceAPI, outcome: CaseOutcomes, input: ReversalInput) {
+  const { amount, ...finance } = input;
+  return api.post(caseOutcomePath(outcome.caseId), {
+    kind: 'finance',
+    finance: { ...finance, kind: 'reversal', sourceObservationId: recordId(finance.sourceObservationId), amountMinor: -minorUnits(amount) },
   }, outcome.caseVersion);
 }
 
@@ -79,7 +97,15 @@ export type FormerSlot = {
   revision: number;
 };
 
-export type SlotDispositions = { moveId: string; version: number; items: FormerSlot[] };
+export type SlotDispositions = {
+  moveId: string; version: number; items: FormerSlot[];
+  /** The former slot, and the openings and completions an outcome for it can cite. */
+  choices?: {
+    formerSlot: { sessionRef?: string; start?: string; end?: string; waitingListRef?: string } | null;
+    openings: { openingId: string; state: string; approvedAt: string }[];
+    completions: { registerRevisionId: string; happenedAt: string }[];
+  };
+};
 
 export function slotDispositionPath(id: string) {
   return `/moves/${recordId(id)}/slot-dispositions`;

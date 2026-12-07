@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useStore } from '../data/store';
+import { zonedInstant, zonedLocal } from '../data/zoned';
 import { Btn, Field, Notice } from '../ui/ui';
 
 export const words = (value: string) => value.replaceAll('_', ' ').replaceAll('-', ' ');
+/** A code such as ready_for_verification as a label: "Ready for verification". */
+export const sentence = (value: string) => words(value).replace(/^./, (initial) => initial.toUpperCase());
 export const dateTime = (value: string, timeZone: string) =>
   new Intl.DateTimeFormat('en-ZA', { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value));
 
@@ -9,10 +13,24 @@ export function Referenced({ label, name = 'reference' }: { label: string; name?
   return <Field label={label}><input name={name} required maxLength={512} /></Field>;
 }
 
-export function ObservedAt({ name = 'observedAt' }: { name?: string }) {
-  return <Field label="Observed at" hint="Include the time zone offset, for example 2026-12-06T14:25:00+02:00.">
-    <input name={name} required placeholder="YYYY-MM-DDThh:mm:ss+02:00" pattern="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(Z|[+\-]\d{2}:\d{2})" />
+/**
+ * A date and time in the facility's zone. The picker shows wall-clock time; the form submits
+ * the exact instant under `name`, so a browser in another zone still records the right moment.
+ */
+export function ZonedTime({ label, name, hint, now = false, defaultValue, required = true }: {
+  label: string; name: string; hint?: ReactNode; now?: boolean; defaultValue?: string; required?: boolean;
+}) {
+  const zone = useStore().api!.session.timeZone;
+  const [local, setLocal] = useState(() => defaultValue ? zonedLocal(defaultValue, zone) : now ? zonedLocal(Date.now(), zone) : '');
+  return <Field label={label} hint={hint ?? `Facility time (${zone}).`}>
+    <input type="datetime-local" required={required} value={local} onChange={(event) => setLocal(event.target.value)} />
+    <input type="hidden" name={name} value={zonedInstant(local, zone)} />
   </Field>;
+}
+
+/** When the person looked at the source record. Defaults to now. */
+export function ObservedAt({ name = 'observedAt', label = 'Checked at' }: { name?: string; label?: string }) {
+  return <ZonedTime label={label} name={name} now hint="When you looked at the source record, in facility time." />;
 }
 
 export const field = (values: FormData, name: string) => String(values.get(name) ?? '').trim();

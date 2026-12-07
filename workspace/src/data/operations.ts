@@ -12,6 +12,8 @@ export type OfferSummary = {
 export type OpeningCandidate = {
   caseId: string; caseLabel: string; caseVersion: number; originObservationId: string | null;
   priority: string; waitingSince: string; permissionVersion: number; eligible: boolean; blockers: string[];
+  /** Evidence already asked for at this opening and not yet recorded. */
+  requests?: { kind: string; taskId: string; state: string; ownerName: string; dueAt: string }[];
 };
 export type CandidateScreen = Page<OpeningCandidate> & {
   openingId: string; openingVersion: number; policyId: string; destinationObservationId: string;
@@ -27,6 +29,8 @@ export type PriorityDeparture = {
 export type MoveSummary = {
   moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact';
 };
+/** One end of a move: a list slot, or a waiting-list place. */
+export type MoveEnd = { disposition: string; sessionRef?: string; start?: string; end?: string; waitingListRef?: string };
 export type BookingObservation = {
   bookingObservationId: string; bookingId: string; disposition: string; sessionRef: string;
   startsAt: string; endsAt: string; observedAt: string;
@@ -34,6 +38,8 @@ export type BookingObservation = {
 export type MoveDetail = Omit<MoveSummary, 'openingId' | 'work'> & {
   createdAt?: string; submittedAt?: string; offerId: string; operationKey?: string;
   bookingObservations?: BookingObservation[]; nextReviewAt?: string;
+  /** Where the patient is now and where the move takes them. */
+  origin?: MoveEnd; destination?: MoveEnd;
 };
 export type ContactDetail = MoveDetail & {
   contactStatus: string; reason?: string; channel?: string; bookingId?: string; bookingObservationId?: string;

@@ -108,6 +108,11 @@ export type Task = {
     version: number;
     kind: string;
     context: string;
+    /** Names from the task detail read; list reads leave them out. */
+    ownerName?: string;
+    escalationOwnerName?: string;
+    /** People who can see the case and manage its tasks, for a handover. */
+    assignees?: { staffId: string; name: string }[];
     clinicalReview?: {
       bookingObservationId: string;
       listedProcedure: string;
@@ -124,6 +129,8 @@ export type Task = {
   ownerRole: Role;
   ownerTeam?: string;
   ownerId?: string;
+  /** The owner as shown in live mode: "You", a name or a role. */
+  ownerLabel?: string;
   due: number;
   state: TaskState;
   escalation: string;

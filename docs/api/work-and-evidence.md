@@ -4,7 +4,7 @@ Read the queues, act on assigned tasks and record the clinical, anaesthesia, res
 
 ## Read and route assigned work
 
-`GET /tasks?limit=50` returns `items` and `nextCursor` for unresolved work assigned to the signed-in person or an authorised role. Pass `nextCursor` as `cursor` for the next page. The limit is 1 to 100. Each item has `taskId`, `caseId`, `kind`, `context`, `bookingId`, `openingId`, `version`, `state`, `ownerStaffId`, `ownerRole`, `escalationOwnerId`, `dueAt` and `evidenceId`. Use `GET /tasks/{taskId}` for the current assigned task, including resolved tasks.
+`GET /tasks?limit=50` returns `items` and `nextCursor` for unresolved work assigned to the signed-in person or an authorised role. Pass `nextCursor` as `cursor` for the next page. The limit is 1 to 100. Each item has `taskId`, `caseId`, `kind`, `context`, `bookingId`, `openingId`, `version`, `state`, `ownerStaffId`, `ownerRole`, `escalationOwnerId`, `dueAt` and `evidenceId`. Use `GET /tasks/{taskId}` for the current assigned task, including resolved tasks. The detail adds `ownerName` and `escalationOwnerName`, and `assignees`: up to 50 people, each with `staffId` and `name`, who can see the case and manage its tasks and so can take a handover. For funding, clinical, anaesthesia and resource work they must also be able to record that evidence.
 
 Send `POST /tasks/{taskId}/actions` and put its quoted version in `If-Match`. Task reads and actions require `view_case` and `manage_task` for the case. The selected assignee must have both grants. Escalation uses the task's designated escalation owner.
 

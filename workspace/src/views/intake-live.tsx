@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import { Btn, Card, Empty, Field, Notice, PageHead, Segmented } from '../ui/ui';
-import { field, OperationForm } from './operation-ui';
+import { field, ObservedAt, OperationForm, ZonedTime } from './operation-ui';
 
 type StaffOption = { staffId: string; subject: string };
 type Options = {
@@ -16,19 +16,12 @@ type Options = {
 type Saved = { label: string; detail: ReactNode };
 type Tab = 'session' | 'case' | 'waiting' | 'booking';
 
-// A local date-time input as an RFC 3339 instant with an offset.
-const instant = (local: string) => new Date(local).toISOString();
-const nowLocal = () => {
-  const now = new Date();
-  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-};
-
 function Evidence() {
   return <div className="form-row">
     <Field label="Source record reference" hint="An opaque locator for what you checked. No names, diagnoses or contact details.">
       <input name="reference" required maxLength={512} />
     </Field>
-    <Field label="Checked at" hint="When you looked at the hospital record."><input name="observedAt" type="datetime-local" required defaultValue={nowLocal()} /></Field>
+    <ObservedAt />
   </div>;
 }
 
@@ -59,9 +52,16 @@ export function LiveIntake() {
   const post = <T,>(path: string, body: Record<string, unknown>, version?: number) =>
     api!.post<T>(`/sources/${sourceId}${path}`, body, version);
   const evidence = (values: FormData) => ({
-    epochId: options!.activeEpochId, reference: field(values, 'reference'), observedAt: instant(field(values, 'observedAt')),
+    epochId: options!.activeEpochId, reference: field(values, 'reference'), observedAt: field(values, 'observedAt'),
   });
-  const done = (label: string, detail: ReactNode) => { setSaved({ label, detail }); api!.refresh(); loadOptions(); };
+  // Each save remounts the forms, so the next entry starts from empty fields and a fresh check time.
+  const [generation, setGeneration] = useState(0);
+  const done = (label: string, detail: ReactNode) => {
+    setSaved({ label, detail });
+    setGeneration((value) => value + 1);
+    api!.refresh();
+    loadOptions();
+  };
   const cases = Object.values(state.cases).sort((a, b) => (a.label ?? a.id).localeCompare(b.label ?? b.id));
 
   return (
@@ -85,10 +85,10 @@ export function LiveIntake() {
         ]} /></div>
 
         {tab === 'session' && (options.canRegisterSession ? <Card>
-          <OperationForm key="session" label="Register session" onSubmit={async (values) => {
+          <OperationForm key={`session-${generation}`} label="Register session" onSubmit={async (values) => {
             const result = await post<{ sessionId: string }>('/sessions', {
               ...evidence(values), sessionRef: field(values, 'sessionRef'), roomRef: field(values, 'roomRef'),
-              surgeonRef: field(values, 'surgeonRef'), startsAt: instant(field(values, 'startsAt')), endsAt: instant(field(values, 'endsAt')),
+              surgeonRef: field(values, 'surgeonRef'), startsAt: field(values, 'startsAt'), endsAt: field(values, 'endsAt'),
             });
             done('Session registered', <>Publish its roster with session reference <strong>{field(values, 'sessionRef')}</strong>. ID {result.sessionId.slice(0, 8)}.</>);
           }}>
@@ -98,18 +98,18 @@ export function LiveIntake() {
               <Field label="Surgeon"><select name="surgeonRef" required>{options.surgeonRefs.map((r) => <option key={r}>{r}</option>)}</select></Field>
             </div>
             <div className="form-row">
-              <Field label="Starts"><input name="startsAt" type="datetime-local" required /></Field>
-              <Field label="Ends"><input name="endsAt" type="datetime-local" required /></Field>
+              <ZonedTime label="Starts" name="startsAt" />
+              <ZonedTime label="Ends" name="endsAt" />
             </div>
             <Evidence />
           </OperationForm>
         </Card> : <Empty title="Your account cannot register sessions for this source" />)}
 
-        {tab === 'case' && (options.canRegisterCase ? <CaseForm options={options} evidence={evidence} post={post} done={done} /> :
+        {tab === 'case' && (options.canRegisterCase ? <CaseForm key={generation} options={options} evidence={evidence} post={post} done={done} /> :
           <Empty title="Your account cannot register cases for this source" />)}
 
         {tab === 'waiting' && <Card>
-          <OperationForm key="waiting" label="Record waiting-list check" onSubmit={async (values) => {
+          <OperationForm key={`waiting-${generation}`} label="Record waiting-list check" onSubmit={async (values) => {
             const c = state.cases[field(values, 'caseId')];
             await post(`/cases/${c.id}/waiting-observations`, {
               ...evidence(values), caseRef: field(values, 'caseRef'), waitingListRef: field(values, 'waitingListRef'),
@@ -130,7 +130,7 @@ export function LiveIntake() {
         </Card>}
 
         {tab === 'booking' && <Card>
-          <OperationForm key="booking" label="Register booking identity" onSubmit={async (values) => {
+          <OperationForm key={`booking-${generation}`} label="Register booking identity" onSubmit={async (values) => {
             const c = state.cases[field(values, 'caseId')];
             const result = await post<{ bookingId: string }>(`/cases/${c.id}/booking-identities`, {
               ...evidence(values), caseRef: field(values, 'caseRef'), bookingRef: field(values, 'bookingRef'),
@@ -172,7 +172,7 @@ function CaseForm({ options, evidence, post, done }: {
         practiceId, clinicalOwnerId: field(values, 'clinicalOwnerId'), fundingLiaisonId: field(values, 'fundingLiaisonId'),
         procedureCode: field(values, 'procedureCode'), side: field(values, 'side'),
         ...(field(values, 'planRef') && { planRef: field(values, 'planRef') }),
-        priority: field(values, 'priority'), waitingSince: instant(field(values, 'waitingSince')), waitingListRef: field(values, 'waitingListRef'),
+        priority: field(values, 'priority'), waitingSince: field(values, 'waitingSince'), waitingListRef: field(values, 'waitingListRef'),
       });
       done('Case registered', <>Waiting-list reference <strong>{field(values, 'waitingListRef')}</strong>. Clinical and funding work is assigned. ID {result.caseId.slice(0, 8)}.</>);
     }}>
@@ -188,7 +188,7 @@ function CaseForm({ options, evidence, post, done }: {
       </div>
       <div className="form-row">
         <Field label="Clinical priority"><select name="priority" required defaultValue="routine"><option value="urgent">Urgent</option><option value="routine">Routine</option></select></Field>
-        <Field label="On the waiting list since"><input name="waitingSince" type="datetime-local" required /></Field>
+        <ZonedTime label="On the waiting list since" name="waitingSince" />
         <Field label="Waiting-list reference"><input name="waitingListRef" required maxLength={120} /></Field>
       </div>
       <div className="form-row">
