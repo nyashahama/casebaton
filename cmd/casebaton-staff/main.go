@@ -21,7 +21,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
-
 	"github.com/nyashahama/casebaton/internal/staff"
 	"github.com/nyashahama/casebaton/internal/staff/offers"
 	"github.com/nyashahama/casebaton/internal/staff/sources"

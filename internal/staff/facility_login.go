@@ -12,10 +12,9 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
-	"golang.org/x/oauth2"
-
 	"github.com/nyashahama/casebaton/internal/staff/core"
 	"github.com/nyashahama/casebaton/internal/staff/outbox"
+	"golang.org/x/oauth2"
 )
 
 // OIDCConfig is approved for one facility and one HTTPS browser origin.

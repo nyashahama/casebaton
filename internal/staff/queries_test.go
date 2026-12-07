@@ -165,7 +165,9 @@ func staffQueries(t *testing.T) ([]staffQuery, []string) {
 			return true
 		})
 	}
-	sort.Slice(all, func(i, j int) bool { return x.fset.Position(all[i].Pos()).String() < x.fset.Position(all[j].Pos()).String() })
+	sort.Slice(all, func(i, j int) bool {
+		return x.fset.Position(all[i].Pos()).String() < x.fset.Position(all[j].Pos()).String()
+	})
 	var queries []staffQuery
 	var dynamic []string
 	for _, fn := range all {
@@ -201,7 +203,7 @@ func paramIndex(fn *ast.FuncDecl) map[string]int {
 
 type extractor struct {
 	fset     *token.FileSet
-	consts   map[string]ast.Expr     // "pkg.Name" -> constant expression
+	consts   map[string]ast.Expr      // "pkg.Name" -> constant expression
 	funcs    map[string]*ast.FuncDecl // "pkg.Name" -> function, for SQL fragment helpers
 	wrappers map[string]int           // "pkg.Name" -> index of the SQL parameter
 }
