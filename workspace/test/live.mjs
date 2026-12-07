@@ -31,6 +31,7 @@ async function signIn(username, width = 1280) {
     timezoneId: 'America/New_York',
   });
   const page = await context.newPage();
+  page.setDefaultTimeout(15_000);
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
   page._pageErrors = pageErrors;
@@ -103,9 +104,7 @@ async function writeRosterBundle(name, revision, rows, baseManifest, extractedAt
 async function verifyOpeningEvidence(page, url, caseId, openingId, kind, issuer, ref) {
   await page.goto(origin + url);
   if (url === '/pharmacy') {
-    const caseSelect = page.locator('main select').first();
-    await caseSelect.locator(`option[value="${caseId}"]`).waitFor({ state: 'attached' });
-    await caseSelect.selectOption(caseId);
+    await page.getByRole('combobox', { name: 'Case reference' }).selectOption(caseId);
   }
   const kindSelect = page.getByLabel('Verification kind');
   if (await kindSelect.count()) {
@@ -124,7 +123,7 @@ async function verifyOpeningEvidence(page, url, caseId, openingId, kind, issuer,
   const submitted = res.request().postDataJSON();
   assert.equal(submitted.openingId, openingId);
   assert.equal(submitted.kind, kind);
-  await page.getByText('Evidence saved.', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Record another check', exact: true }).waitFor();
 }
 
 try {
@@ -326,6 +325,14 @@ try {
   await bookerEx.getByLabel('Verification reference').fill('ID-VERIFY-1');
   await bookerEx.getByRole('button', { name: 'Replace identity link' }).click();
   await bookerEx.getByText('Replaced C731 with C731-REPL', { exact: false }).waitFor();
+
+  // The published cancellation creates an assigned follow-up for the source owner.
+  await bookerEx.goto(origin + '/manager/worklist');
+  const followUp = bookerEx.getByRole('button', { name: /Follow up with released patient.*\bW1\b/ });
+  await followUp.click();
+  await bookerEx.getByLabel('Witnessed follow-up reference').fill('RELEASE-FOLLOW-UP-W1');
+  await bookerEx.getByRole('button', { name: 'Resolve follow-up' }).click();
+  await bookerEx.getByRole('dialog').getByText('Resolved', { exact: true }).waitFor();
   await closePage(bookerEx);
 
   // 5. FR-04 & FR-05: Duty, handover, released booking follow-up, staffed opening approval, withdrawal & re-approval
@@ -339,8 +346,7 @@ try {
 
   await manager.goto(origin + '/manager/releases');
   const release = manager.locator('.row').filter({ hasText: /W1 cancel/ });
-  await release.getByRole('button', { name: 'Record follow-up' }).click();
-  await manager.getByText('Follow-up recorded for W1.', { exact: true }).waitFor();
+  await release.getByText('Follow-up with Sipho K.: resolved', { exact: true }).waitFor();
 
   // Approve opening #1, then withdraw it (FR-05), then approve replacement opening #2
   await release.getByRole('button', { name: 'Approve staffed time' }).click();
@@ -352,6 +358,7 @@ try {
   await manager.getByLabel('Withdrawal reason').fill('Temporary staffing check');
   await manager.getByRole('button', { name: 'Withdraw opening' }).click();
   await manager.getByText('Opening withdrawn.', { exact: true }).waitFor();
+  await release.getByText('Opening withdrawn', { exact: true }).waitFor();
 
   await release.getByRole('button', { name: 'Approve staffed time' }).click();
   await manager.getByLabel('Staffing and resource check reference').fill('STAFF-CHECK-2');
@@ -392,7 +399,7 @@ try {
   const savedFunding = await saveFunding;
   assert.equal(savedFunding.status(), 200, await savedFunding.text());
   assert.equal(savedFunding.request().postDataJSON().openingId, openingId);
-  await liaison.getByText('Evidence saved.', { exact: true }).waitFor();
+  await liaison.getByText('Done. The evidence or follow-up is recorded with the case.', { exact: true }).waitFor();
   await verifyOpeningEvidence(liaison, `/practice/cases/${w2Id}`, w2Id, openingId, 'funding', 'SCHEME1', 'FUND-W2-OPEN');
   await closePage(liaison);
 
@@ -451,7 +458,10 @@ try {
   await clerkOffer.getByLabel('Recipient authority reference').fill('AUTH-URG-ACC');
   await clerkOffer.getByRole('button', { name: 'Record response' }).last().click();
   await clerkOffer.getByText('Offer accepted. A booking move has been prepared for the hospital booker.', { exact: false }).waitFor();
-  await clerkOffer.getByRole('link', { name: 'Open move' }).waitFor();
+  const openMove = clerkOffer.getByRole('link', { name: 'Open move' });
+  await openMove.waitFor();
+  const moveId = (await openMove.getAttribute('href')).split('/').at(-1);
+  assert.ok(moveId, 'The accepted offer must link to a prepared move.');
 
   // Register booking identity B-URG for W-URG so we can publish the hospital's updated S11 list for readback
   await clerkOffer.goto(origin + '/clerk/lists/intake');
@@ -466,7 +476,9 @@ try {
 
   // 8. FR-09: Booker submits preflight checks, requests one-time instruction, publishes hospital readback list, confirms move
   const booker = await signIn('booker', 1280);
-  await booker.locator('a.row.row-btn', { hasText: 'W-URG' }).click();
+  await booker.locator(`a[href="/booker/moves/${moveId}"]`).click();
+  await booker.getByText('On the waiting list', { exact: true }).waitFor();
+  await booker.getByText('S11 · vacant', { exact: true }).waitFor();
   await booker.getByLabel('Original arrangement reference').fill('ORIG-WAIT-CHECK');
   await booker.getByLabel('Destination vacancy reference').fill('DEST-VACANT-CHECK');
   await booker.getByRole('button', { name: 'Record hospital checks' }).click();
@@ -478,7 +490,7 @@ try {
   const confirmedDir = await writeRosterBundle('revision-11-confirmed', 11, [
     [w1RowCols[0], 'C731-REPL', w1RowCols[2], w1RowCols[3], w1RowCols[4], 'DR4', w1RowCols[6], w1RowCols[7], 'CATARACT', 'left', 'cancelled'],
     ['B-URG', 'C-URG-1', 'H1', 'P-URG-1', w1RowCols[4], 'DR4', w1RowCols[6], w1RowCols[7], 'CATARACT', 'left', 'booked'],
-  ], baseManifest, new Date(Date.now() - 1_000));
+  ], baseManifest, new Date());
   await clerkPub.goto(origin + '/clerk/lists/import');
   await clerkPub.getByLabel('Manifest (JSON)').setInputFiles(confirmedDir + '/manifest.json');
   await clerkPub.getByLabel('Roster (CSV)').setInputFiles(confirmedDir + '/roster.csv');
@@ -493,10 +505,7 @@ try {
   await booker.locator('input[name="origin-reference"]').fill('RB-ORIG-PLACED');
   await booker.locator('select[name="destination-disposition"]').selectOption('booked');
   const destObsSel = booker.locator('select[name="destination-observation"]');
-  const destObsVal = await destObsSel.locator('option').evaluateAll((opts) => {
-    const m = opts.find((o) => o.value);
-    return m ? m.value : '';
-  });
+  const destObsVal = await destObsSel.locator('option', { hasText: /^S11 · .* · booked$/ }).getAttribute('value');
   assert.ok(destObsVal, 'Expected published booking observation for W-URG');
   await destObsSel.selectOption(destObsVal);
   await booker.locator('input[name="destination-reference"]').fill('RB-DEST-BOOKED');
@@ -516,8 +525,12 @@ try {
   await clerkCalls.getByLabel('Verified recipient reference').fill('WRONG-RECIP');
   await clerkCalls.getByLabel('Recipient authority reference').fill('WRONG-AUTH');
   await clerkCalls.getByLabel('Verified contact channel reference').fill('WRONG-CHAN');
+  const contactRefusal = clerkCalls.waitForResponse((res) => res.url().endsWith('/patient-contact') && res.request().method() === 'POST');
   await clerkCalls.getByRole('button', { name: 'Authorise contact' }).click();
-  await clerkCalls.getByText('does not match the recorded reserve permission', { exact: false }).waitFor();
+  const refused = await contactRefusal;
+  assert.equal(refused.status(), 422, await refused.text());
+  assert.equal((await refused.json()).code, 'contact_proof_does_not_match');
+  assert.equal(await clerkCalls.getByText('Authorised channel', { exact: true }).count(), 0);
   // Valid proof matching W-URG's reserve permission
   await clerkCalls.getByLabel('Verified recipient reference').fill('WITNESS-URG');
   await clerkCalls.getByLabel('Recipient authority reference').fill('AUTHORITY-URG');
@@ -560,14 +573,24 @@ try {
 
   // FR-13: Restricted case export (prepare, read, revoke, verify 410 on re-read) + Recovery gate
   await supervisor.goto(origin + `/manager/cases/${w1Id}`);
+  const exportRead = (res) => /\/exports\/[^/]+$/.test(new URL(res.url()).pathname) && res.request().method() === 'GET';
   await supervisor.getByLabel('Export purpose').fill('E2E audit export check');
   await supervisor.getByRole('button', { name: 'Prepare restricted export' }).click();
+  const readExport = supervisor.waitForResponse(exportRead);
   await supervisor.getByRole('button', { name: 'Read export' }).click();
-  await supervisor.getByText('CATARACT · left', { exact: false }).first().waitFor();
+  const read = await readExport;
+  assert.equal(read.status(), 200, await read.text());
+  const exportContent = await read.json();
+  assert.equal(exportContent.procedure, 'CATARACT');
+  assert.equal(exportContent.side, 'left');
   await supervisor.getByLabel('Revocation reason').fill('E2E check completed');
   await supervisor.getByRole('button', { name: 'Revoke export' }).click();
   await supervisor.getByText('Revoked', { exact: true }).waitFor();
+  const readRevoked = supervisor.waitForResponse(exportRead);
   await supervisor.getByRole('button', { name: 'Read export' }).click();
+  const revoked = await readRevoked;
+  assert.equal(revoked.url(), read.url());
+  assert.equal(revoked.status(), 410, await revoked.text());
   await supervisor.getByText('This export has expired, been revoked, or is no longer permitted.', { exact: true }).waitFor();
 
   await supervisor.goto(origin + '/manager/recovery');
@@ -587,7 +610,7 @@ try {
   await finance.getByText('COL-E2E-1', { exact: true }).waitFor();
 
   // Reverse COL-E2E-1
-  await finance.getByRole('row').filter({ hasText: 'COL-E2E-1' }).getByRole('button', { name: 'Reverse', exact: true }).click();
+  await finance.locator('.row').filter({ hasText: 'COL-E2E-1' }).getByRole('button', { name: 'Reverse', exact: true }).click();
   await finance.getByLabel('Reversal posting reference').fill('COL-REV-1');
   await finance.getByLabel('Posting date').fill(todayStr);
   await finance.getByLabel('Ledger record reference').fill('LED-WIT-REV-1');
@@ -603,7 +626,7 @@ try {
   await finance.getByRole('button', { name: 'Record collection' }).last().click();
   await finance.getByText('COL-E2E-2', { exact: true }).waitFor();
 
-  await finance.getByRole('row').filter({ hasText: 'COL-E2E-2' }).getByRole('button', { name: 'Record settlement' }).click();
+  await finance.locator('.row').filter({ hasText: 'COL-E2E-2' }).getByRole('button', { name: 'Record settlement' }).click();
   await finance.getByLabel('Settlement date').fill(todayStr);
   await finance.getByLabel('Ledger record reference').fill('LED-WIT-SET-2');
   await finance.getByRole('button', { name: 'Record settlement' }).last().click();
@@ -722,6 +745,22 @@ try {
   await closePage(admin);
 
   console.log('PASS end-to-end browser verification covering FR-01 through FR-13 across all 10 roles');
+} catch (error) {
+  if (process.env.STAFF_SCREENSHOTS) {
+    const lastContext = browser.contexts().at(-1);
+    const page = lastContext?.pages().at(-1);
+    try {
+      if (page) {
+        const output = process.env.STAFF_SCREENSHOTS;
+        await page.screenshot({ path: output + '/workspace-failure.png', timeout: 5_000 });
+        await writeFile(output + '/workspace-failure.txt',
+          new URL(page.url()).pathname + '\n' + await page.locator('main').innerText({ timeout: 1_000 }));
+      }
+    } catch (failure) {
+      console.error('Could not capture the failed workspace:', failure.message);
+    }
+  }
+  throw error;
 } finally {
   await browser.close();
 }
