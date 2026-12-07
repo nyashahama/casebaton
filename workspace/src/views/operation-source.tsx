@@ -3,8 +3,14 @@ import { ApiError } from '../data/api';
 import type { ImportStatus, SourceIssue, SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import { Link, navigate, useSearch } from '../router';
-import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Section } from '../ui/ui';
-import { field, OperationForm, Referenced, sentence, words } from './operation-ui';
+import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { field, ObservedAt, OperationForm, Referenced, sentence, words } from './operation-ui';
+
+type StaffOption = { staffId: string; name: string };
+type IdentityLookup = {
+  sourceId: string; epochId: string; kind: string; issuer: string; externalKey: string;
+  entityId: string; targetId: string | null; revision: number; state: string;
+};
 
 export function LiveExceptions() {
   const { api, state } = useStore();

@@ -21,3 +21,10 @@ test('an instant shows as the facility wall clock for a date-time input', () => 
   equal(zonedLocal('2026-12-21T06:00:00Z', 'Africa/Johannesburg'), '2026-12-21T08:00');
   equal(zonedLocal(zonedInstant('2026-03-29T12:15', 'Europe/London'), 'Europe/London'), '2026-03-29T12:15');
 });
+
+test('second-precision controls preserve seconds in facility time', () => {
+  const instant = '2026-12-21T06:00:42.000Z';
+  equal(zonedLocal(instant, 'Africa/Johannesburg', true), '2026-12-21T08:00:42');
+  equal(zonedInstant('2026-12-21T08:00:42', 'Africa/Johannesburg'), instant);
+  equal(zonedLocal(instant, 'Africa/Johannesburg'), '2026-12-21T08:00');
+});

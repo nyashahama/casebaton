@@ -4,6 +4,7 @@ import { useStore } from '../data/store';
 import { useBase } from '../roles';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
+import { ContactPanel } from './operation-contact';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, useOperation, words } from './operation-ui';
 
 type Instruction = {
@@ -104,6 +105,10 @@ export function LiveMoveDetail({ id }: { id: string }) {
     <ol className="track">{steps.map((s) => <li key={s.label} className={`is-${s.state}`}><span className="track-dot" />{s.label}</li>)}</ol>
     <div className="split">
       <div className="split-main">
+        {(record.state === 'unknown' || record.state === 'conflict') && <Notice tone="warn">
+          {record.state === 'unknown' ? 'The hospital reply is missing. Both places stay held until verified.' : 'The hospital observations conflict. Both places stay held until reconciled.'}
+          {record.nextReviewAt && ` Next review ${dateTime(record.nextReviewAt, zone)}.`}
+        </Notice>}
         {move?.moveId === id && move.origin && move.destination && <Section title="The change">
           <div className="held">{([['Original place', move.origin], ['New place', move.destination]] as const).map(([label, end]) =>
             <div className="held-slot" key={label}>
