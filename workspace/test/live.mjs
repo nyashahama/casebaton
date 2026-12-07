@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from '../../staffweb/node_modules/playwright-core/index.mjs';
 
 const origin = process.env.STAFF_URL;
 const files = process.env.STAFF_FILES;
 const mailDir = process.env.STAFF_MAIL;
+assert.ok(mailDir, 'Set STAFF_MAIL to the rehearsal outbox directory.');
 const accounts = JSON.parse(await readFile(files + '/accounts.json'));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
+const facilityZone = 'Africa/Johannesburg';
 
 const homePath = {
   clerk: '/clerk',
@@ -23,7 +26,10 @@ const homePath = {
 };
 
 async function signIn(username, width = 1280) {
-  const context = await browser.newContext({ viewport: { width, height: 900 } });
+  const context = await browser.newContext({
+    viewport: { width, height: 900 },
+    timezoneId: 'America/New_York',
+  });
   const page = await context.newPage();
   const pageErrors = [];
   page.on('pageerror', (err) => pageErrors.push(err.message));
@@ -42,20 +48,37 @@ async function closePage(page) {
   await page.context().close();
 }
 
-function localInput(date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-}
+const facilityClock = new Intl.DateTimeFormat('en-CA', {
+  timeZone: facilityZone, year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
 
-function localInputSeconds(date) {
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
-}
-
-function dateInput(date) {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Africa/Johannesburg', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).formatToParts(date);
+function localInput(instant, withSeconds = false) {
+  const parts = facilityClock.formatToParts(instant);
   const get = (k) => parts.find((p) => p.type === k).value;
-  return `${get('year')}-${get('month')}-${get('day')}`;
+  const minute = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
+  return withSeconds ? `${minute}:${get('second')}` : minute;
+}
+
+const dateInput = (instant) => localInput(instant).slice(0, 10);
+
+async function deliveredInvitation(recipient, existingMail) {
+  const deadline = Date.now() + 15_000;
+  do {
+    const names = (await readdir(mailDir)).filter((name) => name.endsWith('.eml') && !existingMail.has(name));
+    for (const name of names) {
+      const raw = await readFile(`${mailDir}/${name}`, 'utf8');
+      const [headers, body] = raw.split('\r\n\r\n', 2);
+      const lines = headers.split('\r\n');
+      if (lines.includes(`To: ${recipient}`) && lines.some((line) => line.startsWith("Subject: You're invited to CaseBaton at "))) {
+        assert.ok(body?.includes(`Use the account registered to ${recipient}.`), 'Invitation body must identify the intended account.');
+        assert.match(body, /https?:\/\/[^\s]+\/auth\/login\r\n/, 'Invitation body must contain the hospital sign-in link.');
+        return;
+      }
+    }
+    await delay(250);
+  } while (Date.now() < deadline);
+  assert.fail(`No new invitation to ${recipient} reached the rehearsal outbox.`);
 }
 
 async function writeRosterBundle(name, revision, rows, baseManifest, extractedAt = new Date(Date.now() - 5_000)) {
@@ -77,7 +100,7 @@ async function writeRosterBundle(name, revision, rows, baseManifest, extractedAt
   return dir;
 }
 
-async function verifyOpeningEvidence(page, url, caseId, openingLabel, kind, issuer, ref) {
+async function verifyOpeningEvidence(page, url, caseId, openingId, kind, issuer, ref) {
   await page.goto(origin + url);
   if (url === '/pharmacy') {
     const caseSelect = page.locator('main select').first();
@@ -89,18 +112,18 @@ async function verifyOpeningEvidence(page, url, caseId, openingLabel, kind, issu
     await kindSelect.selectOption(kind);
   }
   const targetSelect = page.getByLabel('Target');
-  await targetSelect.locator('option[value^="opening:"]').first().waitFor({ state: 'attached' });
-  const optionVal = await targetSelect.locator('option[value^="opening:"]').first().getAttribute('value');
-  assert.ok(optionVal, `Expected staffed opening option for ${url} (${openingLabel})`);
-  await targetSelect.selectOption(optionVal);
+  await targetSelect.selectOption(`opening:${openingId}`);
   await page.getByLabel('Source issuer').fill(issuer);
   await page.getByLabel('Source record reference').fill(ref);
-  await page.getByLabel('Observed at').fill(new Date(Date.now() - 60_000).toISOString());
+  await page.getByLabel('Checked at').fill(localInput(Date.now() - 60_000));
   await page.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
   const reply = page.waitForResponse((res) => res.url().endsWith('/evidence') && res.request().method() === 'POST');
   await page.getByRole('button', { name: 'Save evidence' }).click();
   const res = await reply;
   assert.equal(res.status(), 200, `Evidence save failed (${kind} on ${caseId}): ${await res.text()}`);
+  const submitted = res.request().postDataJSON();
+  assert.equal(submitted.openingId, openingId);
+  assert.equal(submitted.kind, kind);
   await page.getByText('Evidence saved.', { exact: true }).waitFor();
 }
 
@@ -118,6 +141,9 @@ try {
     const response = await page.request.get(origin + '/v1/facilities/F1/workspace');
     assert.equal(response.status(), 200);
     assert.equal(response.headers()['cache-control'], 'no-store');
+    const session = await page.request.get(origin + '/v1/session');
+    assert.ok(session.ok(), await session.text());
+    assert.equal((await session.json()).timeZone, facilityZone);
     const directory = await response.json();
     w1Id = directory.cases.find((item) => item.label === 'W1').id;
     w2Id = directory.cases.find((item) => item.label === 'W2').id;
@@ -230,23 +256,28 @@ try {
     await closePage(page);
   }
 
-  const liaison = await signIn('liaison', 390);
-  const task = liaison.getByRole('button', { name: /Verify funding.*W1/ });
+  const liaisonMobile = await signIn('liaison', 390);
+  const task = liaisonMobile.getByRole('button', { name: /Verify funding.*W1/ });
   await task.click();
-  await liaison.getByLabel('Source issuer').fill('SCHEME1');
-  if (process.env.STAFF_SCREENSHOTS) await liaison.screenshot({ path: process.env.STAFF_SCREENSHOTS + '/workspace-funding.png' });
-  await liaison.getByLabel('Source record reference').fill('WORKSPACE-APP-1');
+  await liaisonMobile.getByLabel('Source issuer').fill('SCHEME1');
+  if (process.env.STAFF_SCREENSHOTS) await liaisonMobile.screenshot({ path: process.env.STAFF_SCREENSHOTS + '/workspace-funding.png' });
+  await liaisonMobile.getByLabel('Source record reference').fill('WORKSPACE-APP-1');
   // The check time defaults to the current minute in the facility's zone.
-  assert.match(await liaison.getByLabel('Checked at').inputValue(), /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-  await liaison.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
-  const reply = liaison.waitForResponse(result => result.url().endsWith('/evidence') && result.request().method() === 'POST');
-  await liaison.getByRole('button', { name: 'Save evidence' }).click();
+  const checkedAt = liaisonMobile.getByLabel('Checked at');
+  assert.ok([localInput(Date.now()), localInput(Date.now() - 60_000)].includes(await checkedAt.inputValue()));
+  const verifiedAt = Math.floor((Date.now() - 60_000) / 60_000) * 60_000;
+  await checkedAt.fill(localInput(verifiedAt));
+  await liaisonMobile.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
+  const reply = liaisonMobile.waitForResponse(result => result.url().endsWith('/evidence') && result.request().method() === 'POST');
+  await liaisonMobile.getByRole('button', { name: 'Save evidence' }).click();
   const result = await reply;
   assert.equal(result.status(), 200, await result.text());
-  await liaison.goto(origin + '/practice/done');
-  await liaison.getByRole('button', { name: /Verify funding.*W1/ }).waitFor();
+  assert.equal(Date.parse(result.request().postDataJSON().observedAt), verifiedAt, 'Facility-local entry must submit the exact instant.');
+  await liaisonMobile.goto(origin + '/practice/done');
+  await liaisonMobile.getByRole('button', { name: /Verify funding.*W1/ }).waitFor();
   const caseId = (await result.json()).caseId;
-  const caseData = await (await liaison.request.get(origin + '/v1/facilities/F1/cases/' + caseId)).json();
+  assert.equal(caseId, w1Id);
+  const caseData = await (await liaisonMobile.request.get(origin + '/v1/facilities/F1/cases/' + caseId)).json();
   assert.equal(caseData.fundingStatus, 'verified');
   assert.ok(caseData.evidence.some((ev) => ev.sourceRef === 'WORKSPACE-APP-1'));
   await closePage(liaisonMobile);
@@ -267,7 +298,6 @@ try {
   await clerk.getByText('Revision 9 · published', { exact: false }).waitFor();
 
   // Wait briefly so revision 10 extractedAt is strictly >= the missing_booking source_issue opened_at
-  await new Promise((r) => setTimeout(r, 100));
   const cancelDir = await writeRosterBundle('revision-10-cancel', 10, [[
     w1RowCols[0], w1RowCols[1], w1RowCols[2], w1RowCols[3], w1RowCols[4], 'DR4',
     w1RowCols[6], w1RowCols[7], 'CATARACT', 'left', 'cancelled',
@@ -308,59 +338,87 @@ try {
   await manager.getByText('Saved by Nomsa B.', { exact: false }).waitFor();
 
   await manager.goto(origin + '/manager/releases');
-  await manager.getByText('W1', { exact: true }).waitFor();
-  await manager.getByText('Follow-up recorded', { exact: true }).waitFor();
+  const release = manager.locator('.row').filter({ hasText: /W1 cancel/ });
+  await release.getByRole('button', { name: 'Record follow-up' }).click();
+  await manager.getByText('Follow-up recorded for W1.', { exact: true }).waitFor();
 
   // Approve opening #1, then withdraw it (FR-05), then approve replacement opening #2
-  await manager.getByRole('button', { name: 'Approve staffed time' }).first().click();
+  await release.getByRole('button', { name: 'Approve staffed time' }).click();
   await manager.getByLabel('Staffing and resource check reference').fill('STAFF-CHECK-1');
   await manager.getByRole('button', { name: 'Approve opening' }).click();
-  await manager.getByText('Staffed opening approved.', { exact: true }).waitFor();
+  await manager.getByText(/^Staffed opening approved for S11/).waitFor();
 
   await manager.getByRole('button', { name: 'Withdraw', exact: true }).first().click();
   await manager.getByLabel('Withdrawal reason').fill('Temporary staffing check');
   await manager.getByRole('button', { name: 'Withdraw opening' }).click();
   await manager.getByText('Opening withdrawn.', { exact: true }).waitFor();
 
-  await manager.getByRole('button', { name: 'Approve staffed time' }).first().click();
+  await release.getByRole('button', { name: 'Approve staffed time' }).click();
   await manager.getByLabel('Staffing and resource check reference').fill('STAFF-CHECK-2');
+  const openingReply = manager.waitForResponse((res) => res.url().endsWith('/openings') && res.request().method() === 'POST');
   await manager.getByRole('button', { name: 'Approve opening' }).click();
-  await manager.getByText('Staffed opening approved.', { exact: true }).waitFor();
+  const openingRes = await openingReply;
+  assert.equal(openingRes.status(), 201, await openingRes.text());
+  const { openingId } = await openingRes.json();
+  assert.ok(openingId, 'Expected the replacement staffed opening ID.');
+  await manager.getByText(/^Staffed opening approved for S11/).waitFor();
   await closePage(manager);
+
+  const clerkOffer = await signIn('clerk', 1280);
+  await clerkOffer.goto(origin + '/clerk/openings');
+  const openingPath = `/clerk/openings/${openingId}`;
+  await clerkOffer.locator(`a[href="${openingPath}"]`).click();
+  const urgRow = clerkOffer.locator('.row.cand', { has: clerkOffer.getByText('W-URG', { exact: true }) });
+  const w2Row = clerkOffer.locator('.row.cand', { has: clerkOffer.getByText('W2', { exact: true }) });
+  const readinessReply = clerkOffer.waitForResponse((res) => res.url().endsWith('/readiness-requests') && res.request().method() === 'POST');
+  await urgRow.getByRole('button', { name: /^Request .*funding/i }).click();
+  const readinessRes = await readinessReply;
+  assert.ok(readinessRes.ok(), await readinessRes.text());
+  const readiness = await readinessRes.json();
+  assert.equal(readiness.caseId, wUrgId);
+  assert.equal(readiness.openingId, openingId);
+  const fundingTask = readiness.requests.find(({ kind }) => kind === 'funding');
+  assert.ok(fundingTask?.taskId, 'Expected the opening-scoped funding task.');
+  await urgRow.getByText(/^Requested: /).waitFor();
 
   // 6. FR-03 & FR-07: Opening-scoped readiness evidence recorded by EACH real specialist role (liaison, surgeon, anaesthetist, pharmacy!)
   const liaison = await signIn('liaison', 1280);
-  await verifyOpeningEvidence(liaison, `/practice/cases/${wUrgId}`, wUrgId, 'S11', 'funding', 'SCHEME1', 'FUND-URG-OPEN');
-  await verifyOpeningEvidence(liaison, `/practice/cases/${w2Id}`, w2Id, 'S11', 'funding', 'SCHEME1', 'FUND-W2-OPEN');
+  await liaison.goto(origin + `/practice/tasks/${fundingTask.taskId}`);
+  const saveFunding = liaison.waitForResponse((res) => res.url().endsWith('/evidence') && res.request().method() === 'POST');
+  await liaison.getByLabel('Source issuer').fill('SCHEME1');
+  await liaison.getByLabel('Source record reference').fill('FUND-URG-OPEN');
+  await liaison.getByText('I checked that the source record applies to these booking details.', { exact: true }).click();
+  await liaison.getByRole('button', { name: 'Save evidence' }).click();
+  const savedFunding = await saveFunding;
+  assert.equal(savedFunding.status(), 200, await savedFunding.text());
+  assert.equal(savedFunding.request().postDataJSON().openingId, openingId);
+  await liaison.getByText('Evidence saved.', { exact: true }).waitFor();
+  await verifyOpeningEvidence(liaison, `/practice/cases/${w2Id}`, w2Id, openingId, 'funding', 'SCHEME1', 'FUND-W2-OPEN');
   await closePage(liaison);
 
   const surgeon = await signIn('surgeon', 1280);
-  await verifyOpeningEvidence(surgeon, `/surgeon/cases/${wUrgId}`, wUrgId, 'S11', 'clinical', 'theatre', 'CLIN-URG-OPEN');
-  await verifyOpeningEvidence(surgeon, `/surgeon/cases/${w2Id}`, w2Id, 'S11', 'clinical', 'theatre', 'CLIN-W2-OPEN');
+  await verifyOpeningEvidence(surgeon, `/surgeon/cases/${wUrgId}`, wUrgId, openingId, 'clinical', 'theatre', 'CLIN-URG-OPEN');
+  await verifyOpeningEvidence(surgeon, `/surgeon/cases/${w2Id}`, w2Id, openingId, 'clinical', 'theatre', 'CLIN-W2-OPEN');
   await closePage(surgeon);
 
   const anaesthetist = await signIn('anaesthetist', 1280);
-  await verifyOpeningEvidence(anaesthetist, `/anaesthetist/cases/${wUrgId}`, wUrgId, 'S11', 'anaesthesia', 'theatre', 'ANAES-URG-OPEN');
-  await verifyOpeningEvidence(anaesthetist, `/anaesthetist/cases/${w2Id}`, w2Id, 'S11', 'anaesthesia', 'theatre', 'ANAES-W2-OPEN');
+  await verifyOpeningEvidence(anaesthetist, `/anaesthetist/cases/${wUrgId}`, wUrgId, openingId, 'anaesthesia', 'theatre', 'ANAES-URG-OPEN');
+  await verifyOpeningEvidence(anaesthetist, `/anaesthetist/cases/${w2Id}`, w2Id, openingId, 'anaesthesia', 'theatre', 'ANAES-W2-OPEN');
   await closePage(anaesthetist);
 
   // Actual pharmacy account (Joseph T.) verifies resources for both candidates on the opening AND checks no crash when done tasks exist!
   const pharmacy = await signIn('pharmacy', 1280);
-  await verifyOpeningEvidence(pharmacy, '/pharmacy', wUrgId, 'S11', 'resources', 'theatre', 'IOL-URG-OPEN');
-  await verifyOpeningEvidence(pharmacy, '/pharmacy', w2Id, 'S11', 'resources', 'theatre', 'IOL-W2-OPEN');
+  await verifyOpeningEvidence(pharmacy, '/pharmacy', wUrgId, openingId, 'resources', 'theatre', 'IOL-URG-OPEN');
+  await verifyOpeningEvidence(pharmacy, '/pharmacy', w2Id, openingId, 'resources', 'theatre', 'IOL-W2-OPEN');
   await pharmacy.goto(origin + '/pharmacy/schedule');
   await pharmacy.getByRole('heading', { name: 'Lens schedule' }).waitFor();
   await closePage(pharmacy);
 
   // 7. FR-07 & FR-08: Priority departure request + approval, declined offer, and accepted offer
-  const clerkOffer = await signIn('clerk', 1280);
-  await clerkOffer.goto(origin + '/clerk/openings');
-  await clerkOffer.locator('a.ocard').first().click();
-  await clerkOffer.getByText('W-URG', { exact: true }).waitFor();
-  await clerkOffer.getByText('W2', { exact: true }).waitFor();
+  await clerkOffer.reload();
 
   // Request priority departure for W2 ahead of W-URG
-  await clerkOffer.getByRole('button', { name: 'Ask to offer out of order' }).click();
+  await w2Row.getByRole('button', { name: 'Ask to offer out of order' }).click();
   await clerkOffer.getByLabel('Reason').fill('Higher priority patient cannot travel until Wednesday morning.');
   await clerkOffer.getByRole('button', { name: 'Request priority review' }).click();
   await clerkOffer.getByText('Priority review pending', { exact: true }).waitFor();
@@ -376,7 +434,6 @@ try {
 
   // Clerk offers to W2, records Declined, then offers to W-URG, records Accepted
   await clerkOffer.reload();
-  const w2Row = clerkOffer.locator('.row.cand', { hasText: 'W2' });
   await w2Row.getByRole('button', { name: 'Offer', exact: true }).click();
   await clerkOffer.getByRole('button', { name: 'Make provisional offer' }).click();
   await clerkOffer.getByRole('button', { name: 'Record response' }).click();
@@ -386,7 +443,6 @@ try {
   await clerkOffer.getByRole('button', { name: 'Record response' }).last().click();
   await clerkOffer.getByText('Offer declined. The patient keeps their existing place.', { exact: true }).waitFor();
 
-  const urgRow = clerkOffer.locator('.row.cand', { hasText: 'W-URG' });
   await urgRow.getByRole('button', { name: 'Offer', exact: true }).click();
   await clerkOffer.getByRole('button', { name: 'Make provisional offer' }).click();
   await clerkOffer.getByRole('button', { name: 'Record response' }).click();
@@ -472,7 +528,7 @@ try {
   await clerkCalls.getByLabel('Contact outcome').selectOption('delivered');
   await clerkCalls.getByLabel('Hospital contact result reference').fill('CALL-DELIVERED-1');
   await clerkCalls.getByRole('button', { name: 'Record contact outcome' }).click();
-  await clerkCalls.getByText('Recorded outcome · delivered', { exact: true }).waitFor();
+  await clerkCalls.getByText('Recorded outcome · Delivered', { exact: true }).waitFor();
   await closePage(clerkCalls);
 
   // 10. FR-11: Register outcome + correction (supervisor), Finance collection + reversal + settlement + query + origin/destination slot dispositions (finance)
@@ -531,7 +587,7 @@ try {
   await finance.getByText('COL-E2E-1', { exact: true }).waitFor();
 
   // Reverse COL-E2E-1
-  await finance.getByRole('button', { name: 'Reverse', exact: true }).first().click();
+  await finance.getByRole('row').filter({ hasText: 'COL-E2E-1' }).getByRole('button', { name: 'Reverse', exact: true }).click();
   await finance.getByLabel('Reversal posting reference').fill('COL-REV-1');
   await finance.getByLabel('Posting date').fill(todayStr);
   await finance.getByLabel('Ledger record reference').fill('LED-WIT-REV-1');
@@ -547,7 +603,7 @@ try {
   await finance.getByRole('button', { name: 'Record collection' }).last().click();
   await finance.getByText('COL-E2E-2', { exact: true }).waitFor();
 
-  await finance.getByRole('button', { name: 'Record settlement' }).first().click();
+  await finance.getByRole('row').filter({ hasText: 'COL-E2E-2' }).getByRole('button', { name: 'Record settlement' }).click();
   await finance.getByLabel('Settlement date').fill(todayStr);
   await finance.getByLabel('Ledger record reference').fill('LED-WIT-SET-2');
   await finance.getByRole('button', { name: 'Record settlement' }).last().click();
@@ -587,15 +643,19 @@ try {
   await finance.getByLabel('Approved definition reference').fill('DEF-E2E-1');
   await finance.getByLabel('Window starts').fill(dateInput(new Date(Date.now() - 86400_000)));
   await finance.getByLabel('Window ends (exclusive)').fill(dateInput(new Date(Date.now() + 2 * 86400_000)));
-  await finance.getByLabel('Analysis cutoff').fill(localInputSeconds(new Date(Date.now() + 3_000)));
   await finance.locator('label.row', { hasText: 'S-PAST-E2E' }).locator('input[type="checkbox"]').check();
   await finance.locator('label.row', { hasText: 'W1' }).locator('input[type="checkbox"]').check();
   await finance.locator('label.row', { hasText: 'W2' }).locator('input[type="checkbox"]').check();
+  // The definition must commit before the cutoff even on a busy test runner.
+  const cutoff = Math.ceil((Date.now() + 20_000) / 1000) * 1000;
+  await finance.getByLabel('Analysis cutoff').fill(localInput(cutoff, true));
   await finance.getByRole('button', { name: 'Save cohort' }).click();
 
   // Prepare report unlocks automatically once the pre-registered analysis cutoff passes
-  await finance.getByRole('button', { name: 'Prepare report' }).waitFor({ timeout: 15_000 });
-  await finance.getByRole('button', { name: 'Prepare report' }).click();
+  const prepareReport = finance.getByRole('button', { name: 'Prepare report' });
+  await finance.getByText('This cohort’s analysis cutoff has not passed.', { exact: true }).waitFor();
+  assert.equal(await prepareReport.count(), 0, 'Preparing a report must be unavailable before the analysis cutoff.');
+  await prepareReport.click({ timeout: 90_000 });
   await finance.getByRole('heading', { name: 'Report revision 1' }).waitFor();
   assert.ok(await finance.getByText('Suppressed', { exact: true }).count() > 0, 'Revision 1 should suppress cell < 2');
 
@@ -634,23 +694,19 @@ try {
   await admin.locator('dialog .row', { hasText: 'Report reviewer' }).getByRole('button', { name: 'Remove' }).click();
   await admin.locator('dialog .modal-foot').getByRole('button', { name: 'Close', exact: true }).click();
 
+  const inviteeEmail = 'e2e-invite@rehearsal.casebaton.test';
   await admin.getByRole('button', { name: 'Invite member' }).click();
   await admin.locator('dialog').getByRole('textbox', { name: 'Name' }).fill('E2E Invitee');
-  await admin.locator('dialog').getByRole('textbox', { name: 'Work email' }).fill('e2e-invite@rehearsal.casebaton.test');
+  await admin.locator('dialog').getByRole('textbox', { name: 'Work email' }).fill(inviteeEmail);
+  const existingMail = new Set(await readdir(mailDir));
   await admin.getByRole('button', { name: 'Send invitation' }).click();
-  await admin.getByText('Invitation sent to e2e-invite@rehearsal.casebaton.test.', { exact: true }).waitFor();
+  await admin.getByText(`Invitation sent to ${inviteeEmail}.`, { exact: true }).waitFor();
   await admin.getByRole('button', { name: 'Done', exact: true }).click();
 
-  if (mailDir) {
-    let emails = [];
-    for (let i = 0; i < 20; i++) {
-      emails = (await readdir(mailDir)).filter((f) => f.endsWith('.eml'));
-      if (emails.length > 0) break;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    assert.ok(emails.length > 0, 'Expected invitation .eml to be written to STAFF_MAIL');
-  }
-  await admin.getByRole('button', { name: 'Withdraw', exact: true }).first().click();
+  await deliveredInvitation(inviteeEmail, existingMail);
+  const invitation = admin.locator('.row', { hasText: inviteeEmail });
+  await invitation.getByRole('button', { name: 'Withdraw', exact: true }).click();
+  await invitation.waitFor({ state: 'detached' });
 
   await admin.goto(origin + '/admin/audit');
   await admin.getByRole('heading', { name: 'Audit log' }).waitFor();
