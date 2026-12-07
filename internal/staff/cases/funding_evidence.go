@@ -122,10 +122,10 @@ func RecordEvidence(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, erro
 	}
 	if expected != current {
 		return core.Reply{Status: 412, Body: struct {
-			Code           string `json:"code"`
+			core.ErrorBody
 			CaseID         string `json:"caseId"`
 			CurrentVersion int64  `json:"currentVersion"`
-		}{"version_changed", caseID, current}}, nil
+		}{core.ErrorBody{Code: "version_changed"}, caseID, current}}, nil
 	}
 	if !validProof {
 		return fundingRequirements("missing_proof", nil)
@@ -144,9 +144,11 @@ func RecordEvidence(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, erro
 		return core.Reply{}, err
 	}
 	if input.OpeningID != "" && facts.OpeningVersion != input.OpeningVersion {
-		return core.Reply{Status: 412, Body: map[string]any{
-			"code": "opening_version_changed", "openingId": facts.OpeningID, "currentOpeningVersion": facts.OpeningVersion,
-		}}, nil
+		return core.Reply{Status: 412, Body: struct {
+			core.ErrorBody
+			OpeningID             string `json:"openingId"`
+			CurrentOpeningVersion int64  `json:"currentOpeningVersion"`
+		}{core.ErrorBody{Code: "opening_version_changed"}, facts.OpeningID, facts.OpeningVersion}}, nil
 	}
 	if session != nil && (facts.SessionID != *session || facts.TaskID == nil || facts.TaskState == nil || *facts.TaskState == "withdrawn") {
 		return fundingRequirements("booking_not_current", facts.HoldOwner)
@@ -296,10 +298,10 @@ func (s FundingSubmission) hasProof(facility string) bool {
 
 func fundingRequirements(reason string, owner *string) (core.Reply, error) {
 	return core.Reply{Status: 422, Body: struct {
-		Code   string  `json:"code"`
+		core.ErrorBody
 		Reason string  `json:"reason"`
 		Owner  *string `json:"owner"`
-	}{"requirements_unmet", reason, owner}}, nil
+	}{core.ErrorBody{Code: "requirements_unmet"}, reason, owner}}, nil
 }
 
 func insertFundingEvidence(ctx context.Context, tx *sql.Tx, a core.Actor, facts fundingCaseFacts, input FundingSubmission, epoch, provider string) (string, error) {

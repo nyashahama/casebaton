@@ -1,6 +1,35 @@
-# Caddy obtains and renews the HTTPS certificate for the domain and forwards to the
-# staff service, which listens on loopback in the same network namespace.
+{
+	# Proxy error records include the raw URI. The staff process logs the matched route.
+	log default {
+		exclude http.log.error
+	}
+}
+
 {$CASEBATON_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy 127.0.0.1:8090
+
+	@private path /internal /internal/*
+	handle @private {
+		header Content-Type application/json
+		respond `{"code":"not_found"}` 404
+	}
+	@probes path /livez /readyz
+	handle @probes {
+		reverse_proxy 127.0.0.1:8090
+	}
+	handle {
+		reverse_proxy 127.0.0.1:8090 {
+			health_uri /readyz
+			health_interval 10s
+			health_timeout 3s
+			health_headers {
+				Host {$CASEBATON_DOMAIN}
+			}
+		}
+	}
+	handle_errors {
+		header Content-Type application/json
+		header Cache-Control no-store
+		respond `{"code":"service_unavailable"}` {err.status_code}
+	}
 }

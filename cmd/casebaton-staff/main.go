@@ -10,7 +10,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -28,8 +28,9 @@ import (
 )
 
 func main() {
+	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
 	if err := run(); err != nil {
-		log.Print(err)
+		logStartupError(err)
 		os.Exit(1)
 	}
 }
@@ -43,16 +44,16 @@ func run() error {
 	flag.Parse()
 	host, _, err := net.SplitHostPort(*addr)
 	if err != nil || !net.ParseIP(host).IsLoopback() {
-		return errors.New("choose a loopback IP and port")
+		return startupHint("choose a loopback IP and port")
 	}
 	cfg, err := pgx.ParseConfig("")
 	if err != nil {
-		return errors.New("invalid PostgreSQL settings")
+		return startupHint("invalid PostgreSQL settings")
 	}
 	if *facility != "" {
 		for _, key := range []string{"PGHOST", "PGPORT", "PGDATABASE", "PGUSER"} {
 			if os.Getenv(key) == "" || os.Getenv("PGSERVICE") != "" {
-				return errors.New("set the facility PostgreSQL target explicitly")
+				return startupHint("set the facility PostgreSQL target explicitly")
 			}
 		}
 		if err := facilityDatabaseConfig(cfg); err != nil {
@@ -70,7 +71,7 @@ func run() error {
 		return err
 	}
 	if err := db.PingContext(startup); err != nil {
-		return errors.New("cannot open the configured database with the service login")
+		return startupHint("cannot open the configured database with the service login")
 	}
 	if *journalPath != "" {
 		journal, err := offers.OpenBookingJournal(*journalPath)
@@ -100,7 +101,7 @@ func run() error {
 	mailDone := make(chan struct{})
 	if mailer == nil {
 		close(mailDone)
-		log.Print("staff email is not configured; invitations and notices wait in the outbox")
+		slog.Warn("staff_email_unconfigured", "facility", site.FacilityCode)
 	} else {
 		origin := "http://" + listener.Addr().String()
 		if site.Login != nil {
@@ -133,16 +134,16 @@ func run() error {
 func localAccounts(path string) (map[string]string, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, errors.New("open the private credentials with make staff-accounts")
+		return nil, startupHint("open the private credentials with make staff-accounts")
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0600 {
-		return nil, errors.New("the rehearsal account file must have mode 0600")
+		return nil, startupHint("the rehearsal account file must have mode 0600")
 	}
 	var accounts map[string]string
 	if err := json.NewDecoder(f).Decode(&accounts); err != nil || accounts["clerk"] == "" || accounts["liaison"] == "" {
-		return nil, errors.New("invalid rehearsal account file")
+		return nil, startupHint("invalid rehearsal account file")
 	}
 	return accounts, nil
 }
@@ -155,7 +156,7 @@ func work(ctx context.Context, db *sql.DB, site string) {
 		}
 		delay := 300 * time.Millisecond
 		if err != nil && ctx.Err() == nil {
-			log.Printf("import worker will retry (%T)", err)
+			logWorkerError(ctx, "import", site, err)
 			delay = 2 * time.Second
 		}
 		select {
@@ -174,7 +175,7 @@ func expireOffers(ctx context.Context, db *sql.DB, site string) {
 		_, err := offers.ExpireDueOffers(sweep, db, site)
 		cancel()
 		if err != nil && ctx.Err() == nil {
-			log.Printf("offer expiry worker will retry (%T)", err)
+			logWorkerError(ctx, "offer_expiry", site, err)
 		}
 		select {
 		case <-ctx.Done():
@@ -182,4 +183,23 @@ func expireOffers(ctx context.Context, db *sql.DB, site string) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// Provider and PostgreSQL messages can contain addresses or rejected data values.
+func logWorkerError(ctx context.Context, worker, facility string, err error) {
+	slog.ErrorContext(ctx, "worker_failed", "worker", worker, "facility_id", facility, "error_type", fmt.Sprintf("%T", err))
+}
+
+// A startupHint is a fixed message written by the application for the operator.
+type startupHint string
+
+func (hint startupHint) Error() string { return string(hint) }
+
+func logStartupError(err error) {
+	var hint startupHint
+	if errors.As(err, &hint) {
+		slog.Error("staff_startup_failed", "hint", hint.Error())
+		return
+	}
+	slog.Error("staff_startup_failed", "error_type", fmt.Sprintf("%T", err))
 }

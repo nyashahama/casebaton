@@ -89,7 +89,7 @@ func (s *server) startFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
 	tx, err := core.BeginFacility(r.Context(), s.db, s.site.FacilityID)
 	if err != nil {
-		sendError(w, err, r.Pattern)
+		sendError(w, err)
 		return
 	}
 	defer tx.Rollback()
@@ -101,7 +101,7 @@ func (s *server) startFacilityLogin(w http.ResponseWriter, r *http.Request) {
 		err = tx.Commit()
 	}
 	if err != nil {
-		sendError(w, err, r.Pattern)
+		sendError(w, err)
 		return
 	}
 	login := s.site.Login
@@ -200,7 +200,7 @@ var signInReasons = map[string]bool{"expired": true, "failed": true, "mfa_requir
 func (s *server) refuseSignIn(w http.ResponseWriter, r *http.Request, err error, reason string) {
 	var refused core.RequestError
 	if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized {
-		sendError(w, err, r.Pattern)
+		sendError(w, err)
 		return
 	}
 	http.Redirect(w, r, "/?signin="+reason, http.StatusSeeOther)
@@ -213,17 +213,18 @@ func (s *server) facilityPageAllowed(w http.ResponseWriter, r *http.Request) boo
 	if err == nil {
 		tx, err := core.BeginFacility(r.Context(), s.db, s.site.FacilityID)
 		if err != nil {
-			sendError(w, err, r.Pattern)
+			sendError(w, err)
 			return false
 		}
-		_, err = s.actor(r.Context(), tx, c.Value, r)
+		actor, err := s.actor(r.Context(), tx, c.Value, r)
+		recordStaff(w, actor.StaffID)
 		tx.Rollback()
 		if err == nil {
 			return true
 		}
 		var refused core.RequestError
 		if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized {
-			sendError(w, err, r.Pattern)
+			sendError(w, err)
 			return false
 		}
 	}
