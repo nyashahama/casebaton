@@ -72,7 +72,7 @@ sequenceDiagram
     S->>DB: SELECT accept_invitation(issuer, sub, email)
   end
   S->>DB: INSERT staff_session (token_digest, csrf_digest, recovery_generation, min(exp, now+8h))
-  S-->>B: 303 / + __Host-casebaton_staff (HttpOnly; Secure; SameSite=Lax)
+  S-->>B: 303 / + __Host-casebaton_staff (HttpOnly, Secure, SameSite=Lax)
 ```
 
 ### 2. Full-session list upload, rejection and corrected publication (`UC3`)
@@ -114,7 +114,7 @@ sequenceDiagram
   L->>S: GET /command-receipt (Idempotency-Key: K2, Command-Operation: record_case_evidence)
   S->>DB: Re-check active verify_funding grant & assignment · read command_receipt(K2) · audit read
   S-->>L: 200 {commandId, caseVersion: 5, evidenceId: E2, taskState: "resolved", fundingStatus: "verified"}
-  Note over S,DB: Zero duplicate E2 rows; if liaison grant was revoked first, returns 403 not_permitted
+  Note over S,DB: Zero duplicate E2 rows — if liaison grant was revoked first, returns 403 not_permitted
 ```
 
 ### 4. Clinical list mismatch detection and two-owner resolution (`UC5`, `UC4`)
@@ -175,7 +175,7 @@ sequenceDiagram
     C1->>DB: T9: UPDATE offer SET state='accepted' WHERE version=1 AND clock_timestamp() < expires_at
     EXP->>DB: T10: SELECT offer WHERE state='open' AND expires_at <= statement_timestamp() FOR UPDATE SKIP LOCKED
   end
-  Note over DB: Exactly one CAS wins; decline/expiry releases claims, accept creates prepared move atomically
+  Note over DB: Exactly one CAS wins — decline/expiry releases claims, accept creates prepared move atomically
 ```
 
 ### 7. Staff-mediated move submission, journal-marked handoff and dual-end readback (`UC13`, `UC14`)
@@ -216,7 +216,7 @@ sequenceDiagram
   S->>DB: Move → unknown (version 3) · ALL person & resource claims STAY ENFORCING (no expiry)
   BK1->>S: POST /handover {body: "M7 unknown — hospital screen froze", baseRevision: 3}
   S->>DB: Append handover_note revision 4
-  Note over BK1,BK2: Shift changes; Patient B receives "hospital is checking your booking" callback
+  Note over BK1,BK2: Shift changes — Patient B receives "hospital is checking your booking" callback
   BK2->>S: GET /duty & GET /moves (sees M7 in duty queue + handover rev 4)
   BK2->>S: POST /moves/{M7}/reconciliations (fresh dual-end proof: confirmed | not_applied | superseded)
   S->>DB: Terminal transition verified → claims released atomically
@@ -237,7 +237,7 @@ sequenceDiagram
     S-->>CL: 201 {contactStatus: "suppressed", reason, followUpTaskId}
   else All safety checks pass
     S->>J: MarkContact(F1, effectKey, gen=1) → O_CREAT|O_EXCL + fsync
-    J-->>S: {ref: "F1-<key>.contact", fresh: true}
+    J-->>S: {ref: "F1-{key}.contact", fresh: true}
     S->>DB: T14: INSERT effect_marker_reference + contact_attempt · save verify-only receipt · COMMIT
     S-->>CL: 201 {contactStatus: "authorised", attemptId, instruction: {usableUntil}}
     CL->>S: POST /moves/{M7}/patient-contact/{attempt}/outcomes {outcome: "delivered" | "not_reached", resultRef}
@@ -278,7 +278,7 @@ sequenceDiagram
   participant SMTP as SMTP provider
   Note over OP,DB: Disaster restore to point T0 (missing effects written after T0)
   OP->>J: Increment generation file: 1 → 2
-  Note over S,DB: All gen-1 cookies now fail 401; new gen-2 sessions have EffectsFenced = true
+  Note over S,DB: All gen-1 cookies now fail 401 — new gen-2 sessions have EffectsFenced = true
   OP->>S: POST /recovery/reviews (If-Match: "2", commonPoint: T0)
   S->>J: List all F1-*.{booking,contact} markers
   S->>DB: INSERT recovery_gate(gen=2) + recovery_review per orphan marker

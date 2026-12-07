@@ -4893,7 +4893,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
     S-&gt;&gt;DB: SELECT accept_invitation(issuer, sub, email)
   end
   S-&gt;&gt;DB: INSERT staff_session (token_digest, csrf_digest, recovery_generation, min(exp, now+8h))
-  S--&gt;&gt;B: 303 / + __Host-casebaton_staff (HttpOnly; Secure; SameSite=Lax)
+  S--&gt;&gt;B: 303 / + __Host-casebaton_staff (HttpOnly, Secure, SameSite=Lax)
 </code></pre>
 <h4 id="13-flows--2-full-session-list-upload-rejection-and-corrected-publication-uc3">2. Full-session list upload, rejection and corrected publication (<code>UC3</code>)</h4>
 <pre><code class="language-mermaid">sequenceDiagram
@@ -4929,7 +4929,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
   L-&gt;&gt;S: GET /command-receipt (Idempotency-Key: K2, Command-Operation: record_case_evidence)
   S-&gt;&gt;DB: Re-check active verify_funding grant &amp; assignment · read command_receipt(K2) · audit read
   S--&gt;&gt;L: 200 {commandId, caseVersion: 5, evidenceId: E2, taskState: "resolved", fundingStatus: "verified"}
-  Note over S,DB: Zero duplicate E2 rows; if liaison grant was revoked first, returns 403 not_permitted
+  Note over S,DB: Zero duplicate E2 rows — if liaison grant was revoked first, returns 403 not_permitted
 </code></pre>
 <h4 id="13-flows--4-clinical-list-mismatch-detection-and-two-owner-resolution-uc5-uc4">4. Clinical list mismatch detection and two-owner resolution (<code>UC5</code>, <code>UC4</code>)</h4>
 <pre><code class="language-mermaid">sequenceDiagram
@@ -4981,7 +4981,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
     C1-&gt;&gt;DB: T9: UPDATE offer SET state='accepted' WHERE version=1 AND clock_timestamp() &lt; expires_at
     EXP-&gt;&gt;DB: T10: SELECT offer WHERE state='open' AND expires_at &lt;= statement_timestamp() FOR UPDATE SKIP LOCKED
   end
-  Note over DB: Exactly one CAS wins; decline/expiry releases claims, accept creates prepared move atomically
+  Note over DB: Exactly one CAS wins — decline/expiry releases claims, accept creates prepared move atomically
 </code></pre>
 <h4 id="13-flows--7-staff-mediated-move-submission-journal-marked-handoff-and-dual-end-readback-uc13-uc14">7. Staff-mediated move submission, journal-marked handoff and dual-end readback (<code>UC13</code>, <code>UC14</code>)</h4>
 <pre><code class="language-mermaid">sequenceDiagram
@@ -5016,7 +5016,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
   S-&gt;&gt;DB: Move → unknown (version 3) · ALL person &amp; resource claims STAY ENFORCING (no expiry)
   BK1-&gt;&gt;S: POST /handover {body: "M7 unknown — hospital screen froze", baseRevision: 3}
   S-&gt;&gt;DB: Append handover_note revision 4
-  Note over BK1,BK2: Shift changes; Patient B receives "hospital is checking your booking" callback
+  Note over BK1,BK2: Shift changes — Patient B receives "hospital is checking your booking" callback
   BK2-&gt;&gt;S: GET /duty &amp; GET /moves (sees M7 in duty queue + handover rev 4)
   BK2-&gt;&gt;S: POST /moves/{M7}/reconciliations (fresh dual-end proof: confirmed | not_applied | superseded)
   S-&gt;&gt;DB: Terminal transition verified → claims released atomically
@@ -5034,7 +5034,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
     S--&gt;&gt;CL: 201 {contactStatus: "suppressed", reason, followUpTaskId}
   else All safety checks pass
     S-&gt;&gt;J: MarkContact(F1, effectKey, gen=1) → O_CREAT|O_EXCL + fsync
-    J--&gt;&gt;S: {ref: "F1-&lt;key&gt;.contact", fresh: true}
+    J--&gt;&gt;S: {ref: "F1-{key}.contact", fresh: true}
     S-&gt;&gt;DB: T14: INSERT effect_marker_reference + contact_attempt · save verify-only receipt · COMMIT
     S--&gt;&gt;CL: 201 {contactStatus: "authorised", attemptId, instruction: {usableUntil}}
     CL-&gt;&gt;S: POST /moves/{M7}/patient-contact/{attempt}/outcomes {outcome: "delivered" | "not_reached", resultRef}
@@ -5069,7 +5069,7 @@ Hold check passes ─▶ Witnessed patient call ─▶ Register + vacated-slot c
   participant SMTP as SMTP provider
   Note over OP,DB: Disaster restore to point T0 (missing effects written after T0)
   OP-&gt;&gt;J: Increment generation file: 1 → 2
-  Note over S,DB: All gen-1 cookies now fail 401; new gen-2 sessions have EffectsFenced = true
+  Note over S,DB: All gen-1 cookies now fail 401 — new gen-2 sessions have EffectsFenced = true
   OP-&gt;&gt;S: POST /recovery/reviews (If-Match: "2", commonPoint: T0)
   S-&gt;&gt;J: List all F1-*.{booking,contact} markers
   S-&gt;&gt;DB: INSERT recovery_gate(gen=2) + recovery_review per orphan marker
