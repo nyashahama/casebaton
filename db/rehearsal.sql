@@ -34,7 +34,12 @@ SELECT facility_id,fixture.id(26),2,now(),approved_by,rules || '{
 FROM site_policy WHERE (facility_id,site_policy.id)=(id(1),id(20));
 INSERT INTO funding_authority (facility_id,policy_id,source_id,issuer,max_age)
 SELECT facility_id,id(26),source_id,issuer,max_age FROM funding_authority WHERE (facility_id,policy_id)=(id(1),id(20));
-UPDATE site_control SET policy_id=id(26),offers_enabled=true WHERE facility_id=id(1);
+INSERT INTO retention_rule (facility_id,policy_id,data_class,start_event,retain_for,disposal_method,accountable_staff_id)
+VALUES (id(1),id(26),'case_export','created',interval '7 days','expire_access',id(13))
+ON CONFLICT (facility_id,policy_id,data_class) DO NOTHING;
+UPDATE site_control
+SET policy_id=id(26),offers_enabled=true,booking_mode='staff_mediated',booking_enabled=true,contact_enabled=true,export_enabled=true
+WHERE facility_id=id(1);
 
 -- The same source names the booking and the case. H1 issued the patient number.
 INSERT INTO source_entity (facility_id,id,epoch_id,entity_kind,issuer,external_key) VALUES
