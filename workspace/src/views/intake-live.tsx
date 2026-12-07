@@ -162,6 +162,11 @@ function CaseForm({ options, evidence, post, done }: {
   done: (label: string, detail: ReactNode) => void;
 }) {
   const [practiceId, setPracticeId] = useState(options.practices[0]?.practiceId ?? '');
+  useEffect(() => {
+    if (!options.practices.some((p) => p.practiceId === practiceId)) {
+      setPracticeId(options.practices[0]?.practiceId ?? '');
+    }
+  }, [options.practices, practiceId]);
   const practice = options.practices.find((p) => p.practiceId === practiceId);
   if (!options.practices.length) return <Empty title="No practice has both a clinical owner and a funding liaison you can assign" />;
   return <Card>

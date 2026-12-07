@@ -28,7 +28,7 @@ export function LiveCalls() {
   </>;
 }
 
-function ContactPanel({ id }: { id: string }) {
+export function ContactPanel({ id }: { id: string }) {
   const { api, state } = useStore();
   const path = `/moves/${encodeURIComponent(id)}/patient-contact`;
   const [contact, setContact] = useState<ContactDetail>();
@@ -53,7 +53,8 @@ function ContactPanel({ id }: { id: string }) {
   if (!contact) return <p role="status">Loading contact record…</p>;
   const canAuthorise = contact.contactStatus === 'ready_for_verification' && canOperate(api!, 'authorise_patient_contact');
   const final = contact.outcome === 'delivered' || contact.outcome === 'cancelled';
-  const canRecord = contact.attemptId && !final && canOperate(api!, 'record_patient_contact');
+  const ownsAttempt = !contact.attemptOwnerStaffId || contact.attemptOwnerStaffId === api!.session.staffId || canOperate(api!, 'supervise_patient_contact');
+  const canRecord = contact.attemptId && !final && canOperate(api!, 'record_patient_contact') && ownsAttempt;
   const zone = api!.session.timeZone;
   return <Card className="call">
     <div className="call-head">
@@ -61,7 +62,9 @@ function ContactPanel({ id }: { id: string }) {
       <Pill tone={contact.contactStatus === 'authorised' || final ? 'ok' : 'info'}>{words(contact.contactStatus)}</Pill>
     </div>
     {contact.reason && <Notice tone="warn">{words(contact.reason)}</Notice>}
+    {contact.nextReviewAt && <Notice tone="info">Next contact review {dateTime(contact.nextReviewAt, zone)}.</Notice>}
     {contact.contactStatus === 'verify_contact_record' && <Notice tone="warn">Check the hospital contact record before making another attempt.</Notice>}
+    {canAuthorise && contact.channel && <KV items={[['Channel to verify', words(contact.channel)]]} />}
     {canAuthorise && <OperationForm label="Authorise contact" onSubmit={async (values) => {
       const result = await api!.post<ContactDetail>(path, {
         bookingId: contact.bookingId, bookingObservationId: contact.bookingObservationId, permissionId: contact.permissionId,
@@ -81,11 +84,13 @@ function ContactPanel({ id }: { id: string }) {
       ['Use by', dateTime(contact.instruction.usableUntil, zone)],
     ]} />}
     {contact.outcome && <Notice tone={final ? 'ok' : 'info'}>Recorded outcome · {words(contact.outcome)}</Notice>}
+    {contact.attemptId && !final && !ownsAttempt && <Notice tone="info">Another staff member owns this contact attempt. Only that staff member or a supervisor can record its outcome.</Notice>}
     {canRecord && <OperationForm label="Record contact outcome" onSubmit={async (values) => {
       const result = await api!.post<ContactDetail>(`${path}/${contact.attemptId}/outcomes`, {
         outcome: field(values, 'outcome'), resultRef: field(values, 'resultRef'),
       }, contact.version);
-      setContact({ ...result, contactStatus: 'outcome_recorded' });
+      setContact({ ...contact, ...result, contactStatus: 'outcome_recorded' });
+      api!.refresh();
     }}>
       <Field label="Contact outcome"><select name="outcome" required defaultValue="">
         <option value="" disabled>Choose an outcome</option>

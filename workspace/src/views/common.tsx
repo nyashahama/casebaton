@@ -1,4 +1,4 @@
-import { LiveTaskActions } from './task-actions';
+import { CaseVerificationPanel, LiveTaskActions } from './task-actions';
 import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
@@ -10,6 +10,7 @@ import {
   Btn, Card, Check, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Segmented,
   TaskStatePill, Timeline, reqName, reqStateTone, reqStateWord, Dot,
 } from '../ui/ui';
+import { dateTime, field, OperationForm, Referenced, useOperation } from './operation-ui';
 
 export const kindLabel: Record<TaskKind, string> = {
   funding: 'Funding', clinical: 'Clinical', anaesthesia: 'Anaesthesia', lens: 'Lens and stock', patient: 'Patient arrangements',
@@ -20,7 +21,7 @@ export const isOpen = (t: Task) => t.state !== 'resolved' && t.state !== 'withdr
 export const byDue = (a: Task, b: Task) => a.due - b.due;
 
 export function ownerText(t: Task) {
-  const who = t.ownerId ? person(t.ownerId).name : null;
+  const who = t.ownerName ?? (t.ownerId && !t.live ? person(t.ownerId).name : null);
   const team = t.ownerTeam ?? roleTitle[t.ownerRole];
   return who ? `${who} · ${team}` : team;
 }
@@ -79,7 +80,7 @@ export function TaskSheet({ task, onClose, canManage }: { task: Task | null; onC
             ['Due', <span className="num">{dayTime(t.due)}{t.due < state.clock && isOpen(t) ? ' · overdue' : ''}</span>],
             ['State', <TaskStatePill state={t.state} />],
             ['Escalates to', t.escalation],
-            ...(c ? [['Case', <span><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
+            ...(c ? [['Case', <span><span className="ref num">{c.label ?? c.id}</span>{c.initials ? ` · ${c.initials}` : ''} · {c.eye} eye · {c.slot ? dayTime(c.slot.start) : 'not booked'}</span>] as [string, React.ReactNode]] : []),
           ]} />
           {api ? (t.live && <LiveTaskActions task={t} evidence={false} />) : canManage && isOpen(t) && (
             <div className="sheet-actions">
@@ -161,12 +162,13 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 
 export function TheatreLists({ role }: { role: Role }) {
   const { state, me, act, api } = useStore();
-  const sessions = state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id);
+  const sessions = api ? state.sessions : state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id);
   const [id, setId] = useState(sessions[0]?.id);
   const s = sessions.find((x) => x.id === id) ?? sessions[0];
   if (!s) return <>
-    <PageHead title="Theatre lists" aside={api?.session.canImport && <span className="actions">
-      {api.session.capabilities.some((c) => c.startsWith('register_intake')) && <Btn icon="plus" onClick={() => navigate('/clerk/lists/intake')}>Register from hospital record</Btn>}
+    <PageHead title="Theatre lists" aside={role === 'clerk' && api?.session.canImport && <span className="actions">
+      {api.session.capabilities.some((c) => c.startsWith('register_intake') || c === 'register_booking_identity' || c === 'record_waiting_observation') &&
+        <Btn icon="plus" onClick={() => navigate('/clerk/lists/intake')}>Register from hospital record</Btn>}
       <Btn variant="primary" icon="upload" onClick={() => navigate('/clerk/lists/import')}>Import a list</Btn>
     </span>} />
     <Empty title="No visible bookings" />
@@ -230,7 +232,7 @@ export function SessionRows({ s, role, meId }: { s: Session; role: Role; meId: s
               <>
                 <span className="slot-main">
                   {can ? <Link to={`${base}/cases/${c.id}`} className="slot-case"><span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`} <em>{c.eye} eye</em></Link>
-                    : <span className="slot-case"><span className="ref num">{c.id}</span> <em>{c.eye} eye</em></span>}
+                    : <span className="slot-case"><span className="ref num">{c.label ?? c.id}</span> <em>{c.eye} eye</em></span>}
                   <small>{slot.held === 'destination' ? 'Held for a pending move · not yet on the official list' : slot.held === 'origin' ? 'Original place held until the move is verified' : c.procedure}</small>
                 </span>
                 {slot.held ? <Pill tone="warn"><Icon name="lock" size={11} />Held</Pill> : <Readiness c={c} />}
@@ -266,6 +268,7 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
   const base = useBase();
   const c = state.cases[id];
   const [routeOpen, setRouteOpen] = useState(false);
+  const [selTask, setSelTask] = useState<Task | null>(null);
   if (!c) return <Empty icon="search" title={`No case ${id}`}>Check the reference and try again.</Empty>;
   if (!canOpenCase(role, me.id, c)) return <Restricted role={role} />;
 
@@ -274,6 +277,7 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
   const moves = state.moves.filter((m) => m.caseId === c.id);
   const openReqs = c.requirements.filter((r) => r.state !== 'verified').length;
   const showFinance = role !== 'booker';
+  const hasTaskDetailRoute = ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role);
   const myTask = tasks.find((t) => isOpen(t) && t.ownerId === me.id);
 
   return (
@@ -285,7 +289,7 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
         aside={
           <>
             {api ? null : openReqs === 0 ? <Pill tone="ok">Ready for this booking</Pill> : <Pill tone="warn">{openReqs} to verify</Pill>}
-            {myTask && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role) && <Btn variant="primary" onClick={() => navigate(`${base}/tasks/${myTask.id}`)}>{myTask.title}</Btn>}
+            {myTask && hasTaskDetailRoute && <Btn variant="primary" onClick={() => navigate(`${base}/tasks/${myTask.id}`)}>{myTask.title}</Btn>}
             {!api && (role === 'clerk' || role === 'manager') && <Btn icon="handoff" onClick={() => setRouteOpen(true)}>Route a question</Btn>}
           </>
         }
@@ -311,11 +315,15 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
             </div>
             <p className="foot"><Icon name="shield" size={12} />Readiness comes from current evidence for this booking. The hospital still makes its own day-of-surgery checks.</p>
           </Section>
+          {api && <CaseVerificationPanel caseId={c.id} bookingId={c.bookingId} />}
           {tasks.length > 0 && (
             <Section title="Tasks for this case">
-              <div className="rows">{tasks.sort(byDue).map((t) => <TaskRow key={t.id} t={t} onOpen={() => (t.ownerId === me.id ? navigate(`${base}/tasks/${t.id}`) : undefined)} />)}</div>
+              <div className="rows">{tasks.sort(byDue).map((t) => (
+                <TaskRow key={t.id} t={t} onOpen={() => (hasTaskDetailRoute ? navigate(`${base}/tasks/${t.id}`) : setSelTask(t))} />
+              ))}</div>
             </Section>
           )}
+          {api?.session.capabilities.includes('export_case') && <RestrictedExportPanel caseId={c.id} />}
           {moves.length > 0 && (
             <Section title="Moves">
               <div className="rows">{moves.map((m) => <MoveRow key={m.id} m={m} />)}</div>
@@ -338,8 +346,58 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
         </aside>
       </div>
       <RouteQuestion c={c} open={routeOpen} onClose={() => setRouteOpen(false)} />
+      <TaskSheet task={selTask} onClose={() => setSelTask(null)} canManage />
     </>
   );
+}
+
+type CreatedExport = { exportId: string; caseId: string; expiresAt: string; version: number; revoked?: boolean };
+type ExportContent = { exportId: string; caseId: string; expiresAt: string; procedure: string; side: string; priority: string; waitingSince: string; caseVersion: number };
+
+function RestrictedExportPanel({ caseId }: { caseId: string }) {
+  const { api } = useStore();
+  const [created, setCreated] = useState<CreatedExport>();
+  const [detail, setDetail] = useState<ExportContent>();
+  const readOp = useOperation();
+  const zone = api!.session.timeZone;
+  return <Section title="Restricted case export" note="Time-limited, audited export subject to site policy and retention rules.">
+    <Card>
+      <OperationForm label="Prepare restricted export" onSubmit={async (values) => {
+        const res = await api!.post<CreatedExport>(`/cases/${encodeURIComponent(caseId)}/exports`, { purpose: field(values, 'purpose') });
+        setCreated(res);
+        setDetail(undefined);
+      }}>
+        <Referenced label="Export purpose" name="purpose" />
+      </OperationForm>
+      {created && <div className="stack">
+        <KV items={[
+          ['Export ID', <span className="mono">{created.exportId}</span>],
+          ['Expires', dateTime(created.expiresAt, zone)],
+          ['Status', <Pill tone={created.revoked ? 'plain' : 'ok'}>{created.revoked ? 'Revoked' : 'Active'}</Pill>],
+        ]} />
+        {readOp.error && <Notice tone="risk">{readOp.error}</Notice>}
+        <div className="actions">
+          <Btn size="sm" disabled={readOp.busy} onClick={() => void readOp.run(async () => {
+            setDetail(await api!.get<ExportContent>(`/exports/${encodeURIComponent(created.exportId)}`));
+          })}>{readOp.busy ? 'Reading…' : 'Read export'}</Btn>
+        </div>
+        {detail && <KV items={[
+          ['Procedure', `${detail.procedure} · ${detail.side}`],
+          ['Priority', detail.priority],
+          ['Waiting since', dateTime(detail.waitingSince, zone)],
+          ['Case version', String(detail.caseVersion)],
+        ]} />}
+        {!created.revoked && <OperationForm label="Revoke export" onSubmit={async (values) => {
+          const res = await api!.post<CreatedExport>(`/exports/${encodeURIComponent(created.exportId)}/revocations`,
+            { reason: field(values, 'reason') }, created.version);
+          setCreated({ ...created, version: res.version, revoked: true });
+          setDetail(undefined);
+        }}>
+          <Referenced label="Revocation reason" name="reason" />
+        </OperationForm>}
+      </div>}
+    </Card>
+  </Section>;
 }
 
 function RouteQuestion({ c, open, onClose }: { c: Case; open: boolean; onClose: () => void }) {

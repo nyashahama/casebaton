@@ -66,6 +66,7 @@ export function LiveReserve() {
           try {
             await api!.post(resource(view.id), fields, view.permission.caseVersion);
             setSaved(true);
+            api!.refresh();
             await load(view.id);
           } catch (error) {
             setMessage(error instanceof Error ? error.message : 'Permission could not be saved.');
