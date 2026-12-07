@@ -7,6 +7,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/core"
+	"github.com/nyashahama/casebaton/internal/staff/outcomes"
 )
 
 func seedSessionReport(t *testing.T, admin *sql.DB) {
@@ -78,13 +81,13 @@ func TestOpeningSessionReportContinuesHistoricalMethod(t *testing.T) {
 	`)
 	// Persist the v1 method reference and cohort fingerprint found in existing databases.
 	facility, cohort := fundingTestID(1), fundingTestID(880)
-	tx, err := beginFacility(t.Context(), runtime, facility)
+	tx, err := core.BeginFacility(t.Context(), runtime, facility)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
 	var oldID string
-	err = tx.QueryRowContext(t.Context(), saveSessionReportSQL, facility, cohort, reportTestCutoff(t, admin),
+	err = tx.QueryRowContext(t.Context(), outcomes.SaveSessionReportSQL, facility, cohort, reportTestCutoff(t, admin),
 		1, "session-report/v1", fundingTestID(27), fundingTestID(10), "ZAR", 0, "").Scan(&oldID)
 	if err != nil {
 		t.Fatal(err)

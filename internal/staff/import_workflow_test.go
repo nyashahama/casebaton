@@ -17,6 +17,9 @@ import (
 	"time"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/nyashahama/casebaton/internal/staff/core"
+	"github.com/nyashahama/casebaton/internal/staff/sources"
 )
 
 // Run against a fresh runtime-role database with the staff import fixture loaded.
@@ -33,9 +36,9 @@ func TestImportWorkflow(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	a := Actor{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1",
+	a := core.Actor{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1",
 		StaffID: "00000000-0000-4000-8000-000000000010"}
-	initial, err := beginFacility(ctx, db, a.FacilityID)
+	initial, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +79,7 @@ func TestImportWorkflow(t *testing.T) {
 		t.Helper()
 		r := httptest.NewRequest("GET", "/v1/facilities/F1/imports/"+id, nil)
 		reply := call(r)
-		var got importBatch
+		var got sources.ImportBatch
 		if err := json.Unmarshal(reply.Body.Bytes(), &got); err != nil || reply.Code != 200 {
 			t.Fatalf("read import returned %d: %v", reply.Code, err)
 		}
@@ -98,7 +101,7 @@ func TestImportWorkflow(t *testing.T) {
 		if invalidInterval {
 			rowEnd = start
 		}
-		roster := strings.Join(importCSVHeader, ",") + "\n" + fmt.Sprintf(
+		roster := strings.Join(sources.ImportCSVHeader, ",") + "\n" + fmt.Sprintf(
 			"B440,C731,H1,P4,R1,%s,%s,%s,CATARACT,left,%s\n", surgeon,
 			start.Format(time.RFC3339), rowEnd.Format(time.RFC3339), disposition)
 		manifest := fmt.Sprintf(`{"schemaVersion":1,"kind":"full","facilityId":"F1","source":"theatre","epoch":"E1","sessionId":"S11",
@@ -120,10 +123,10 @@ func TestImportWorkflow(t *testing.T) {
 		r.Header.Set("Idempotency-Key", key)
 		return r
 	}
-	submit := func(rev int, surgeon, key string, invalidInterval bool, dispositions ...string) importReply {
+	submit := func(rev int, surgeon, key string, invalidInterval bool, dispositions ...string) sources.ImportReply {
 		t.Helper()
 		reply := call(makeRequest(rev, surgeon, key, invalidInterval, dispositions...))
-		var result importReply
+		var result sources.ImportReply
 		if err := json.Unmarshal(reply.Body.Bytes(), &result); err != nil || reply.Code != http.StatusAccepted {
 			t.Fatalf("upload returned %d: %s", reply.Code, reply.Body)
 		}
@@ -131,7 +134,7 @@ func TestImportWorkflow(t *testing.T) {
 	}
 	runWorker := func() {
 		t.Helper()
-		if worked, err := ProcessNextImport(ctx, db, a.FacilityID); !worked || err != nil {
+		if worked, err := sources.ProcessNextImport(ctx, db, a.FacilityID); !worked || err != nil {
 			t.Fatalf("worker: %t %v", worked, err)
 		}
 	}
@@ -148,12 +151,12 @@ func TestImportWorkflow(t *testing.T) {
 	r.Header.Set("Command-Operation", "import_list")
 	r.Header.Set("Idempotency-Key", "test-import-7")
 	receipt := call(r)
-	var receiptBody importReply
+	var receiptBody sources.ImportReply
 	if err := json.Unmarshal(receipt.Body.Bytes(), &receiptBody); err != nil || receipt.Code != 200 || receiptBody != first {
 		t.Fatalf("import receipt returned %d: %s", receipt.Code, receipt.Body)
 	}
 	// Interrupt a worker waiting for the session lock. The saved file must still be ready.
-	blocker, err := beginFacility(ctx, db, a.FacilityID)
+	blocker, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +167,7 @@ func TestImportWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	workerCtx, stop := context.WithTimeout(ctx, 150*time.Millisecond)
-	worked, workerErr := ProcessNextImport(workerCtx, db, a.FacilityID)
+	worked, workerErr := sources.ProcessNextImport(workerCtx, db, a.FacilityID)
 	stop()
 	if worked || workerErr == nil {
 		t.Fatalf("interrupted worker: %t %v", worked, workerErr)
@@ -175,7 +178,7 @@ func TestImportWorkflow(t *testing.T) {
 	checkStatus(first.ImportID, "received", "", 0)
 	// The canceled worker can still hold the file lock after the client times out.
 	// Wait for PostgreSQL to release it before the next worker tries to claim the file.
-	wait, err := beginFacility(ctx, db, a.FacilityID)
+	wait, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +195,7 @@ func TestImportWorkflow(t *testing.T) {
 	invalid := submit(8, "DR4", "test-import-8", true)
 	runWorker()
 	checkStatus(invalid.ImportID, "rejected", "invalid_interval", 7)
-	verify, err := beginFacility(ctx, db, a.FacilityID)
+	verify, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +222,7 @@ func TestImportWorkflow(t *testing.T) {
 		t.Fatalf("changed payload under same key returned %d: %s", reply.Code, reply.Body)
 	}
 
-	tx, err := beginFacility(ctx, db, a.FacilityID)
+	tx, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +259,7 @@ func TestImportWorkflow(t *testing.T) {
 	if _, replay := confirmRelease("confirm-release"); replay["commandId"] != confirmed["commandId"] {
 		t.Fatalf("confirmation replay has a different receipt: %v", replay)
 	}
-	tasks, err := beginFacility(ctx, db, a.FacilityID)
+	tasks, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +299,7 @@ func TestImportWorkflow(t *testing.T) {
 	if _, later := confirmRelease("confirm-later-release"); later["taskId"] != taskID || later["state"] != "open" || later["disposition"] != "deferred" {
 		t.Fatalf("a later release must reopen the same task: %v", later)
 	}
-	history, err := beginFacility(ctx, db, a.FacilityID)
+	history, err := core.BeginFacility(ctx, db, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -19,6 +19,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/nyashahama/casebaton/internal/staff/cases"
+	"github.com/nyashahama/casebaton/internal/staff/offers"
+	"github.com/nyashahama/casebaton/internal/staff/sources"
 )
 
 // This exercises the staff handoff across intake, importer, clinical review, operations and outcomes.
@@ -205,7 +209,7 @@ func newPilotWorkflow(t *testing.T) *pilotWorkflow {
 	if err := os.WriteFile(filepath.Join(dir, "generation"), []byte("1\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	journal, err := OpenBookingJournal(dir)
+	journal, err := offers.OpenBookingJournal(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,21 +326,21 @@ func (p *pilotWorkflow) session(reference string, start time.Time) pilotSession 
 
 type pilotRosterRow struct {
 	booking           pilotBooking
-	side, disposition string
+	side, Disposition string `json:"-"`
 }
 
 func (b pilotBooking) row(side, disposition string) pilotRosterRow {
-	return pilotRosterRow{booking: b, side: side, disposition: disposition}
+	return pilotRosterRow{booking: b, side: side, Disposition: disposition}
 }
 
 func (p *pilotWorkflow) publish(s pilotSession, revision int, rows ...pilotRosterRow) {
 	p.t.Helper()
 	var csv strings.Builder
-	csv.WriteString(strings.Join(importCSVHeader, ",") + "\n")
+	csv.WriteString(strings.Join(sources.ImportCSVHeader, ",") + "\n")
 	for _, row := range rows {
 		fmt.Fprintf(&csv, "%s,%s,H1,%s,R1,DR4,%s,%s,CATARACT,%s,%s\n",
 			row.booking.reference, row.booking.patient.episode, row.booking.patient.patient,
-			s.start.Format(time.RFC3339Nano), s.end.Format(time.RFC3339Nano), row.side, row.disposition)
+			s.start.Format(time.RFC3339Nano), s.end.Format(time.RFC3339Nano), row.side, row.Disposition)
 	}
 	key := s.reference + "-" + strconv.Itoa(revision)
 	manifest, err := json.Marshal(pilotFields{
@@ -359,7 +363,7 @@ func (p *pilotWorkflow) publish(s pilotSession, revision int, rows ...pilotRoste
 		p.t.Fatal(err)
 	}
 	accepted := p.request("booker", "POST", "/imports", key, "", writer.FormDataContentType(), body.Bytes(), 202)
-	if worked, err := ProcessNextImport(p.t.Context(), p.db, fundingTestID(1)); !worked || err != nil {
+	if worked, err := sources.ProcessNextImport(p.t.Context(), p.db, fundingTestID(1)); !worked || err != nil {
 		p.t.Fatalf("publish %s: worked=%t err=%v", key, worked, err)
 	}
 	status := p.get("booker", "/imports/"+accepted["importId"].(string))
@@ -410,10 +414,10 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 		if kind == "funding" {
 			issuer, status, actor, plan = "SCHEME", "approved", "liaison", "A"
 		}
-		e := p.post(actor, target+"/evidence", kind+"-"+c.patient, version, 200, fundingSubmission{
+		e := p.post(actor, target+"/evidence", kind+"-"+c.patient, version, 200, cases.FundingSubmission{
 			Kind: kind, OpeningID: openingID, OpeningVersion: openingVersion, Issuer: issuer, Status: status,
 			SourceRef: "hospital/" + kind + "/" + c.patient, ObservedAt: p.now(),
-			Scope: fundingScope{FacilityID: "F1", PlanID: plan, ProviderID: "DR4", Procedure: "CATARACT", Side: "left",
+			Scope: cases.FundingScope{FacilityID: "F1", PlanID: plan, ProviderID: "DR4", Procedure: "CATARACT", Side: "left",
 				ValidFrom: serviceDate, ValidThrough: serviceDate},
 		})
 		version = pilotVersion(e["caseVersion"])

@@ -13,6 +13,9 @@ import (
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
+
+	"github.com/nyashahama/casebaton/internal/staff/core"
+	"github.com/nyashahama/casebaton/internal/staff/outbox"
 )
 
 // OIDCConfig is approved for one facility and one HTTPS browser origin.
@@ -85,7 +88,7 @@ func challengeCookie(value string, maxAge int) *http.Cookie {
 
 func (s *server) startFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	state, nonce, verifier := rand.Text(), rand.Text(), oauth2.GenerateVerifier()
-	tx, err := beginFacility(r.Context(), s.db, s.site.FacilityID)
+	tx, err := core.BeginFacility(r.Context(), s.db, s.site.FacilityID)
 	if err != nil {
 		sendError(w, err, r.Pattern)
 		return
@@ -93,7 +96,7 @@ func (s *server) startFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	if _, err = tx.ExecContext(r.Context(), "DELETE FROM staff_login_challenge WHERE facility_id=$1 AND expires_at<=clock_timestamp()", s.site.FacilityID); err == nil {
 		_, err = tx.ExecContext(r.Context(), `INSERT INTO staff_login_challenge(facility_id,state_digest,browser_digest,nonce)
-            VALUES($1,$2,$3,$4)`, s.site.FacilityID, digest(state), digest(verifier), nonce)
+            VALUES($1,$2,$3,$4)`, s.site.FacilityID, core.Digest(state), core.Digest(verifier), nonce)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -111,7 +114,7 @@ func (s *server) startFacilityLogin(w http.ResponseWriter, r *http.Request) {
 // Consume the browser-bound challenge before contacting the provider. A lost
 // token exchange or a second callback must start a new login.
 func (s *server) consumeChallenge(ctx context.Context, state, verifier string) (string, error) {
-	tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
+	tx, err := core.BeginFacility(ctx, s.db, s.site.FacilityID)
 	if err != nil {
 		return "", err
 	}
@@ -119,9 +122,9 @@ func (s *server) consumeChallenge(ctx context.Context, state, verifier string) (
 	var nonce string
 	err = tx.QueryRowContext(ctx, `DELETE FROM staff_login_challenge
         WHERE facility_id=$1 AND state_digest=$2 AND browser_digest=$3 AND expires_at>clock_timestamp() RETURNING nonce`,
-		s.site.FacilityID, digest(state), digest(verifier)).Scan(&nonce)
+		s.site.FacilityID, core.Digest(state), core.Digest(verifier)).Scan(&nonce)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", problem(401, "invalid_login")
+		return "", core.Problem(401, "invalid_login")
 	}
 	if err != nil {
 		return "", err
@@ -133,12 +136,12 @@ func (l *FacilityLogin) identity(ctx context.Context, code, verifier, nonce stri
 	ctx = oidc.ClientContext(ctx, l.client)
 	exchange, err := l.oauth.Exchange(ctx, code, oauth2.VerifierOption(verifier))
 	if err != nil {
-		return nil, problem(401, "invalid_login")
+		return nil, core.Problem(401, "invalid_login")
 	}
 	raw, _ := exchange.Extra("id_token").(string)
 	token, err := l.verifier.Verify(ctx, raw)
 	if err != nil || token.Subject == "" || subtle.ConstantTimeCompare([]byte(token.Nonce), []byte(nonce)) != 1 {
-		return nil, problem(401, "invalid_login")
+		return nil, core.Problem(401, "invalid_login")
 	}
 	var claims struct {
 		ACR             string `json:"acr"`
@@ -146,10 +149,10 @@ func (l *FacilityLogin) identity(ctx context.Context, code, verifier, nonce stri
 	}
 	if err := token.Claims(&claims); err != nil ||
 		((len(token.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != l.oauth.ClientID) {
-		return nil, problem(401, "invalid_login")
+		return nil, core.Problem(401, "invalid_login")
 	}
 	if claims.ACR != l.acr {
-		return nil, problem(401, "mfa_required")
+		return nil, core.Problem(401, "mfa_required")
 	}
 	return token, nil
 }
@@ -159,7 +162,7 @@ func (s *server) finishFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	browser, err := r.Cookie(loginCookie)
 	if err != nil || len(browser.Value) != 43 || len(q["state"]) != 1 || len(q.Get("state")) > 100 || q.Get("state") == "" ||
 		len(q["code"]) != 1 || len(q.Get("code")) > 4096 || q.Get("code") == "" {
-		s.refuseSignIn(w, r, problem(401, "invalid_login"), "expired")
+		s.refuseSignIn(w, r, core.Problem(401, "invalid_login"), "expired")
 		return
 	}
 	http.SetCookie(w, challengeCookie("", -1))
@@ -172,7 +175,7 @@ func (s *server) finishFacilityLogin(w http.ResponseWriter, r *http.Request) {
 	token, err := login.identity(r.Context(), q.Get("code"), browser.Value, nonce)
 	if err != nil {
 		reason := "failed"
-		if refused, ok := err.(requestError); ok && refused.code == "mfa_required" {
+		if refused, ok := err.(core.RequestError); ok && refused.Code == "mfa_required" {
 			reason = "mfa_required"
 		}
 		s.refuseSignIn(w, r, err, reason)
@@ -196,8 +199,8 @@ var signInReasons = map[string]bool{"expired": true, "failed": true, "mfa_requir
 // refuseSignIn sends the browser back to the staff page with a reason it can show.
 // Errors other than a refusal (for example a database outage) keep the logged error reply.
 func (s *server) refuseSignIn(w http.ResponseWriter, r *http.Request, err error, reason string) {
-	var refused requestError
-	if !errors.As(err, &refused) || refused.status != http.StatusUnauthorized {
+	var refused core.RequestError
+	if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized {
 		sendError(w, err, r.Pattern)
 		return
 	}
@@ -209,7 +212,7 @@ func (s *server) refuseSignIn(w http.ResponseWriter, r *http.Request, err error,
 func (s *server) facilityPageAllowed(w http.ResponseWriter, r *http.Request) bool {
 	c, err := r.Cookie(s.sessionCookie().Name)
 	if err == nil {
-		tx, err := beginFacility(r.Context(), s.db, s.site.FacilityID)
+		tx, err := core.BeginFacility(r.Context(), s.db, s.site.FacilityID)
 		if err != nil {
 			sendError(w, err, r.Pattern)
 			return false
@@ -219,8 +222,8 @@ func (s *server) facilityPageAllowed(w http.ResponseWriter, r *http.Request) boo
 		if err == nil {
 			return true
 		}
-		var refused requestError
-		if !errors.As(err, &refused) || refused.status != http.StatusUnauthorized {
+		var refused core.RequestError
+		if !errors.As(err, &refused) || refused.Status != http.StatusUnauthorized {
 			sendError(w, err, r.Pattern)
 			return false
 		}
@@ -241,10 +244,10 @@ func (s *server) acceptInvitation(ctx context.Context, issuer string, token *oid
 		Email         string `json:"email"`
 		EmailVerified bool   `json:"email_verified"`
 	}
-	if err := token.Claims(&claims); err != nil || !claims.EmailVerified || !validEmail(strings.ToLower(claims.Email)) {
+	if err := token.Claims(&claims); err != nil || !claims.EmailVerified || !outbox.ValidAddress(strings.ToLower(claims.Email)) {
 		return nil
 	}
-	tx, err := beginFacility(ctx, s.db, s.site.FacilityID)
+	tx, err := core.BeginFacility(ctx, s.db, s.site.FacilityID)
 	if err != nil {
 		return err
 	}

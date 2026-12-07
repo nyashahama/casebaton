@@ -5,6 +5,9 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+
+	"github.com/nyashahama/casebaton/internal/staff/cases"
+	"github.com/nyashahama/casebaton/internal/staff/core"
 )
 
 func TestFundingWorklistDefault(t *testing.T) {
@@ -69,19 +72,19 @@ func TestFundingWorklistDefault(t *testing.T) {
 	assertSession(clerk("GET", "/worklist?source=additional", "", "", "", 200), "S11", 501)
 	for _, test := range []struct {
 		staff int
-		want  worklistSessionDefault
+		want  cases.WorklistSessionDefault
 	}{
-		{10, worklistSessionDefault{Ref: "S11", ID: fundingTestID(501), Ambiguous: true}},
-		{11, worklistSessionDefault{Ref: "S11", ID: fundingTestID(50)}},
-		{12, worklistSessionDefault{}},
+		{10, cases.WorklistSessionDefault{Ref: "S11", ID: fundingTestID(501), Ambiguous: true}},
+		{11, cases.WorklistSessionDefault{Ref: "S11", ID: fundingTestID(50)}},
+		{12, cases.WorklistSessionDefault{}},
 	} {
 		ctx := t.Context()
-		a := Actor{FacilityID: fundingTestID(1), StaffID: fundingTestID(test.staff)}
-		tx, err := beginFacility(ctx, runtime, a.FacilityID)
+		a := core.Actor{FacilityID: fundingTestID(1), StaffID: fundingTestID(test.staff)}
+		tx, err := core.BeginFacility(ctx, runtime, a.FacilityID)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := defaultWorklistSession(ctx, tx, a, "")
+		got, err := cases.DefaultWorklistSession(ctx, tx, a, "")
 		_ = tx.Rollback()
 		if err != nil || got != test.want {
 			t.Fatalf("session bootstrap for staff %d: got %+v, %v, want %+v", test.staff, got, err, test.want)
@@ -101,7 +104,7 @@ func TestFundingWorklistEmptyFacility(t *testing.T) {
 	request := httptest.NewRequest("GET", "http://localhost/v1/facilities/F2/worklist", nil)
 	request.AddCookie(cookie)
 	response := send(request)
-	var list fundingWorklist
+	var list cases.FundingWorklist
 	if response.Code != 200 || json.Unmarshal(response.Body.Bytes(), &list) != nil || list.SessionID != "" ||
 		list.SessionUUID != "" || list.SourceStatus != "no_session" || list.Items == nil || len(list.Items) != 0 {
 		t.Fatalf("empty facility worklist: %d %s", response.Code, response.Body)

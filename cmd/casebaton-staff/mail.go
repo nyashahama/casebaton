@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nyashahama/casebaton/internal/staff"
+	"github.com/nyashahama/casebaton/internal/staff/outbox"
 )
 
 // configureMailer chooses how staff email leaves the service.
@@ -25,7 +25,7 @@ import (
 //   - dir writes each message to a file instead. The rehearsal uses .casebaton/mail.
 //
 // With neither, messages wait in the outbox until email is configured.
-func configureMailer(dir string) (staff.Mailer, error) {
+func configureMailer(dir string) (outbox.Mailer, error) {
 	from := mail.Address{Name: "CaseBaton", Address: "no-reply@casebaton.invalid"}
 	if value := os.Getenv("CASEBATON_MAIL_FROM"); value != "" {
 		parsed, err := mail.ParseAddress(value)
@@ -45,7 +45,7 @@ func configureMailer(dir string) (staff.Mailer, error) {
 		if os.Getenv("CASEBATON_MAIL_FROM") == "" {
 			return nil, errors.New("set CASEBATON_MAIL_FROM to an address on your mail domain")
 		}
-		m := staff.SMTPMailer{Addr: addr, Username: os.Getenv("CASEBATON_SMTP_USERNAME"), From: from}
+		m := outbox.SMTPMailer{Addr: addr, Username: os.Getenv("CASEBATON_SMTP_USERNAME"), From: from}
 		if m.Username != "" {
 			password, err := readSecretFile(os.Getenv("CASEBATON_SMTP_PASSWORD_FILE"))
 			if err != nil {
@@ -59,7 +59,7 @@ func configureMailer(dir string) (staff.Mailer, error) {
 		if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
 			return nil, errors.New("the mail directory must exist with mode 0700")
 		}
-		return staff.DirectoryMailer{Dir: dir, From: from}, nil
+		return outbox.DirectoryMailer{Dir: dir, From: from}, nil
 	}
 	return nil, nil
 }
@@ -82,18 +82,18 @@ func readSecretFile(path string) (string, error) {
 }
 
 // sendEmail queues work notices once a minute and delivers waiting messages as they arrive.
-func sendEmail(ctx context.Context, db *sql.DB, site, origin string, mailer staff.Mailer) {
+func sendEmail(ctx context.Context, db *sql.DB, site, origin string, mailer outbox.Mailer) {
 	lastSweep := time.Time{}
 	for ctx.Err() == nil {
 		if time.Since(lastSweep) > time.Minute {
 			lastSweep = time.Now()
 			sweep, cancel := context.WithTimeout(ctx, 10*time.Second)
-			if _, err := staff.QueueWorkNotices(sweep, db, site); err != nil && ctx.Err() == nil {
+			if _, err := outbox.QueueWorkNotices(sweep, db, site); err != nil && ctx.Err() == nil {
 				log.Printf("work notice sweep will retry (%T)", err)
 			}
 			cancel()
 		}
-		sent, err := staff.DeliverNextEmail(ctx, db, site, origin, mailer)
+		sent, err := outbox.DeliverNextEmail(ctx, db, site, origin, mailer)
 		if err != nil && ctx.Err() == nil {
 			log.Printf("email delivery: %v", err)
 		}

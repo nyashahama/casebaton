@@ -7,10 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/nyashahama/casebaton/internal/staff/outbox"
 )
 
 func TestRenderEmailCarriesNoPatientDetails(t *testing.T) {
-	invite, err := renderEmail(emailInvitation, map[string]string{
+	invite, err := outbox.RenderEmail(outbox.EmailInvitation, map[string]string{
 		"to": "new@hospital.example", "name": "Ama", "inviter": "Kabelo R.", "role": "theatre_clerk",
 	}, "F1", "https://staff.example")
 	if err != nil {
@@ -21,22 +23,22 @@ func TestRenderEmailCarriesNoPatientDetails(t *testing.T) {
 			t.Fatalf("invitation lacks %q:\n%s", want, invite.Text)
 		}
 	}
-	work, err := renderEmail(emailWork, map[string]string{"to": "clerk@hospital.example", "name": "Thandi", "count": "1"}, "F1", "https://staff.example")
+	work, err := outbox.RenderEmail(outbox.EmailWork, map[string]string{"to": "clerk@hospital.example", "name": "Thandi", "count": "1"}, "F1", "https://staff.example")
 	if err != nil || work.Subject != "CaseBaton: 1 new item of work for you" || !strings.Contains(work.Text, "no patient details") {
 		t.Fatalf("work notice: %v %+v", err, work)
 	}
-	if _, err := renderEmail(emailWork, map[string]string{"to": "bad\r\nBcc: x@y.z"}, "F1", ""); err == nil {
+	if _, err := outbox.RenderEmail(outbox.EmailWork, map[string]string{"to": "bad\r\nBcc: x@y.z"}, "F1", ""); err == nil {
 		t.Fatal("a recipient with a line break must be refused")
 	}
-	if _, err := renderEmail("email.other", map[string]string{"to": "a@b.example"}, "F1", ""); err == nil {
+	if _, err := outbox.RenderEmail("email.other", map[string]string{"to": "a@b.example"}, "F1", ""); err == nil {
 		t.Fatal("an unknown event must be refused")
 	}
 }
 
 func TestDirectoryMailerWritesPrivateMessage(t *testing.T) {
 	dir := t.TempDir()
-	mailer := DirectoryMailer{Dir: dir, From: mail.Address{Name: "CaseBaton", Address: "staff@rehearsal.casebaton.test"}}
-	if err := mailer.Send(context.Background(), Email{To: "a@b.example", Subject: "Hellö", Text: "one\ntwo\n"}); err != nil {
+	mailer := outbox.DirectoryMailer{Dir: dir, From: mail.Address{Name: "CaseBaton", Address: "staff@rehearsal.casebaton.test"}}
+	if err := mailer.Send(context.Background(), outbox.Email{To: "a@b.example", Subject: "Hellö", Text: "one\ntwo\n"}); err != nil {
 		t.Fatal(err)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.eml"))

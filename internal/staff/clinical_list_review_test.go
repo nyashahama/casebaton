@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"testing"
+
+	"github.com/nyashahama/casebaton/internal/staff/cases"
 )
 
 func seedClinicalListReview(t *testing.T, admin *sql.DB) {
@@ -140,13 +142,13 @@ func TestOpeningClinicalListReviewConfirmation(t *testing.T) {
 		t.Fatalf("identical confirmation did not replay the original receipt: %v", replay)
 	}
 	clinicianReceipt := staffTestRequest(t, runtime, "supervisor")
-	if receipt := clinicianReceipt("GET", "/command-receipt", "", "", "confirmed", taskOperation); receipt.Code != 200 {
+	if receipt := clinicianReceipt("GET", "/command-receipt", "", "", "confirmed", cases.TaskOperation); receipt.Code != 200 {
 		t.Fatalf("clinical confirmation receipt returned %d: %s", receipt.Code, receipt.Body)
 	}
 	clinician("POST", actionPath, resolve(correction), version, "confirmed", 409)
 	fundingTestExec(t, admin, `UPDATE staff_grant SET revoked_at=now(),revoked_by=id(13) WHERE capability='verify_clinical'`)
 	clinician("POST", actionPath, body, version, "confirmed", 403)
-	if receipt := clinicianReceipt("GET", "/command-receipt", "", "", "confirmed", taskOperation); receipt.Code != 403 {
+	if receipt := clinicianReceipt("GET", "/command-receipt", "", "", "confirmed", cases.TaskOperation); receipt.Code != 403 {
 		t.Fatalf("revoked clinical grant retained receipt access: %d %s", receipt.Code, receipt.Body)
 	}
 	fundingTestExec(t, admin, `INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,case_id,granted_by,valid_from)

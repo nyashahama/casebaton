@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/core"
+	"github.com/nyashahama/casebaton/internal/staff/sources"
 )
 
 func TestOpeningAssignedWork(t *testing.T) {
@@ -177,7 +180,7 @@ func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, book
 	`, fundingTestID(1), fundingTestID(50)).Scan(&start, &end); err != nil {
 		t.Fatal(err)
 	}
-	roster := strings.Join(importCSVHeader, ",") + "\n"
+	roster := strings.Join(sources.ImportCSVHeader, ",") + "\n"
 	rowCount := 0
 	if bookingKey != "" {
 		side := "left"
@@ -204,8 +207,8 @@ func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, book
 	if err := writer.Close(); err != nil {
 		t.Fatal(err)
 	}
-	a := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(12)}
-	tx, err := beginFacility(t.Context(), runtime, a.FacilityID)
+	a := core.Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(12)}
+	tx, err := core.BeginFacility(t.Context(), runtime, a.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,14 +216,14 @@ func sourceReviewImport(t *testing.T, admin, runtime *sql.DB, revision int, book
 	req := httptest.NewRequest("POST", "/v1/facilities/F1/imports", &body).WithContext(t.Context())
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	req.Header.Set("Idempotency-Key", fmt.Sprintf("source-review-%d", revision))
-	reply, err := importList(req, tx, a)
+	reply, err := sources.ImportList(req, tx, a)
 	if err != nil || reply.Status != 202 {
 		t.Fatalf("import: %v %v", reply, err)
 	}
 	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if worked, err := ProcessNextImport(t.Context(), runtime, a.FacilityID); !worked || err != nil {
+	if worked, err := sources.ProcessNextImport(t.Context(), runtime, a.FacilityID); !worked || err != nil {
 		t.Fatalf("worker: %t %v", worked, err)
 	}
 }

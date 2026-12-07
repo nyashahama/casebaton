@@ -1,6 +1,10 @@
 package staff
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/nyashahama/casebaton/internal/staff/offers"
+)
 
 func TestOpeningOfferExpiryRejectsLateResponseAndReleasesOnce(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
@@ -28,7 +32,7 @@ func TestOpeningOfferExpiryRejectsLateResponseAndReleasesOnce(t *testing.T) {
 		SELECT pg_sleep(greatest(0,extract(epoch FROM expires_at-clock_timestamp()))) FROM offer WHERE id=id(852);
 	`)
 	id, facility := fundingTestID(852), fundingTestID(1)
-	if _, err := ExpireDueOffers(t.Context(), runtime, facility); err == nil {
+	if _, err := offers.ExpireDueOffers(t.Context(), runtime, facility); err == nil {
 		t.Fatal("a worker without an audit identity expired an offer")
 	}
 	assertOfferOutcome(t, admin, id, "open", 4, 1, 0, 0)
@@ -47,7 +51,7 @@ func TestOpeningOfferExpiryRejectsLateResponseAndReleasesOnce(t *testing.T) {
 	for range 2 {
 		go func() {
 			<-start
-			count, err := ExpireDueOffers(t.Context(), runtime, facility)
+			count, err := offers.ExpireDueOffers(t.Context(), runtime, facility)
 			sweeps <- sweep{count, err}
 		}()
 	}

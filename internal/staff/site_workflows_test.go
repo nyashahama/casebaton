@@ -7,6 +7,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/outbox"
 )
 
 // These tests cover the site workflows that sit beside the case journey: membership,
@@ -14,10 +16,10 @@ import (
 
 type capturedMail struct {
 	sync.Mutex
-	sent []Email
+	sent []outbox.Email
 }
 
-func (m *capturedMail) Send(_ context.Context, message Email) error {
+func (m *capturedMail) Send(_ context.Context, message outbox.Email) error {
 	m.Lock()
 	defer m.Unlock()
 	m.sent = append(m.sent, message)
@@ -54,13 +56,13 @@ func TestSiteAdministration(t *testing.T) {
 	invite := supervisor("POST", "/invitations", `{"email":"new@hospital.example","name":"Ama O.","role":"theatre_clerk"}`, "", "invite", 201)
 	supervisor("POST", "/invitations", `{"email":"clerk@hospital.example","name":"Twice","role":"theatre_clerk"}`, "", "member-invite", 409)
 	mailbox := &capturedMail{}
-	if sent, err := DeliverNextEmail(t.Context(), runtime, fundingTestID(1), "https://staff.example", mailbox); err != nil || !sent {
+	if sent, err := outbox.DeliverNextEmail(t.Context(), runtime, fundingTestID(1), "https://staff.example", mailbox); err != nil || !sent {
 		t.Fatalf("deliver invitation: %v %v", sent, err)
 	}
 	if len(mailbox.sent) != 1 || mailbox.sent[0].To != "new@hospital.example" || !strings.Contains(mailbox.sent[0].Text, "Lerato N.") {
 		t.Fatalf("invitation email: %+v", mailbox.sent)
 	}
-	if sent, err := DeliverNextEmail(t.Context(), runtime, fundingTestID(1), "https://staff.example", mailbox); err != nil || sent {
+	if sent, err := outbox.DeliverNextEmail(t.Context(), runtime, fundingTestID(1), "https://staff.example", mailbox); err != nil || sent {
 		t.Fatalf("a delivered message must not be sent again: %v %v", sent, err)
 	}
 	supervisor("POST", "/invitations/"+invite["invitationId"].(string)+"/withdrawals", `{}`, "", "withdraw", 201)

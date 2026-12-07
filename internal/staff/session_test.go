@@ -16,8 +16,8 @@ func TestSignedOutAndUnknownRoutes(t *testing.T) {
 	api := newServer(nil, site, fstest.MapFS{"index.html": {Data: []byte("Staff app")}})
 	for _, test := range []struct {
 		path   string
-		status int
-		body   string
+		Status int    `json:"-"`
+		Body   string `json:"-"`
 	}{
 		{"/v1/session", 401, "sign_in_required"}, {"/v1/missing", 404, "not_found"},
 		{"/assets/gone.js", 404, ""}, {"/staff/cases/example", 200, "Staff app"},
@@ -25,7 +25,7 @@ func TestSignedOutAndUnknownRoutes(t *testing.T) {
 		req := httptest.NewRequest("GET", "http://127.0.0.1"+test.path, nil)
 		out := httptest.NewRecorder()
 		api.ServeHTTP(out, req)
-		if out.Code != test.status || !strings.Contains(out.Body.String(), test.body) {
+		if out.Code != test.Status || !strings.Contains(out.Body.String(), test.Body) {
 			t.Errorf("%s returned %d %q", test.path, out.Code, out.Body.String())
 		}
 		if strings.HasPrefix(test.path, "/v1/") && out.Header().Get("Cache-Control") != "no-store" {

@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/cases"
+	"github.com/nyashahama/casebaton/internal/staff/core"
 )
 
 func fundingTestRequest(t *testing.T, name string, version int, body string) *http.Request {
@@ -23,19 +26,19 @@ func fundingTestRequest(t *testing.T, name string, version int, body string) *ht
 	return r
 }
 
-func fundingTestReply(t *testing.T, db *sql.DB, actor Actor, fn func(*http.Request, *sql.Tx, Actor) (Reply, error), req *http.Request, want int) (Reply, map[string]any) {
+func fundingTestReply(t *testing.T, db *sql.DB, actor core.Actor, fn func(*http.Request, *sql.Tx, core.Actor) (core.Reply, error), req *http.Request, want int) (core.Reply, map[string]any) {
 	t.Helper()
-	tx, err := beginFacility(req.Context(), db, actor.FacilityID)
+	tx, err := core.BeginFacility(req.Context(), db, actor.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
 	reply, err := fn(req, tx, actor)
-	if e, ok := err.(requestError); ok {
-		if e.status != want {
+	if e, ok := err.(core.RequestError); ok {
+		if e.Status != want {
 			t.Fatalf("response error = %v; want status %d", e, want)
 		}
-		return reply, map[string]any{"code": e.code}
+		return reply, map[string]any{"code": e.Code}
 	}
 	if err != nil || reply.Status != want {
 		t.Fatalf("response = %+v, %v; want status %d", reply, err, want)
@@ -54,11 +57,11 @@ func fundingTestReply(t *testing.T, db *sql.DB, actor Actor, fn func(*http.Reque
 	return reply, result
 }
 
-func fundingTestCase(t *testing.T, runtime *sql.DB, actor Actor) (Reply, map[string]any) {
+func fundingTestCase(t *testing.T, runtime *sql.DB, actor core.Actor) (core.Reply, map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest("GET", "/cases/"+fundingTestID(40), nil).WithContext(t.Context())
 	req.SetPathValue("case", fundingTestID(40))
-	return fundingTestReply(t, runtime, actor, caseDetail, req, 200)
+	return fundingTestReply(t, runtime, actor, cases.CaseDetail, req, 200)
 }
 
 func fundingTestProof(t *testing.T, date, observed, ref string) string {
@@ -70,8 +73,8 @@ func fundingTestProof(t *testing.T, date, observed, ref string) string {
 
 func TestFundingEvidenceSaveAndReceipt(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
-	liaison := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
-	clerk := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(10)}
+	liaison := core.Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
+	clerk := core.Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(10)}
 	reply, detail := fundingTestCase(t, runtime, liaison)
 	version := int(detail["caseVersion"].(float64))
 	if reply.Header.Get("ETag") != fmt.Sprintf("%q", fmt.Sprint(version)) || detail["providerId"] != "DR4" {
@@ -91,32 +94,32 @@ func TestFundingEvidenceSaveAndReceipt(t *testing.T) {
 	fresh := fundingTestProof(t, monday, observed, "APP-91")
 	stale := fundingTestProof(t, monday, time.Now().UTC().Add(-48*time.Hour).Format(time.RFC3339), "EXPIRED")
 
-	fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "no-version", 0, fresh), 428)
-	_, old := fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "stale-version", version-1, fresh), 412)
+	fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "no-version", 0, fresh), 428)
+	_, old := fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "stale-version", version-1, fresh), 412)
 	if old["code"] != "version_changed" || old["currentVersion"] != float64(version) {
 		t.Fatalf("stale save: %v", old)
 	}
-	_, expired := fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "expired", version, stale), 422)
+	_, expired := fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "expired", version, stale), 422)
 	if expired["reason"] != "funding_observation_stale" {
 		t.Fatalf("expired evidence: %v", expired)
 	}
 	wrongDay := fundingTestProof(t, wednesday, observed, "WED-91")
-	_, wrong := fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "wednesday", version, wrongDay), 200)
+	_, wrong := fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "wednesday", version, wrongDay), 200)
 	if wrong["taskState"] != "open" || wrong["fundingStatus"] != "needs_verification" || wrong["caseVersion"] != float64(version+1) {
 		t.Fatalf("Wednesday evidence closed Monday's task: %v", wrong)
 	}
 	version++
-	_, saved := fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "monday", version, fresh), 200)
+	_, saved := fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "monday", version, fresh), 200)
 	if saved["taskState"] != "resolved" || saved["fundingStatus"] != "verified" || saved["caseVersion"] != float64(version+1) {
 		t.Fatalf("Monday evidence did not close the task: %v", saved)
 	}
-	_, retry := fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "monday", version, fresh), 200)
+	_, retry := fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "monday", version, fresh), 200)
 	if retry["commandId"] != saved["commandId"] || retry["evidenceId"] != saved["evidenceId"] {
 		t.Fatalf("retry did not return original receipt: %v %v", saved, retry)
 	}
-	fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "monday", version, wrongDay), 409)
+	fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "monday", version, wrongDay), 409)
 	getReceipt := fundingTestRequest(t, "monday", 0, "")
-	_, receipt := fundingTestReply(t, runtime, liaison, fundingReceipt, getReceipt, 200)
+	_, receipt := fundingTestReply(t, runtime, liaison, cases.FundingReceipt, getReceipt, 200)
 	if receipt["commandId"] != saved["commandId"] {
 		t.Fatalf("receipt lookup: %v", receipt)
 	}
@@ -126,8 +129,8 @@ func TestFundingEvidenceSaveAndReceipt(t *testing.T) {
 
 	fundingTestExec(t, admin, `UPDATE staff_grant SET revoked_at=now(),revoked_by=fixture.id(13)
 		WHERE (facility_id,staff_id,capability)=(fixture.id(1),fixture.id(11),'verify_funding');`)
-	fundingTestReply(t, runtime, liaison, fundingReceipt, getReceipt, 403)
-	fundingTestReply(t, runtime, liaison, recordEvidence, fundingTestRequest(t, "monday", version, fresh), 403)
+	fundingTestReply(t, runtime, liaison, cases.FundingReceipt, getReceipt, 403)
+	fundingTestReply(t, runtime, liaison, cases.RecordEvidence, fundingTestRequest(t, "monday", version, fresh), 403)
 	_, revoked := fundingTestCase(t, runtime, liaison)
 	if len(revoked["evidence"].([]any)) != 0 {
 		t.Fatalf("revoked liaison read funding proof: %v", revoked)
@@ -150,25 +153,25 @@ func fundingTestCounts(t *testing.T, admin *sql.DB) [3]int {
 
 func TestFundingConcurrentRetry(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
-	actor := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
+	actor := core.Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
 	_, caseData := fundingTestCase(t, runtime, actor)
 	version := int(caseData["caseVersion"].(float64))
 	proof := fundingTestProof(t, caseData["bookingDate"].(string), time.Now().UTC().Add(-time.Minute).Format(time.RFC3339), "APP-91")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	first, err := beginFacility(ctx, runtime, actor.FacilityID)
+	first, err := core.BeginFacility(ctx, runtime, actor.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Rollback()
 	makeRequest := func() *http.Request { return fundingTestRequest(t, "same-key", version, proof).WithContext(ctx) }
-	saved, err := recordEvidence(makeRequest(), first, actor)
+	saved, err := cases.RecordEvidence(makeRequest(), first, actor)
 	if err != nil || saved.Status != 200 {
 		t.Fatalf("first save: %v %v", saved, err)
 	}
 
-	second, err := beginFacility(ctx, runtime, actor.FacilityID)
+	second, err := core.BeginFacility(ctx, runtime, actor.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,12 +181,12 @@ func TestFundingConcurrentRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	type outcome struct {
-		reply Reply
+		reply core.Reply
 		err   error
 	}
 	result := make(chan outcome, 1)
 	go func() {
-		res, err := recordEvidence(makeRequest(), second, actor)
+		res, err := cases.RecordEvidence(makeRequest(), second, actor)
 		result <- outcome{res, err}
 	}()
 	for {
@@ -227,11 +230,11 @@ func TestFundingConcurrentRetry(t *testing.T) {
 // The practice can change without revoking the old practice's grant.
 func TestFundingPracticeChange(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
-	actor := Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
+	actor := core.Actor{FacilityID: fundingTestID(1), FacilityCode: "F1", StaffID: fundingTestID(11)}
 	fundingTestExec(t, admin, `INSERT INTO practice(facility_id,id,reference) VALUES(id(1),id(202),'OTHER-PRACTICE')`)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	change, err := beginFacility(ctx, admin, actor.FacilityID)
+	change, err := core.BeginFacility(ctx, admin, actor.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +248,7 @@ func TestFundingPracticeChange(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	reader, err := beginFacility(ctx, runtime, actor.FacilityID)
+	reader, err := core.BeginFacility(ctx, runtime, actor.FacilityID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,7 +261,7 @@ func TestFundingPracticeChange(t *testing.T) {
 	req.SetPathValue("case", fundingTestID(40))
 	result := make(chan error, 1)
 	go func() {
-		_, err := caseDetail(req, reader, actor)
+		_, err := cases.CaseDetail(req, reader, actor)
 		result <- err
 	}()
 	for {
@@ -282,7 +285,7 @@ func TestFundingPracticeChange(t *testing.T) {
 	}
 	select {
 	case got := <-result:
-		if e, ok := got.(requestError); !ok || e.status != 404 {
+		if e, ok := got.(core.RequestError); !ok || e.Status != 404 {
 			t.Fatalf("old practice received access after reassignment: %v", got)
 		}
 	case <-ctx.Done():

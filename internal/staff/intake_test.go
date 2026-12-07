@@ -13,6 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"github.com/nyashahama/casebaton/internal/staff/sources"
 )
 
 func TestOpeningVerifiedIntake(t *testing.T) {
@@ -178,7 +180,7 @@ func intakeTestUploader(t *testing.T, runtime *sql.DB) func(string, int, time.Ti
 	cookie := signInTestStaff(t, send, "clerk", site.Accounts["clerk"])
 	return func(session string, revision int, start, observed time.Time, row string) string {
 		t.Helper()
-		roster := strings.Join(importCSVHeader, ",") + "\n" + row + "\n"
+		roster := strings.Join(sources.ImportCSVHeader, ",") + "\n" + row + "\n"
 		manifest := fmt.Sprintf(`{"schemaVersion":1,"kind":"full","facilityId":"F1","source":"theatre","epoch":"E1","sessionId":%q,
 		    "fileId":%q,"revision":%d,"windowStart":%q,"windowEnd":%q,"extractedAt":%q,"rowCount":1,"sha256":"%x"}`,
 			session, fmt.Sprintf("%s-%d", session, revision), revision, start.Format(time.RFC3339), start.Add(4*time.Hour).Format(time.RFC3339),
@@ -200,7 +202,7 @@ func intakeTestUploader(t *testing.T, runtime *sql.DB) func(string, int, time.Ti
 		r.Header.Set("X-CSRF-Token", csrfToken(cookie.Value))
 		r.AddCookie(cookie)
 		receipt := checkIntakeReply(t, send(r), 202)
-		if ok, err := ProcessNextImport(t.Context(), runtime, fundingTestID(1)); !ok || err != nil {
+		if ok, err := sources.ProcessNextImport(t.Context(), runtime, fundingTestID(1)); !ok || err != nil {
 			t.Fatalf("process upload: %t %v", ok, err)
 		}
 		return receipt["importId"].(string)

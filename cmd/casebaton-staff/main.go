@@ -21,7 +21,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
+
 	"github.com/nyashahama/casebaton/internal/staff"
+	"github.com/nyashahama/casebaton/internal/staff/offers"
+	"github.com/nyashahama/casebaton/internal/staff/sources"
 	"github.com/nyashahama/casebaton/staffweb"
 )
 
@@ -71,7 +74,7 @@ func run() error {
 		return errors.New("cannot open the configured database with the service login")
 	}
 	if *journalPath != "" {
-		journal, err := staff.OpenBookingJournal(*journalPath)
+		journal, err := offers.OpenBookingJournal(*journalPath)
 		if err != nil {
 			return fmt.Errorf("open booking journal: %w", err)
 		}
@@ -147,7 +150,7 @@ func localAccounts(path string) (map[string]string, error) {
 
 func work(ctx context.Context, db *sql.DB, site string) {
 	for ctx.Err() == nil {
-		processed, err := staff.ProcessNextImport(ctx, db, site)
+		processed, err := sources.ProcessNextImport(ctx, db, site)
 		if err == nil && processed {
 			continue
 		}
@@ -169,7 +172,7 @@ func expireOffers(ctx context.Context, db *sql.DB, site string) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		sweep, cancel := context.WithTimeout(ctx, 5*time.Second)
-		_, err := staff.ExpireDueOffers(sweep, db, site)
+		_, err := offers.ExpireDueOffers(sweep, db, site)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			log.Printf("offer expiry worker will retry (%T)", err)
