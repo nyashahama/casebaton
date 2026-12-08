@@ -2218,6 +2218,8 @@ export interface components {
         };
         FinanceRegisterQueueItem: {
             caseId: components["schemas"]["UUID"];
+            /** @description The hospital waiting-list reference for the case. */
+            caseRef: string;
             operationRef: string;
             linkedAt: components["schemas"]["Instant"];
             collections: number;
@@ -2231,6 +2233,8 @@ export interface components {
         FinanceSlotQueueItem: {
             moveId: components["schemas"]["UUID"];
             caseId: components["schemas"]["UUID"];
+            /** @description The hospital waiting-list reference for the case. */
+            caseRef: string;
             verifiedAt: components["schemas"]["Instant"];
             hasOriginSlot: boolean;
             hasDestinationSlot: boolean;
@@ -2240,6 +2244,8 @@ export interface components {
         FinanceQuery: {
             id: components["schemas"]["UUID"];
             caseId: components["schemas"]["UUID"];
+            /** @description The hospital waiting-list reference for the case. */
+            caseRef: string;
             question: string;
             raisedBy: string;
             raisedAt: components["schemas"]["Instant"];

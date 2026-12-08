@@ -164,7 +164,8 @@ func TestSiteFinanceQueries(t *testing.T) {
 	finance("POST", answer, `{"answer":"Again."}`, "", "answer-again", 409)
 	queue := finance("GET", "/finance/queue", "", "", "", 200)
 	queries := queue["queries"].([]any)
-	if queue["canQuery"] != true || len(queries) != 1 || queries[0].(map[string]any)["answer"] != "Scheme B, reference on file." {
+	if queue["canQuery"] != true || len(queries) != 1 || queries[0].(map[string]any)["answer"] != "Scheme B, reference on file." ||
+		queries[0].(map[string]any)["caseRef"] != "W1" {
 		t.Fatalf("finance queue: %v", queue)
 	}
 }
