@@ -1,17 +1,20 @@
+import type { ApiResult } from '../data/api';
 // The theatre register records what actually happened to each operation, from the hospital's
 // register. Reports and finance build on these entries. A cohort freezes which sessions and
 // cases a pilot report compares.
 import { useEffect, useState } from 'react';
 import type { WorkspaceAPI } from '../data/api';
-import { caseOutcomePath, recordRegisterCorrection, type CaseOutcomes, type RegisterOutcomeEntry } from '../data/finance';
+import { caseOutcomeParams, recordRegisterCorrection, type CaseOutcomes, type RegisterOutcomeEntry } from '../data/finance';
 import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import { Btn, Card, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { recordWitness, useWitnessSources, WitnessFields } from './finance';
-import { dateTime, field, OperationForm, sentence, ZonedTime } from './operation-ui';
+import { dateTime, field, fieldChoice, OperationForm, sentence, ZonedTime } from './operation-ui';
+
+const registerDispositions = ['completed', 'cancelled', 'deferred', 'voided'] as const;
 
 type SourceSession = SourceSummary['sessions'][number];
-type DirectoryCaseItem = { id: string; label: string; priority: string; waitingSince: string };
+type DirectoryCaseItem = Pick<ApiResult<'get', '/workspace'>['cases'][number], 'id' | 'label' | 'priority' | 'waitingSince'>;
 
 export function LiveRegister() {
   const { api, state } = useStore();
@@ -23,7 +26,7 @@ export function LiveRegister() {
   const [saved, setSaved] = useState('');
   const [loadError, setLoadError] = useState('');
   useEffect(() => {
-    api!.get<{ items: SourceSummary[] }>('/sources').then(
+    api!.get('/sources').then(
       (res) => setSourceSessions(res.items.flatMap((s) => s.sessions)),
       () => setSourceSessions([]),
     );
@@ -36,7 +39,7 @@ export function LiveRegister() {
     setLoadError('');
     if (!id) return;
     try {
-      setRecord(await api!.get<CaseOutcomes>(caseOutcomePath(id)));
+      setRecord(await api!.get('/cases/{case}/outcomes', { path: caseOutcomeParams(id) }));
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : 'Register outcomes could not be loaded.');
     }
@@ -72,16 +75,16 @@ export function LiveRegister() {
           : <Card><OperationForm key={chosen.id + ':' + record.caseVersion} label="Record outcome" onSubmit={async (values) => {
             const sessionId = field(values, 'sessionId') || chosen.slot?.sessionId || '';
             const observation = await recordWitness(api!, field(values, 'sourceId') || sources[0].sourceId, 'register', values);
-            await api!.post(caseOutcomePath(chosen.id), {
+            await api!.post('/cases/{case}/outcomes', { path: caseOutcomeParams(chosen.id), body: {
               kind: 'register',
               register: {
                 sourceObservationId: observation, operationRef: field(values, 'operationRef'), sessionId,
                 ...(chosen.bookingId && sessionId === chosen.slot?.sessionId && { bookingId: chosen.bookingId }),
                 ...(field(values, 'moveId') && { moveId: field(values, 'moveId') }),
-                procedureCode: chosen.procedure, side: chosen.eye.toLowerCase(), disposition: field(values, 'disposition'),
+                procedureCode: chosen.procedure, side: chosen.eye.toLowerCase(), disposition: fieldChoice(values, 'disposition', registerDispositions),
                 happenedAt: field(values, 'happenedAt'),
               },
-            }, record.caseVersion);
+            }, version: record.caseVersion });
             setSaved(`Outcome recorded for ${chosen.label}.`);
             await load(chosen.id);
           }}>
@@ -120,7 +123,7 @@ export function LiveRegister() {
               sessionId: field(values, 'sessionId'),
               procedureCode: targetCase.procedure,
               side: targetCase.eye.toLowerCase(),
-              disposition: field(values, 'disposition'),
+              disposition: fieldChoice(values, 'disposition', registerDispositions),
               happenedAt: field(values, 'happenedAt'),
             });
             setRevising(undefined);
@@ -173,8 +176,8 @@ export function CohortForm({ api, onSaved }: { api: WorkspaceAPI; onSaved: () =>
     let active = true;
     setLoadError('');
     Promise.all([
-      api.get<{ items: SourceSummary[] }>('/sources'),
-      api.get<{ cases: DirectoryCaseItem[] }>('/workspace'),
+      api.get('/sources'),
+      api.get('/workspace'),
     ]).then(([sourcesRes, workspaceRes]) => {
       if (!active) return;
       setSourceSessions(sourcesRes.items.flatMap((s) => s.sessions));
@@ -195,13 +198,13 @@ export function CohortForm({ api, onSaved }: { api: WorkspaceAPI; onSaved: () =>
           <OperationForm label="Save cohort" onCancel={() => setOpen(false)} onSubmit={async (values) => {
             if (!sessions.length || !cases.length) throw new Error('Select at least one staffed session and one case.');
             const reason = field(values, 'definitionRef');
-            await api.post('/reports/cohorts', {
+            await api.post('/reports/cohorts', { body: {
               cohortKey: field(values, 'cohortKey'), definitionRef: reason,
               windowStart: field(values, 'windowStart'), windowEndExclusive: field(values, 'windowEnd'),
               analysisCutoff: field(values, 'analysisCutoff'),
               sessions: sessions.map((sessionId) => ({ sessionId, eligibility, reasonRef: reason })),
               cases: cases.map((caseId) => ({ caseId, eligibility, reasonRef: reason })),
-            });
+            } });
             setOpen(false);
             setSessions([]);
             setCases([]);

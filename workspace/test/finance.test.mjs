@@ -1,35 +1,35 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { caseOutcomePath, formatPostingAmount, formatReportMeasure, recordCollection, recordFormerSlot, recordReversal, recordSettlement, readCohorts } from '../src/data/finance.ts';
+import { caseOutcomeParams, formatPostingAmount, formatReportMeasure, recordCollection, recordFormerSlot, recordReversal, recordSettlement, readCohorts } from '../src/data/finance.ts';
 import * as finance from '../src/data/finance.ts';
 
 const id = '00000000-0000-4000-8000-000000000123';
 const evidence = '00000000-0000-4000-8000-000000000124';
 
 test('the case lookup rejects unscoped references', () => {
-  equal(caseOutcomePath(` ${id} `), `/cases/${id}/outcomes`);
-  throws(() => caseOutcomePath(`${id}/../worklist`), /CaseBaton ID/);
+  deepEqual(caseOutcomeParams(` ${id} `), { case: id });
+  throws(() => caseOutcomeParams(`${id}/../worklist`), /CaseBaton ID/);
 });
 
 test('recording a ledger collection submits exact minor units and the current case version', async () => {
   const calls = [];
   const api = { post: async (...args) => calls.push(args) };
   await recordCollection(api, { caseId: id, caseVersion: 4 }, { sourceObservationId: evidence, postingRef: 'L-1', currency: 'ZAR', amount: '1234.10', postedOn: '2026-08-12' });
-  deepEqual(calls, [[`/cases/${id}/outcomes`, { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'L-1', currency: 'ZAR', kind: 'collection', amountMinor: 123410, postedOn: '2026-08-12' } }, 4]]);
+  deepEqual(calls, [['/cases/{case}/outcomes', { path: { case: id }, body: { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'L-1', currency: 'ZAR', kind: 'collection', amountMinor: 123410, postedOn: '2026-08-12' } }, version: 4 }]]);
 });
 
 test('remittance records settlement evidence against the selected posting', async () => {
   const calls = [];
   const api = { post: async (...args) => calls.push(args) };
   await recordSettlement(api, { caseId: id, caseVersion: 7 }, { postingId: id, sourceObservationId: evidence, settledOn: '2026-08-13' });
-  deepEqual(calls, [[`/cases/${id}/outcomes`, { kind: 'finance_settlement', financeSettlement: { postingId: id, sourceObservationId: evidence, settledOn: '2026-08-13' } }, 7]]);
+  deepEqual(calls, [['/cases/{case}/outcomes', { path: { case: id }, body: { kind: 'finance_settlement', financeSettlement: { postingId: id, sourceObservationId: evidence, settledOn: '2026-08-13' } }, version: 7 }]]);
 });
 
 test('correcting a former slot references the current origin revision and move version', async () => {
   const calls = [];
   const api = { post: async (...args) => calls.push(args) };
   await recordFormerSlot(api, { moveId: id, version: 6, items: [{ endpointKind: 'destination', slotRevisionId: 'wrong' }, { endpointKind: 'origin', slotRevisionId: id }] }, { disposition: 'idle', sourceObservationId: evidence });
-  deepEqual(calls, [[`/moves/${id}/slot-dispositions`, { disposition: 'idle', sourceObservationId: evidence, endpointKind: 'origin', previousRevisionId: id }, 6]]);
+  deepEqual(calls, [['/moves/{move}/slot-dispositions', { path: { move: id }, body: { disposition: 'idle', sourceObservationId: evidence, endpointKind: 'origin', previousRevisionId: id }, version: 6 }]]);
 });
 
 test('report formatting honours suppression and distinguishes rates from totals', () => {
@@ -42,12 +42,12 @@ test('report formatting honours suppression and distinguishes rates from totals'
 
 test('cohort pagination follows the API cursor', async () => {
   const requests = [];
-  const api = { get: async (path) => {
-    requests.push(path);
-    return path.includes('?') ? { cohorts: [{ cohortId: evidence }], nextAfter: null } : { cohorts: [{ cohortId: id }], nextAfter: evidence };
+  const api = { get: async (path, { query }) => {
+    requests.push([path, query.after]);
+    return query.after ? { cohorts: [{ cohortId: evidence }], nextAfter: null } : { cohorts: [{ cohortId: id }], nextAfter: evidence };
   } };
   deepEqual(await readCohorts(api), [{ cohortId: id }, { cohortId: evidence }]);
-  deepEqual(requests, ['/reports/cohorts', `/reports/cohorts?after=${evidence}`]);
+  deepEqual(requests, [['/reports/cohorts', undefined], ['/reports/cohorts', evidence]]);
 });
 
 test('posting amounts display in currency units without guessing an unsafe integer', () => {
@@ -64,7 +64,7 @@ test('a reversal backs out part of an earlier posting, up to its remaining balan
     { postingId: 'prior', kind: 'reversal', amountMinor: -9500, reversesPostingId: id }] };
   const payment = { sourceObservationId: evidence, postingRef: 'L-2', postedOn: '2026-08-14', posting };
   await recordReversal(api, outcome, { ...payment, amount: '100.5' });
-  deepEqual(calls, [[`/cases/${id}/outcomes`, { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'L-2', currency: 'ZAR', postedOn: '2026-08-14', reversesPostingId: id, kind: 'reversal', amountMinor: -10050 } }, 5]]);
+  deepEqual(calls, [['/cases/{case}/outcomes', { path: { case: id }, body: { kind: 'finance', finance: { sourceObservationId: evidence, postingRef: 'L-2', currency: 'ZAR', postedOn: '2026-08-14', reversesPostingId: id, kind: 'reversal', amountMinor: -10050 } }, version: 5 }]]);
   throws(() => recordReversal(api, outcome, { ...payment, amount: '105.01' }), /remaining posting balance/);
   throws(() => recordReversal(api, outcome, { ...payment, amount: '-3' }), /positive amount/);
 });
@@ -87,10 +87,10 @@ test('correcting a register entry keeps the original historical session, booking
     happenedAt: '2025-10-06T08:55:18.000Z', disposition: 'cancelled', procedureCode: 'OTHER', side: 'right' };
   const calls = [];
   await finance.recordRegisterCorrection({ post: (...args) => calls.push(args) }, { caseId: id, caseVersion: 9 }, prior, changes);
-  deepEqual(calls, [[`/cases/${id}/outcomes`, { kind: 'register', register: {
+  deepEqual(calls, [['/cases/{case}/outcomes', { path: { case: id }, body: { kind: 'register', register: {
     operationRef: 'REG-11', previousRevisionId: 'revision', sourceObservationId: evidence, sessionId: 'old-session',
     bookingId: 'old-booking', moveId: 'old-move', procedureCode: 'CATARACT', side: 'left', happenedAt: changes.happenedAt, disposition: 'cancelled',
-  } }, 9]]);
+  } }, version: 9 }]]);
 });
 
 test('a reviewed register relink uses the new case version without sending the old links', async () => {
@@ -104,11 +104,11 @@ test('a reviewed register relink uses the new case version without sending the o
   const calls = [];
   const api = { get: async () => target, post: (...args) => calls.push(args) };
   await finance.recordRegisterCorrection(api, original, prior, changes);
-  deepEqual(calls, [[`/cases/${evidence}/outcomes`, { kind: 'register', register: {
+  deepEqual(calls, [['/cases/{case}/outcomes', { path: { case: evidence }, body: { kind: 'register', register: {
     operationRef: 'REG-11', previousRevisionId: 'revision', sourceObservationId: evidence,
     sessionId: 'new-session', previousCaseId: id, caseCorrectionRef: 'review-42', procedureCode: 'CATARACT',
     side: 'right', happenedAt: changes.happenedAt, disposition: 'completed',
-  } }, 4]]);
+  } }, version: 4 }]]);
 });
 test('destination slot dispositions track the destination revision separately from origin', async () => {
   const calls = [];
@@ -117,9 +117,9 @@ test('destination slot dispositions track the destination revision separately fr
     moveId: id, version: 8,
     items: [{ endpointKind: 'origin', slotRevisionId: id }, { endpointKind: 'destination', slotRevisionId: evidence }],
   }, { endpointKind: 'destination', disposition: 'idle', sourceObservationId: evidence });
-  deepEqual(calls, [[`/moves/${id}/slot-dispositions`, {
+  deepEqual(calls, [['/moves/{move}/slot-dispositions', { path: { move: id }, body: {
     endpointKind: 'destination', disposition: 'idle', sourceObservationId: evidence, previousRevisionId: evidence,
-  }, 8]]);
+  }, version: 8 }]]);
 });
 
 test('a reversal uses the posting currency’s minor units', async () => {
@@ -128,5 +128,5 @@ test('a reversal uses the posting currency’s minor units', async () => {
   equal(finance.postingAmountInput(posting), '4500');
   await recordReversal({ post: (...args) => calls.push(args) }, { caseId: id, caseVersion: 7, finance: [posting] },
     { posting, amount: '1250', postedOn: '2026-08-14', postingRef: 'L-JPY-REV', sourceObservationId: evidence });
-  equal(calls[0][1].finance.amountMinor, -1250);
+  equal(calls[0][1].body.finance.amountMinor, -1250);
 });

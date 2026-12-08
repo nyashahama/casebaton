@@ -34,7 +34,7 @@ Exit codes: `0` on success, `1` on error. Subcommands:
 | Command | Env required | Behaviour |
 | --- | --- | --- |
 | `casebaton-migrate --version` | *(none)* | Prints `casebaton-migrate <git-rev[-dirty]> <go-version>` |
-| `casebaton-migrate up` | `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` (no `PGSERVICE`) | Acquires advisory lock `0x434153454241544f`, validates SHA-256 checksums of applied ledger rows in `public.schema_migrations`, applies pending embedded SQL (`001`–`023`) in one tx |
+| `casebaton-migrate up` | `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` (no `PGSERVICE`) | Acquires advisory lock `0x434153454241544f`, validates SHA-256 checksums of applied ledger rows in `public.schema_migrations`, applies pending embedded SQL (`001`–`024`) in one tx |
 | `casebaton-migrate provision <PROFILE.json \| ->` | Same | Decodes strict `site.json` (≤ 1 MiB, valid IANA timezone, HTTPS issuer), runs embedded `db/provision_site.sql` atomically (idempotent; preserves subsequent revocations & switches) |
 
 ### Operator SQL runbooks (run as `casebaton_owner`)

@@ -9,7 +9,7 @@ make run
 make test
 ```
 
-`make setup` checks the native tools, creates `.venv`, installs the hash-locked Markdown package and verifies the Go modules. The first setup needs access to the package archives. `make build` embeds the SQL migrations and Git revision in `bin/casebaton-migrate`. Run `bin/casebaton-migrate --version` to check the revision and compiler. A locally edited checkout adds `-dirty` to the revision.
+`make setup` checks the native tools, creates `.venv`, installs the hash-locked handbook and contract packages and verifies the Go modules. The first setup needs access to the package archives. `make build` embeds the SQL migrations and Git revision in `bin/casebaton-migrate`. Run `bin/casebaton-migrate --version` to check the revision and compiler. A locally edited checkout adds `-dirty` to the revision.
 
 `make run` starts this checkout’s database, applies all pending migrations as a non-superuser owner and provisions the application grants. Use `make sql` to inspect the schema as its owner, or `make app-sql` to exercise a command as the restricted service. These commands in `make sql` show the installed versions and tables.
 
@@ -30,13 +30,20 @@ Run `make stop` when finished. The next `make run` reopens the same data. Each w
 | --- | --- |
 | `make test-go` | Go unit and integration tests, including the staff API workflows against a prepared rehearsal database, every staff query prepared against the migrated schema, and the import direction between the staff packages |
 | `make test-docs` | The API index and OpenAPI 3.1 contract match all registered routes, every local link and anchor resolves, all nine diagrams match their `.dot` sources, and `docs/handbook.html` is current |
-| `make test-api` | Every route answers a signed-in synthetic workflow over loopback HTTP, and every route refuses a signed-out request from the running binary |
-| `make test-staff-browser` | A lost save reply in Chrome is recovered through its receipt, and a revoked grant hides the saved reference |
+| `make test-api` | Check the generated TypeScript types, compare the registered routes to OpenAPI, validate observed response statuses, media types and schemas over loopback HTTP, and check the signed-out response for each route |
+| `make test-staff-browser` | All ten roles complete the staff workflows in Chrome. A lost save reply is recovered through its receipt and a revoked grant hides the saved reference. |
+| `make test-backup-restore` | Restore an encrypted logical backup and a physical backup plus WAL to fresh local clusters. Verify booking and contact reconciliation. Requires Restic 0.18 or newer. |
 | `make test` | Go vet, the staffweb unit tests, `test-go`, the schema and role checks, two-client races, a dump and restore, the claim and protocol models and `test-docs` |
 
 Go tests that need a database skip themselves when run with plain `go test ./...`. Use the make targets, which create the clusters and set the variables those tests need.
 
-The make targets call small Python scripts in `tools/` because the checks need things Go tests do not provide: a private PostgreSQL server per run, databases copied from a prepared template, the rehearsal's sign-ins and sample lists, a running staff binary and a browser. The scripts use only the standard library, plus Python-Markdown for the handbook. The checks themselves stay in Go and SQL beside the code they prove.
+The make targets call small Python scripts in `tools/` because the checks need things Go tests do not provide: a private PostgreSQL server per run, databases copied from a prepared template, the rehearsal's sign-ins and sample lists, a running staff binary and a browser. The scripts use Python-Markdown for the handbook and PyYAML and jsonschema for the OpenAPI 3.1 contract. The checks themselves stay in Go and SQL beside the code they prove.
+
+Edit `docs/design/openapi.yaml` when a wire format changes. Run
+`npm --prefix workspace run generate:api` to refresh the workspace declarations,
+then `make test-api` to check them against the staff handlers. The generator has its
+own locked development dependencies because its compiler version differs from the
+workspace compiler. The application ships the compiled client.
 
 Every pull request runs `make setup` and `make test` in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is `.github/workflows/test.yml`.
 

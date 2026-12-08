@@ -38,6 +38,13 @@ export function ObservedAt({ name = 'observedAt', label = 'Checked at', precisio
 
 export const field = (values: FormData, name: string) => String(values.get(name) ?? '').trim();
 
+export function fieldChoice<T extends string>(values: FormData, name: string, choices: readonly T[]): T {
+  const value = field(values, name);
+  const choice = choices.find((candidate) => candidate === value);
+  if (choice === undefined) throw new Error(`Choose a valid ${name}.`);
+  return choice;
+}
+
 export function useOperation() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

@@ -4,7 +4,7 @@
 
 | Kind of rule | Lives in | Example |
 | --- | --- | --- |
-| Hard structural invariants, claim exclusion, immutability, RLS, dual-end readback guards | `db/migrations/001–023` (PostgreSQL triggers, CHECKs, `btree_gist`, `SECURITY DEFINER` helpers) | `offer_resource_claim` GiST overlap exclusion, `check_move_readback()`, `funding_applies()`, `effective_task_state()`, `require_site_action()` |
+| Hard structural invariants, claim exclusion, immutability, RLS, dual-end readback guards | `db/migrations/001–024` (PostgreSQL triggers, CHECKs, `btree_gist`, `SECURITY DEFINER` helpers) | `offer_resource_claim` GiST overlap exclusion, `check_move_readback()`, `funding_applies()`, `effective_task_state()`, `require_site_action()` |
 | Facility isolation & session/CSRF/recovery-fence gates | `internal/staff/{server,session,facility_login}.go`, `internal/staff/core/` | `BeginFacility`, `FOR SHARE OF staff_session`, `EffectsFenced`, `RunCommand`, `HoldCaseAccess` |
 | Workflow orchestration, validation, eligibility ranking, reporting math & journal fencing | `internal/staff/{admin,sources,cases,offers,outcomes,outbox}` | `offers/opening_candidates.go`, `offers/move_handoff.go`, `outcomes/session_reporting.go`, `sources/import_worker.go` |
 | External restore-safe effect markers | Independent effect journal (`offers/booking_journal.go`, `recovery_journal.go`) | `O_CREAT\|O_EXCL` marker files + `generation` counter outside PostgreSQL rollback |

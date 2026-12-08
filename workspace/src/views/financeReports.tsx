@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import type { WorkspaceAPI } from '../data/api';
+import type { ApiResult, WorkspaceAPI } from '../data/api';
 import { formatReportMeasure, readCohorts, type ReportCohort, type ReportMeasure, type SessionReport } from '../data/finance';
 import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { labelOf } from './finance';
 import { dateTime } from './operation-ui';
 import { CohortForm } from './register-live';
 
-type ReportRun = { runId: string; revision: number; sourceAsOf: string };
+type ReportRun = ApiResult<'post', '/reports/sessions'>;
 type ReportDirectory = { cohorts: ReportCohort[]; error?: string };
 
 function showError(error: unknown) {
@@ -73,8 +73,8 @@ function CohortReport({ api, cohort, onPrepared }: {
   useEffect(() => {
     if (revision == null) return;
     let active = true;
-    const query = new URLSearchParams({ cohortId: cohort.cohortId, revision: String(revision) });
-    void api.get<SessionReport>(`/reports/sessions?${query}`).then((result) => {
+    const query = { cohortId: cohort.cohortId, revision };
+    void api.get('/reports/sessions', { query }).then((result) => {
       if (active) { setReport(result); setLoadError(undefined); }
     }, (error: unknown) => {
       if (active) setLoadError({ revision, message: showError(error) });
@@ -87,11 +87,11 @@ function CohortReport({ api, cohort, onPrepared }: {
     setSaving(true);
     setCommandError('');
     try {
-      const run = await api.post<ReportRun>('/reports/sessions', {
+      const run = await api.post('/reports/sessions', { body: {
         cohortId: cohort.cohortId,
         sourceAsOf,
         ...(cohort.latestRunId && { previousRunId: cohort.latestRunId }),
-      });
+      } });
       setSelectedRevision(run.revision);
       onPrepared(run);
     } catch (error) {
@@ -162,13 +162,13 @@ function ReportTable({ report }: { report: SessionReport }) {
   );
 }
 
-type Connector = { sourceId: string; sourceRef: string; activeEpochKey: string | null };
+type Connector = ApiResult<'get', '/sources'>['items'][number];
 
 export function LiveConnectors({ api }: { api: WorkspaceAPI }) {
   const [directory, setDirectory] = useState<{ items: Connector[]; error?: string }>();
   useEffect(() => {
     let active = true;
-    void api.get<{ items: Connector[] }>('/sources').then((items) => {
+    void api.get('/sources').then((items) => {
       if (active) setDirectory(items);
     }, (error: unknown) => {
       if (active) setDirectory({ items: [], error: showError(error) });

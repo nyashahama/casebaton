@@ -1,82 +1,32 @@
-import type { WorkspaceAPI } from './api';
+import type { ApiResult, WorkspaceAPI } from './api';
 import type { Role, State } from './types';
 
-type Page<T> = { items: T[]; nextCursor: string | null };
+type Page<T> = { items: T[]; nextCursor?: string | null };
 
-export type OpeningSummary = {
-  openingId: string; sessionId: string; state: string; version: number; startsAt: string; usableUntil: string;
-};
-export type ReleasedBooking = {
-  bookingId: string; bookingObservationId: string; caseId: string; caseLabel: string; disposition: string;
-  sessionRef: string; startsAt: string; endsAt: string; observedAt: string;
-  followUpTaskId: string | null; followUpState: string | null; followUpOwnerName: string | null; openingState: string | null;
-};
+export type OpeningSummary = ApiResult<'get', '/openings'>['items'][number];
+export type ReleasedBooking = ApiResult<'get', '/released-bookings'>['items'][number];
 export function needsOpeningApproval({ openingState }: Pick<ReleasedBooking, 'openingState'>): boolean {
   return openingState === null || openingState === 'withdrawn';
 }
 
-export type PharmacyCaseRef = { id: string; label: string; procedure: string; side: string; bookingId: string | null };
-export type OfferSummary = {
-  offerId: string; caseId: string; openingId: string; state: string; version: number; expiresAt: string;
-};
-export type OpeningCandidate = {
-  caseId: string; caseLabel: string; caseVersion: number; originObservationId: string | null;
-  priority: string; waitingSince: string; permissionVersion: number; eligible: boolean; blockers: string[];
-  /** Evidence already asked for at this opening and not yet recorded. */
-  requests?: { kind: string; taskId: string; state: string; ownerName: string; dueAt: string }[];
-};
-export type CandidateScreen = Page<OpeningCandidate> & {
-  openingId: string; openingVersion: number; policyId: string; destinationObservationId: string;
-  serviceDate: string; usableUntil: string; holdReason: string | null; offersEnabled: boolean;
-};
-/** A request to offer an opening out of priority order, and its review. */
-export type PriorityDeparture = {
-  id: string; version: number; openingId: string; openingVersion: number; openingStart: string | null;
-  caseId: string; caseLabel: string; priority: string; reason: string; requestedBy: string; requestedById: string;
-  requestedAt: string; decision: 'approved' | 'declined' | null; decisionNote: string | null;
-  decidedBy: string | null; decidedAt: string | null; offerId: string | null;
-};
-export type MoveSummary = {
-  moveId: string; caseId: string; openingId: string; state: string; version: number; work: 'booking' | 'patient_contact' | 'history';
-};
-/** One end of a move: a list slot, or a waiting-list place. */
-export type MoveEnd = { disposition: string; sessionRef?: string; start?: string; end?: string; waitingListRef?: string };
-export type BookingObservation = {
-  bookingObservationId: string; bookingId: string; disposition: string; sessionRef: string;
-  startsAt: string; endsAt: string; observedAt: string;
-};
-export type MoveDetail = Omit<MoveSummary, 'openingId' | 'work'> & {
-  createdAt?: string; submittedAt?: string; offerId: string; operationKey?: string;
-  bookingObservations?: BookingObservation[]; nextReviewAt?: string;
-  /** Where the patient is now and where the move takes them. */
-  origin?: MoveEnd; destination?: MoveEnd;
-};
-export type ContactDetail = MoveDetail & {
-  contactStatus: string; reason?: string; channel?: string; bookingId?: string; bookingObservationId?: string;
-  permissionId?: string; attemptId?: string; attemptOwnerStaffId?: string; outcome?: string;
-  instruction?: { channel: string; verifiedChannelRef: string; startsAt: string; endsAt: string; usableUntil: string };
-};
+export type PharmacyCaseRef = Pick<ApiResult<'get', '/workspace'>['cases'][number], 'id' | 'label' | 'procedure' | 'side' | 'bookingId'>;
+export type OfferSummary = ApiResult<'get', '/offers'>['items'][number];
+export type CandidateScreen = ApiResult<'get', '/openings/{opening}/candidates'>;
+export type OpeningCandidate = CandidateScreen['items'][number];
+export type PriorityDeparture = ApiResult<'get', '/priority-departures'>['items'][number];
+export type MoveSummary = ApiResult<'get', '/moves'>['items'][number];
+export type MoveDetail = ApiResult<'get', '/moves/{move}'>;
+export type BookingObservation = NonNullable<MoveDetail['bookingObservations']>[number];
+export type ContactDetail = ApiResult<'get', '/moves/{move}/patient-contact'> &
+  Pick<ApiResult<'post', '/moves/{move}/patient-contact'>, 'instruction'>;
 export function recordContactOutcome(contact: ContactDetail, result: Partial<ContactDetail>): ContactDetail {
   return { ...contact, nextReviewAt: undefined, ...result, instruction: undefined, reason: undefined, contactStatus: 'outcome_recorded' };
 }
 
-export type SourceSummary = {
-  sourceId: string; sourceRef: string; activeEpochId: string | null; activeEpochKey: string | null;
-  sessions: { sessionId: string; sessionRef: string; startsAt: string; endsAt: string; roomRef: string; providerRef: string | null }[];
-};
-export type SourceIssue = {
-  issueId: string; sessionId: string; importId: string | null; reason: string; openedAt: string;
-  record: number | null; field: string | null; version: number;
-};
-export type ImportStatus = {
-  importId: string; sessionId: string; submittedRevision: number; state: string; publishedRevision: number | null;
-  problem: { code: string; record?: number; field?: string } | null;
-};
-
-export type OpeningDetailRecord = {
-  openingId: string; sessionId: string; state: string; version: number;
-  startsAt: string; endsAt?: string; usableUntil: string; resourceCheckRef?: string;
-};
+export type SourceSummary = ApiResult<'get', '/sources'>['items'][number];
+export type SourceIssue = ApiResult<'get', '/sources/{source}/issues'>['items'][number];
+export type ImportStatus = ApiResult<'get', '/imports/{import}'>;
+export type OpeningDetailRecord = ApiResult<'get', '/openings/{opening}'>;
 
 export type OperationsData = {
   openings?: OpeningSummary[];
@@ -106,8 +56,8 @@ async function allowed<T>(read: () => Promise<T>, ignore: number[] = [403]): Pro
   }
 }
 
-async function collectPages<T>(read: (cursor: string) => Promise<Page<T>>, first?: Page<T>): Promise<T[]> {
-  const page = first ?? await read('');
+export async function collect<T>(read: (cursor?: string) => Promise<Page<T>>, first?: Page<T>): Promise<T[]> {
+  const page = first ?? await read();
   const items = [...page.items];
   let cursor = page.nextCursor;
   while (cursor) {
@@ -118,10 +68,6 @@ async function collectPages<T>(read: (cursor: string) => Promise<Page<T>>, first
   return items;
 }
 
-export function collect<T>(api: WorkspaceAPI, path: string, first?: Page<T>): Promise<T[]> {
-  const separator = path.includes('?') ? '&' : '?';
-  return collectPages((cursor) => api.get(cursor ? `${path}${separator}cursor=${encodeURIComponent(cursor)}` : path), first);
-}
 
 export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', id]: string[]): Promise<Partial<State>> {
   const operations: OperationsData = {};
@@ -132,21 +78,21 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
 
   if ((role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
     if (canOperate(api, 'review_opening_candidates', 'approve_opening', 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources')) {
-      load('openings', () => collect(api, '/openings'));
+      load('openings', () => collect((cursor) => api.get('/openings', { query: { cursor } })));
     }
     if (role === 'clerk' && canOperate(api, 'create_offer', 'record_offer_response')) {
-      load('offers', () => collect(api, '/offers'));
+      load('offers', () => collect((cursor) => api.get('/offers', { query: { cursor } })));
     }
     if (role === 'clerk' && page === 'openings' && id) {
       if (canOperate(api, 'review_opening_candidates', 'approve_opening')) {
-        load('opening', () => api.get<OpeningDetailRecord>(`/openings/${encodeURIComponent(id)}`), [403, 404]);
+        load('opening', () => api.get('/openings/{opening}', { path: { opening: id } }), [403, 404]);
       }
       if (canOperate(api, 'review_opening_candidates')) {
-        const path = `/openings/${encodeURIComponent(id)}/candidates`;
+        const readCandidates = (cursor?: string) => api.get('/openings/{opening}/candidates', { path: { opening: id }, query: { cursor } });
         jobs.push((async () => {
           try {
-            const first = await api.get<CandidateScreen>(path);
-            operations.candidates = { ...first, items: await collect(api, path, first), nextCursor: null };
+            const first = await readCandidates();
+            operations.candidates = { ...first, items: await collect(readCandidates, first), nextCursor: null };
           } catch (error) {
             const status = (error as { status?: number })?.status;
             if (status === 403) return;
@@ -159,19 +105,18 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
         })());
       }
       if (canOperate(api, 'create_offer')) {
-        load('departures', async () => (await api.get<{ items: PriorityDeparture[] }>('/priority-departures?state=all'))
+        load('departures', async () => (await api.get('/priority-departures', { query: { state: 'all' } }))
           .items.filter((item) => item.openingId === id));
       }
     }
   }
 
   if (role === 'manager' && ['', 'releases'].includes(page) && canOperate(api, 'record_release_follow_up')) {
-    load('releases', () => collect(api, '/released-bookings'));
+    load('releases', () => collect((cursor) => api.get('/released-bookings', { query: { cursor } })));
   }
   if (role === 'pharmacy' && page === '' && canOperate(api, 'verify_resources')) {
-    load('pharmacyCases', () => collectPages(async (cursor) => {
-      const path = cursor ? `/workspace?after=${encodeURIComponent(cursor)}` : '/workspace';
-      const page = await api.get<{ cases: PharmacyCaseRef[]; nextCursor: string }>(path);
+    load('pharmacyCases', () => collect(async (after) => {
+      const page = await api.get('/workspace', { query: { after } });
       return { items: page.cases.map(({ id, label, procedure, side, bookingId }) => ({ id, label, procedure, side, bookingId })), nextCursor: page.nextCursor };
     }));
   }
@@ -180,19 +125,19 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
     const booking = canOperate(api, 'submit_booking_move', 'reconcile_booking_move');
     const contact = canOperate(api, 'authorise_patient_contact', 'record_patient_contact');
     if (['', 'moves', 'calls', 'history'].includes(page) && (booking || contact)) {
-      load('moves', () => collect(api, page === 'history' ? '/moves?state=closed' : '/moves'));
+      load('moves', () => collect((cursor) => api.get('/moves', { query: { state: page === 'history' ? 'closed' : undefined, cursor } })));
     }
     if (page === 'moves' && id) {
-      const path = `/moves/${encodeURIComponent(id)}`;
-      if (booking) load('move', () => api.get(path), [403, 404]);
-      if (contact) load('contact', () => api.get(`${path}/patient-contact`), [403, 404, 409]);
+      const path = { move: id };
+      if (booking) load('move', () => api.get('/moves/{move}', { path }), [403, 404]);
+      if (contact) load('contact', () => api.get('/moves/{move}/patient-contact', { path }), [403, 404, 409]);
     }
   }
   if (['clerk', 'manager', 'booker'].includes(role) && page === 'exceptions' && canOperate(api, 'review_source_identity')) {
     load('sourceIssues', async () => {
-      const sources = await api.get<{ items: SourceSummary[] }>('/sources');
+      const sources = await api.get('/sources');
       const queues = await Promise.all(sources.items.map(async (source) => {
-        const issues = await allowed(() => collect<SourceIssue>(api, `/sources/${source.sourceId}/issues`));
+        const issues = await allowed(() => collect((cursor) => api.get('/sources/{source}/issues', { path: { source: source.sourceId }, query: { cursor } })));
         return issues && { source, issues };
       }));
       return queues.filter((queue) => queue !== undefined);
@@ -203,12 +148,13 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
 }
 
 export function createScreenedOffer(api: WorkspaceAPI, screen: CandidateScreen, candidate: OpeningCandidate) {
-  return api.post(`/openings/${screen.openingId}/offers`, {
+  if (!candidate.originObservationId) throw new Error('Screen the candidate again to find the current source observation.');
+  return api.post('/openings/{opening}/offers', { path: { opening: screen.openingId }, version: screen.openingVersion, body: {
     caseId: candidate.caseId,
     caseVersion: candidate.caseVersion,
     policyId: screen.policyId,
     permissionVersion: candidate.permissionVersion,
     originObservationId: candidate.originObservationId,
     destinationObservationId: screen.destinationObservationId,
-  }, screen.openingVersion);
+  } });
 }

@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -19,13 +18,13 @@ import (
 func configureSite(ctx context.Context, db *sql.DB, cfg *pgx.ConnConfig, id, accounts, journal string) (staff.Site, error) {
 	if id == "" {
 		if !filepath.IsAbs(cfg.Host) || cfg.Database != "casebaton_rehearsal" || cfg.User != "casebaton_app" || len(cfg.Fallbacks) > 0 {
-			return staff.Site{}, errors.New("use the checkout's private socket and rehearsal database with casebaton_app")
+			return staff.Site{}, startupHint("use the checkout's private socket and rehearsal database with casebaton_app")
 		}
 		passwords, err := localAccounts(accounts)
 		return staff.Site{FacilityID: "00000000-0000-4000-8000-000000000001", FacilityCode: "F1", SessionRef: "S11", Accounts: passwords}, err
 	}
 	if accounts != "" || journal == "" {
-		return staff.Site{}, errors.New("facility mode requires an independent booking journal and federated login")
+		return staff.Site{}, startupHint("facility mode requires an independent booking journal and federated login")
 	}
 	if err := facilityDatabaseConfig(cfg); err != nil {
 		return staff.Site{}, err
@@ -38,16 +37,16 @@ func configureSite(ctx context.Context, db *sql.DB, cfg *pgx.ConnConfig, id, acc
 	secretFile := os.Getenv("CASEBATON_OIDC_CLIENT_SECRET_FILE")
 	f, err := os.Open(secretFile)
 	if err != nil {
-		return staff.Site{}, errors.New("open the private OIDC client secret file")
+		return staff.Site{}, startupHint("open the private OIDC client secret file")
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 || info.Size() > 16384 {
-		return staff.Site{}, errors.New("use an owner-only OIDC client secret file")
+		return staff.Site{}, startupHint("use an owner-only OIDC client secret file")
 	}
 	secret, err := io.ReadAll(io.LimitReader(f, 16385))
 	if err != nil || len(secret) > 16384 {
-		return staff.Site{}, errors.New("read the OIDC client secret")
+		return staff.Site{}, startupHint("read the OIDC client secret")
 	}
 	login, err := staff.NewFacilityLogin(ctx, staff.OIDCConfig{Origin: os.Getenv("CASEBATON_PUBLIC_ORIGIN"), Issuer: issuer,
 		ClientID: os.Getenv("CASEBATON_OIDC_CLIENT_ID"), ClientSecret: strings.TrimSpace(string(secret)), RequiredACR: os.Getenv("CASEBATON_OIDC_REQUIRED_ACR")}, nil)
@@ -56,10 +55,10 @@ func configureSite(ctx context.Context, db *sql.DB, cfg *pgx.ConnConfig, id, acc
 
 func facilityDatabaseConfig(cfg *pgx.ConnConfig) error {
 	if cfg.Database == "" || cfg.Database == "casebaton_rehearsal" || cfg.User == "" || len(cfg.Fallbacks) > 0 {
-		return errors.New("configure one explicit facility database and service login")
+		return startupHint("configure one explicit facility database and service login")
 	}
 	if !filepath.IsAbs(cfg.Host) && (cfg.TLSConfig == nil || cfg.TLSConfig.InsecureSkipVerify || cfg.TLSConfig.ServerName == "") {
-		return errors.New("connect to the facility database through a private socket or TLS with verify-full")
+		return startupHint("connect to the facility database through a private socket or TLS with verify-full")
 	}
 	return nil
 }
@@ -82,7 +81,7 @@ func facilityCode(ctx context.Context, db *sql.DB, id, issuer string) (string, e
         AND NOT has_schema_privilege(current_user,'casebaton','CREATE')
         AND NOT has_table_privilege(current_user,'casebaton.staff_grant','INSERT')`, id, issuer).Scan(&code)
 	if err != nil {
-		return "", errors.New("use a provisioned facility, an issuer with active staff, and an unprivileged service login")
+		return "", startupHint("use a provisioned facility, an issuer with active staff, and an unprivileged service login")
 	}
 	return code, tx.Commit()
 }

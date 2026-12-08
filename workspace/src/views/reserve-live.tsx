@@ -1,14 +1,10 @@
+import type { ApiResult } from '../data/api';
 import { useState } from 'react';
+import { field, fieldChoice } from './operation-ui';
 import { useStore } from '../data/store';
 import { Btn, Card, Field, KV, Notice, PageHead, Section } from '../ui/ui';
 
-type Permission = {
-  caseVersion: number;
-  decision: string;
-  channel?: string;
-  preferredFrom?: string;
-  preferredThrough?: string;
-};
+type Permission = ApiResult<'get', '/cases/{case}/reserve-permissions'>;
 
 export function LiveReserve() {
   const { api, state } = useStore();
@@ -20,14 +16,13 @@ export function LiveReserve() {
   const [saved, setSaved] = useState(false);
   const permitted = api?.session.capabilities.includes('record_reserve_permission');
   const cases = Object.values(state.cases).sort((a, b) => (a.label ?? a.id).localeCompare(b.label ?? b.id));
-  const resource = (caseId: string) => `/cases/${encodeURIComponent(caseId)}/reserve-permissions`;
 
   async function load(caseId: string) {
     setBusy(true);
     setMessage('');
     setView(undefined);
     try {
-      const permission = await api!.get<Permission>(resource(caseId));
+      const permission = await api!.get('/cases/{case}/reserve-permissions', { path: { case: caseId } });
       setView({ id: caseId, permission });
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Reserve permission is unavailable.');
@@ -62,9 +57,16 @@ export function LiveReserve() {
           setSaved(false);
           setMessage('');
           const data = new FormData(event.currentTarget);
-          const fields = Object.fromEntries(Array.from(data.entries(), ([key, value]) => [key, String(value).trim()]));
           try {
-            await api!.post(resource(view.id), fields, view.permission.caseVersion);
+            const selectedDecision = fieldChoice(data, 'decision', ['opted_in', 'withdrawn']);
+            await api!.post('/cases/{case}/reserve-permissions', { path: { case: view.id }, version: view.permission.caseVersion, body: {
+              decision: selectedDecision, respondentRef: field(data, 'respondentRef'), authorityRef: field(data, 'authorityRef'),
+              ...(selectedDecision === 'opted_in' ? {
+                channel: fieldChoice(data, 'channel', ['phone', 'in_person', 'approved_message']),
+                verifiedChannelRef: field(data, 'verifiedChannelRef'), restrictionsRef: field(data, 'restrictionsRef'),
+                preferredFrom: field(data, 'preferredFrom'), preferredThrough: field(data, 'preferredThrough'),
+              } : {}),
+            } });
             setSaved(true);
             api!.refresh();
             await load(view.id);

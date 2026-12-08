@@ -13,6 +13,7 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 from dev_db import APP_USER, MIGRATION_OWNER, ROOT, Cluster, postgres_bin
+from openapi_contract import ContractError, read_contract, registered_routes
 from staff_rehearsal import DATABASE, prepare, write_accounts, write_samples
 
 
@@ -51,7 +52,7 @@ def database_tests(cluster, route_log=None):
         cluster.psql("postgres", "-qc", f"DROP DATABASE {database}")
 
 
-def facility_test(cluster, chrome=None):
+def facility_test(cluster, chrome=None, *, route_log=None, routes=None):
     database = "facility_check"
     cluster.psql("postgres","-qc",f"CREATE DATABASE {database} OWNER {MIGRATION_OWNER}")
     env = cluster.environment(database,MIGRATION_OWNER)
@@ -60,6 +61,9 @@ def facility_test(cluster, chrome=None):
                  user=MIGRATION_OWNER,stdout=subprocess.DEVNULL)
     if chrome:
         env["CASEBATON_FACILITY_BROWSER"] = chrome
+    if route_log is not None:
+        env["CASEBATON_FACILITY_HTTP_ROUTE_LOG"] = str(route_log)
+        env["CASEBATON_FACILITY_HTTP_ROUTES"] = json.dumps(sorted(routes))
     subprocess.run(["go","test","-tags","staffui","-count=1","-v","-run","^TestFacility","./cmd/casebaton-staff"],
                    cwd=ROOT,env={**env,"CASEBATON_FACILITY_TEST":"1"},check=True)
     check_site_controls(cluster,database)
@@ -93,51 +97,69 @@ def check_site_controls(cluster, database):
     print("PASS facility operating controls reject stale changes and retain the approval.")
 
 
-def api_routes():
-    staff = ROOT / "internal/staff"
-    routes = (staff / "routes.go").read_text()
-    prefix = re.search(r'const prefix = "([^"]+)"', routes).group(1)
-    patterns = {(method, prefix + suffix) for method, suffix in re.findall(
-        r'\.HandleFunc\("([A-Z]+) "\s*\+\s*prefix\s*\+\s*"([^"]+)"', routes)}
-    patterns.update(re.findall(r'\.HandleFunc\("([A-Z]+) (/v1/[^"]+)"', (staff / "server.go").read_text()))
-    return patterns
-
-
-def check_http_routes(route_log, patterns):
-    """Compare successful requests with the API routes declared by the server."""
+def check_http_routes(route_log, contract, *, facility=False):
+    """Validate every synthetic exchange, including failures and individual array members."""
     statuses = {}
-    for line in route_log.read_text().splitlines():
-        route, code = line.split("\t")
-        method, template = route.split(" ", 1)
-        statuses.setdefault((method, template), set()).add(int(code))
-    missing = patterns - {route for route, codes in statuses.items() if any(200 <= code < 300 for code in codes)}
-    unlisted = statuses.keys() - patterns
-    for method, template in sorted(patterns):
-        observed = ", ".join(str(code) for code in sorted(statuses.get((method, template), ())))
-        print(f"{method} {template}  {observed or 'no response observed'}")
-    if missing or unlisted:
-        raise SystemExit(f"Endpoint proof incomplete. Missing success: {sorted(missing)}. Unlisted: {sorted(unlisted)}.")
-    print(f"PASS loopback HTTP contracts covered all {len(patterns)} API methods and routes.")
+    mismatches = set()
+    exchanges = 0
+    boundary = "facility HTTPS" if facility else "rehearsal loopback"
+    if not route_log.is_file():
+        raise ContractError(f"The {boundary} tests recorded no HTTP responses.")
+    with route_log.open() as trace:
+        for line in trace:
+            row = json.loads(line)
+            route, status = row["pattern"], row["status"]
+            try:
+                contract.validate(route, status, row["contentType"], row["body"])
+            except ContractError as error:
+                mismatches.add(str(error))
+            statuses.setdefault(route, set()).add(status)
+            exchanges += 1
+    if facility:
+        # Prove the HTTPS trace covers both session outcomes and the provisioned intake path.
+        expected = {
+            ("POST /v1/login", 404),
+            ("GET /v1/session", 200),
+            ("GET /v1/session", 401),
+            ("GET /v1/facilities/{facility}/sources/{source}/intake-options", 200),
+            ("POST /v1/facilities/{facility}/sources/{source}/sessions", 201),
+            ("POST /v1/facilities/{facility}/sources/{source}/cases", 201),
+        }
+        missing = [f"{route}: no HTTP {status} observed" for route, status in sorted(expected)
+                   if status not in statuses.get(route, ())]
+    else:
+        missing = [f"{route}: no success response observed" for route in sorted(contract.operations)
+                   if not any(200 <= code < 300 for code in statuses.get(route, ()))]
+    for route, codes in sorted(statuses.items()):
+        print(f"{route}  {', '.join(str(code) for code in sorted(codes))}")
+    if missing or mismatches:
+        raise ContractError("Endpoint proof failed:\n  " + "\n  ".join([*missing, *sorted(mismatches)]))
+    print(f"PASS OpenAPI validated {exchanges} {boundary} responses across {len(statuses)} registered methods and routes.")
 
 
-def check_signed_out_routes(origin, patterns):
+def check_signed_out_routes(origin, contract):
     """Use the real server process to check the access boundary of every API route."""
-    for method, template in sorted(patterns):
+    for registered in sorted(contract.operations):
+        method, template = registered.split(" ", 1)
         route = re.sub(r"\{[^}]+\}", "00000000-0000-4000-8000-000000000000", template.replace("{facility}", "F1"))
-        data = b"{}"
+        data = b"{}" if method == "POST" else None
         code = "sign_in_required"
-        if route == "/v1/login":
+        if registered == "POST /v1/login":
             data = b'{"username":"clerk","password":"wrong-test-password"}'
             code = "invalid_login"
-        req = Request(origin + route, data=data if method == "POST" else None, method=method,
-                      headers={"Content-Type": "application/json"})
+        req = Request(origin + route, data=data, method=method,
+                      headers={"Content-Type": "application/json"} if data is not None else {})
         try:
             with urlopen(req, timeout=5) as response:
-                raise AssertionError(f"Signed-out {method} {template} returned {response.status}")
+                contract.validate(registered, response.status, response.headers.get("Content-Type", ""), response.read())
+                raise AssertionError(f"Signed-out {registered} returned {response.status}")
         except HTTPError as err:
-            if err.code != 401 or json.load(err) != {"code": code} or err.headers["Cache-Control"] != "no-store":
-                raise AssertionError(f"Signed-out {method} {template} returned an unexpected error") from err
-    print(f"PASS running staff binary protected all {len(patterns)} API methods and routes.")
+            with err:
+                body = err.read()
+                contract.validate(registered, err.code, err.headers.get("Content-Type", ""), body)
+                if err.code != 401 or json.loads(body) != {"code": code} or err.headers["Cache-Control"] != "no-store":
+                    raise AssertionError(f"Signed-out {registered} returned an unexpected error") from err
+    print(f"PASS running staff binary protected and matched the OpenAPI schema for all {len(contract.operations)} routes.")
 
 
 @contextlib.contextmanager
@@ -174,16 +196,21 @@ def main():
                 cluster.psql("postgres","-qc",f"CREATE ROLE {role} LOGIN")
             prepare(cluster)
             if not args.browser:
-                route_log = state / "api-routes.log" if args.contracts else None
+                route_log = state / "api-responses.ndjson" if args.contracts else None
+                contract = read_contract() if args.contracts else None
+                routes = registered_routes() if args.contracts else None
+                if contract is not None:
+                    contract.check_routes(routes)
                 database_tests(cluster, route_log)
-                facility_test(cluster)
+                facility_log = state / "facility-api-responses.ndjson" if args.contracts else None
+                facility_test(cluster, route_log=facility_log, routes=routes)
                 if route_log is not None:
-                    patterns = api_routes()
-                    check_http_routes(route_log, patterns)
+                    check_http_routes(route_log, contract)
+                    check_http_routes(facility_log, contract, facility=True)
                     accounts = state / "accounts.json"
                     write_accounts(accounts)
                     with staff_process(cluster, accounts) as origin:
-                        check_signed_out_routes(origin, patterns)
+                        check_signed_out_routes(origin, contract)
                 return
             accounts = state/"accounts.json"
             write_accounts(accounts)
@@ -221,4 +248,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except ContractError as error:
+        raise SystemExit(str(error)) from None

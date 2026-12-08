@@ -4,7 +4,7 @@ import type { ImportStatus, SourceIssue, SourceSummary } from '../data/operation
 import { useStore } from '../data/store';
 import { Link, navigate, useSearch } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
-import { field, ObservedAt, OperationForm, Referenced, sentence, words } from './operation-ui';
+import { field, fieldChoice, ObservedAt, OperationForm, Referenced, sentence, words } from './operation-ui';
 
 type StaffOption = { staffId: string; name: string };
 type IdentityLookup = {
@@ -20,7 +20,7 @@ export function LiveExceptions() {
   const [staffList, setStaffList] = useState<StaffOption[]>([]);
   useEffect(() => {
     if (!api) return;
-    api.get<{ staff: StaffOption[] }>('/duty').then((d) => setStaffList(d.staff), () => setStaffList([]));
+    api.get('/duty').then((d) => setStaffList(d.staff), () => setStaffList([]));
   }, [api]);
   const reviewSources = queues?.map((q) => q.source).filter((s) => s.activeEpochId) ?? [];
   return <>
@@ -40,9 +40,9 @@ export function LiveExceptions() {
     <Modal open={!!selected} title="Review source issue" onClose={() => select(undefined)}>
       {selected && <IssueAction key={selected.issue.issueId} staffList={staffList.filter((s) => s.staffId !== api?.session.staffId)} onCancel={() => select(undefined)} onSave={async (values) => {
         const ownerStaffId = field(values, 'ownerStaffChoice') || field(values, 'ownerStaffId') || undefined;
-        await api!.post(`/sources/${selected.source.sourceId}/issues/${selected.issue.issueId}/actions`, {
-          action: field(values, 'action'), sourceRef: field(values, 'sourceRef'), ownerStaffId,
-        }, selected.issue.version);
+        await api!.post('/sources/{source}/issues/{issue}/actions', { path: { source: selected.source.sourceId, issue: selected.issue.issueId }, body: {
+          action: fieldChoice(values, 'action', ['reconcile', 'handover']), sourceRef: field(values, 'sourceRef'), ownerStaffId,
+        }, version: selected.issue.version });
         select(undefined);
         api!.refresh();
       }} />}
@@ -60,15 +60,14 @@ function IdentityLinkPanel({ sources }: { sources: SourceSummary[] }) {
         const sourceId = field(values, 'sourceId') || sources[0].sourceId;
         const source = sources.find((s) => s.sourceId === sourceId) ?? sources[0];
         const epochId = source.activeEpochId!;
-        const kind = field(values, 'kind');
+        const kind = fieldChoice(values, 'kind', ['booking', 'case', 'patient']);
         const issuer = field(values, 'issuer');
         const externalKey = field(values, 'externalKey');
         setReplaced('');
         setLink(undefined);
-        const result = await api!.post<{ entityId: string; targetId: string | null; revision: number; state: string }>(
-          `/sources/${source.sourceId}/identity-links/lookup`,
-          { epochId, kind, issuer, externalKey },
-        );
+        const result = await api!.post('/sources/{source}/identity-links/lookup', {
+          path: { source: source.sourceId }, body: { epochId, kind, issuer, externalKey },
+        });
         setLink({ sourceId: source.sourceId, epochId, kind, issuer, externalKey, ...result });
       }}>
         <div className="form-row">
@@ -92,11 +91,10 @@ function IdentityLinkPanel({ sources }: { sources: SourceSummary[] }) {
         ]} />
         {link.state === 'verified' && <OperationForm key={link.entityId + ':' + link.revision} label="Replace identity link" onSubmit={async (values) => {
           const newKey = field(values, 'replacementKey');
-          const res = await api!.post<{ entityId: string; targetId: string; revision: number; state: string }>(
-            `/sources/${link.sourceId}/identity-links/${link.entityId}/replacements`,
-            { epochId: link.epochId, externalKey: newKey, sourceRef: field(values, 'sourceRef'), observedAt: field(values, 'observedAt') },
-            link.revision,
-          );
+          const res = await api!.post('/sources/{source}/identity-links/{entity}/replacements', {
+            path: { source: link.sourceId, entity: link.entityId }, version: link.revision,
+            body: { epochId: link.epochId, externalKey: newKey, sourceRef: field(values, 'sourceRef'), observedAt: field(values, 'observedAt') },
+          });
           setReplaced(`Replaced ${link.externalKey} with ${newKey} (revision ${res.revision}).`);
           setLink({ ...link, externalKey: newKey, entityId: res.entityId, targetId: res.targetId, revision: res.revision, state: res.state });
           api!.refresh();
@@ -145,7 +143,7 @@ export function LiveImportList() {
     let refreshedPublished = false;
     async function read() {
       try {
-        const result = await api!.get<ImportStatus>(`/imports/${encodeURIComponent(importId!)}`);
+        const result = await api!.get('/imports/{import}', { path: { import: importId! } });
         if (!active) return;
         setStatus(result);
         setError('');
@@ -169,7 +167,7 @@ export function LiveImportList() {
     try {
       if (pending) {
         try {
-          const recovered = await api!.receipt<{ importId: string }>('import_list', pending.key);
+          const recovered = await api!.receipt('import_list', pending.key);
           setPending(undefined);
           navigate(`/clerk/lists/import?id=${recovered.importId}`);
           return;
@@ -178,7 +176,7 @@ export function LiveImportList() {
         }
       }
       setPending(command);
-      const result = await api!.post<{ importId: string }>('/imports', command.body, undefined, command.key);
+      const result = await api!.post('/imports', { body: command.body, key: command.key });
       setPending(undefined);
       navigate(`/clerk/lists/import?id=${result.importId}`);
     } catch (failure) {

@@ -50,6 +50,7 @@ CHAPTERS = [
     ("api-recovery", "docs/api/recovery-and-export.md", "API: recovery and export"),
     ("api-site", "docs/api/site-administration.md", "API: site administration and email"),
     ("facility-setup", "docs/facility-setup.md", "Run a single facility"),
+    ("backup-restore", "docs/backup-restore.md", "Back up and restore a facility"),
     ("development", "DEVELOPMENT.md", "Developer workflow"),
     ("contributing", "CONTRIBUTING.md", "Contributing"),
     ("database", "db/README.md", "Database schema"),
@@ -95,7 +96,7 @@ def resolve_reference(link, attr, source, chapter_paths, anchors, links):
         anchors.add(key)
     elif target.is_file() and target.suffix == ".svg":
         link.set(attr, data_url("image/svg+xml", target.read_bytes()))
-    elif target.is_file() and target.suffix in {".py", ".sql", ".yaml"}:
+    elif target.is_file() and target.suffix in {".py", ".sql", ".yaml", ".example"}:
         # Keep the source bytes and filename when a reader downloads the example or contract.
         link.set(attr, data_url("text/plain;charset=utf-8", target.read_bytes()))
         link.set("download", target.name)

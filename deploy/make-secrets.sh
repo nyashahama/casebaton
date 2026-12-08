@@ -11,6 +11,12 @@ secret() { [ -s "secrets/$1" ] || head -c 32 /dev/urandom | base64 | tr -d '/+=\
 secret postgres_password
 secret owner_password
 secret app_password
+# libpq uses the same administrator login for database dumps and replication.
+{
+    printf '*:*:*:postgres:'
+    sed -e 's/\\/\\\\/g' -e 's/:/\\:/g' secrets/postgres_password
+    printf '\n'
+} > secrets/backup.pgpass
 printf '*:*:casebaton:casebaton_owner:%s\n' "$(cat secrets/owner_password)" > secrets/owner.pgpass
 printf '*:*:casebaton:casebaton_app:%s\n' "$(cat secrets/app_password)" > secrets/app.pgpass
 # Filled in by hand: the identity provider's client secret and the mail provider's password.

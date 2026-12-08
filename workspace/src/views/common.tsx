@@ -1,3 +1,4 @@
+import type { ApiResult } from '../data/api';
 import { CaseVerificationPanel, LiveTaskActions } from './task-actions';
 import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
@@ -352,8 +353,10 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
   );
 }
 
-type CreatedExport = { exportId: string; caseId: string; expiresAt: string; version: number; revoked?: boolean };
-type ExportContent = { exportId: string; caseId: string; expiresAt: string; procedure: string; side: string; priority: string; waitingSince: string; caseVersion: number };
+type ExportCreated = ApiResult<'post', '/cases/{case}/exports'>;
+type ExportRevoked = ApiResult<'post', '/exports/{export}/revocations'>;
+type CreatedExport = Omit<ExportCreated, 'version'> & { version: ExportCreated['version'] | ExportRevoked['version']; revoked?: boolean };
+type ExportContent = ApiResult<'get', '/exports/{export}'>;
 
 function RestrictedExportPanel({ caseId }: { caseId: string }) {
   const { api } = useStore();
@@ -364,7 +367,7 @@ function RestrictedExportPanel({ caseId }: { caseId: string }) {
   return <Section title="Restricted case export" note="Time-limited, audited export subject to site policy and retention rules.">
     <Card>
       <OperationForm label="Prepare restricted export" onSubmit={async (values) => {
-        const res = await api!.post<CreatedExport>(`/cases/${encodeURIComponent(caseId)}/exports`, { purpose: field(values, 'purpose') });
+        const res = await api!.post('/cases/{case}/exports', { path: { case: caseId }, body: { purpose: field(values, 'purpose') } });
         setCreated(res);
         setDetail(undefined);
       }}>
@@ -379,7 +382,7 @@ function RestrictedExportPanel({ caseId }: { caseId: string }) {
         {readOp.error && <Notice tone="risk">{readOp.error}</Notice>}
         <div className="actions">
           <Btn size="sm" disabled={readOp.busy} onClick={() => void readOp.run(async () => {
-            setDetail(await api!.get<ExportContent>(`/exports/${encodeURIComponent(created.exportId)}`));
+            setDetail(await api!.get('/exports/{export}', { path: { export: created.exportId } }));
           })}>{readOp.busy ? 'Reading…' : 'Read export'}</Btn>
         </div>
         {detail && <KV items={[
@@ -389,8 +392,7 @@ function RestrictedExportPanel({ caseId }: { caseId: string }) {
           ['Case version', String(detail.caseVersion)],
         ]} />}
         {!created.revoked && <OperationForm label="Revoke export" onSubmit={async (values) => {
-          const res = await api!.post<CreatedExport>(`/exports/${encodeURIComponent(created.exportId)}/revocations`,
-            { reason: field(values, 'reason') }, created.version);
+          const res = await api!.post('/exports/{export}/revocations', { path: { export: created.exportId }, body: { reason: field(values, 'reason') }, version: created.version });
           setCreated({ ...created, version: res.version, revoked: true });
           setDetail(undefined);
         }}>

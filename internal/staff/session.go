@@ -26,22 +26,22 @@ func csrfToken(token string) string { return hex.EncodeToString(core.Digest("sta
 func (s *server) login(w http.ResponseWriter, r *http.Request) {
 	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if kind != "application/json" {
-		sendError(w, core.Problem(415, "json_required"), r.Pattern)
+		sendError(w, core.Problem(415, "json_required"))
 		return
 	}
 	var input struct{ Username, Password string }
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
 	if dec.Decode(&input) != nil || dec.Decode(new(any)) != io.EOF {
-		sendError(w, core.Problem(400, "invalid_login"), r.Pattern)
+		sendError(w, core.Problem(400, "invalid_login"))
 		return
 	}
 	expected, ok := s.site.Accounts[input.Username]
 	if !ok || expected == "" || subtle.ConstantTimeCompare(core.Digest(input.Password), core.Digest(expected)) != 1 {
-		sendError(w, core.Problem(401, "invalid_login"), r.Pattern)
+		sendError(w, core.Problem(401, "invalid_login"))
 		return
 	}
 	if err := s.startSession(w, r, localIssuer, input.Username, time.Now().Add(8*time.Hour)); err != nil {
-		sendError(w, err, r.Pattern)
+		sendError(w, err)
 		return
 	}
 	writeReply(w, core.Reply{Body: map[string]string{"subject": input.Username}})
@@ -92,6 +92,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, issuer, su
 	if err := tx.Commit(); err != nil {
 		return err
 	}
+	recordStaff(w, staffID)
 	c := s.sessionCookie()
 	c.Value, c.MaxAge = token, lifetime
 	http.SetCookie(w, c)

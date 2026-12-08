@@ -14,7 +14,7 @@ separately.
 
 **Design v2.0: complete, build-verified, and pilot-qualification ready (Slice 0–3 contract).**
 Everything below is the agreed, zero-ambiguity engineering contract matching the shipped
-Go 1.26 backend, PostgreSQL 18 schema (`001`–`023`), React 19 role workspaces (`workspace/`
+Go 1.26 backend, PostgreSQL 18 schema (`001`–`024`), React 19 role workspaces (`workspace/`
 and `/staff`), static marketing site (`site/`), and single-host Docker Compose deployment
 (`deploy/`). Code that disagrees with the design is a bug in one of them; fix whichever is
 wrong, in the same pull request.
@@ -37,7 +37,7 @@ and machine-checked [openapi.yaml](openapi.yaml) (OpenAPI 3.1.0 covering all 77 
 
 | Artifact | Check |
 | --- | --- |
-| [db/migrations/001–023](../../db/README.md) + [grant_runtime.sql](../../db/grant_runtime.sql) + `db/tests/*.sql` | Applied to a disposable Unix-socket PostgreSQL 18.6 cluster as `casebaton_owner`, exercised as non-owner `casebaton_app`, race-tested with two live clients, dumped and restored with per-table SHA-256 verification (`tools/check_schema.py`, `tools/schema_races.py`, `make test`) |
+| [db/migrations/001–024](../../db/README.md) + [grant_runtime.sql](../../db/grant_runtime.sql) + `db/tests/*.sql` | Applied to a disposable Unix-socket PostgreSQL 18.6 cluster as `casebaton_owner`, exercised as non-owner `casebaton_app`, race-tested with two live clients, dumped and restored with per-table SHA-256 verification (`tools/check_schema.py`, `tools/schema_races.py`, `make test`) |
 | [tools/check_claims.py](../../tools/check_claims.py) | Two-client PostgreSQL 18 `btree_gist` overlap exclusion, person-claim uniqueness, forced RLS and unguarded negative control (`make test`) |
 | [tools/check_protocol.py](../../tools/check_protocol.py) | Exhaustive BFS exploration of the 20 reachable booking-protocol states proving zero unsafe second offers, plus two weakened negative controls (`make test`) |
 | `internal/staff/queries_test.go` | Extracts every SQL query across `internal/staff`, prepares each against the migrated PostgreSQL 18 schema as `casebaton_app`, and checks column scan counts (`make test-go`) |
@@ -113,7 +113,7 @@ and a gate before moving from shadow operation (`R0`) to supervised live moves (
 | 7 Test the riskiest assumption | [04-feasibility.md](04-feasibility.md) (§Site qualification spikes S1–S5); [11-operations.md](11-operations.md) (§Design checks) |
 | 8 Plan the first usable increment | [04-feasibility.md](04-feasibility.md) (§First usable increment, §Delivery slices) |
 | 9 Choose the architecture | [05-architecture.md](05-architecture.md) (§Components, §Decision records ADR-1..15); [16-web.md](16-web.md) |
-| 10 Design the data | [06-data.md](06-data.md), `db/migrations/001–023`, `db/grant_runtime.sql`, `db/tests/*.sql` |
+| 10 Design the data | [06-data.md](06-data.md), `db/migrations/001–024`, `db/grant_runtime.sql`, `db/tests/*.sql` |
 | 11 Design rules and algorithms | [07-rules.md](07-rules.md), [12-events.md](12-events.md), [14-domain.md](14-domain.md), [15-jobs.md](15-jobs.md) |
 | 12 Define the interfaces | [08-interfaces.md](08-interfaces.md), [openapi.yaml](openapi.yaml), [12-events.md](12-events.md), [16-web.md](16-web.md), [../api/README.md](../api/README.md) |
 | 13 Design the user interaction | [09-interaction.md](09-interaction.md), [17-frontend.md](17-frontend.md) |

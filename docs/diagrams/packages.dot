@@ -5,7 +5,7 @@ digraph Packages {
 
   cmd_staff   [label="cmd/casebaton-staff\nFlags, OIDC/DB checks, HTTP server, 3 worker loops", fillcolor="#f4f6f6", color="#393939"];
   cmd_migrate [label="cmd/casebaton-migrate\nCLI: up, provision, --version", fillcolor="#f4f6f6", color="#393939"];
-  migrate_pkg [label="internal/migrate + db/\nEmbedded 001–023 SQL, SHA-256 ledger", fillcolor="#eeeeee", color="#393939"];
+  migrate_pkg [label="internal/migrate + db/\nEmbedded 001–024 SQL, SHA-256 ledger", fillcolor="#eeeeee", color="#393939"];
 
   staff    [label="internal/staff\nroutes.go · server.go · session.go · facility_login.go · command_receipt.go", fillcolor="#1f2424", fontcolor="white", color="#1f2424", penwidth=2];
 

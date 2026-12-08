@@ -1,15 +1,14 @@
 // Duty roster, shift handover and priority reviews against the staff service.
 import { useCallback, useEffect, useState } from 'react';
-import type { WorkspaceAPI } from '../data/api';
+import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
 import type { PriorityDeparture } from '../data/operations';
 import { Link } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Notice, PageHead, Pill, Section, Segmented } from '../ui/ui';
 import { dateTime, useOperation } from './operation-ui';
 import { zonedInstant, zonedLocal } from '../data/zoned';
 
-type Holder = { dutyCode: string; staffId: string; name: string; until: string; assignedBy: string; assignedAt: string };
-type Handover = { revision: number; body: string; writtenBy: string; writtenAt: string };
-type Roster = { roster: Holder[]; handover: Handover | null; staff: { staffId: string; name: string }[]; dutyCodes: string[]; canManage: boolean };
+type Roster = ApiResult<'get', '/duty'>;
+type DutyCode = ApiBody<'/duty'>['dutyCode'];
 
 const dutyNames: Record<string, [string, string]> = {
   duty_coordinator: ['Duty coordinator', 'Overdue work escalates here'],
@@ -35,7 +34,7 @@ function shiftEnd(timeZone: string) {
 }
 
 export function LiveDuty({ api }: { api: WorkspaceAPI }) {
-  const read = useCallback(() => api.get<Roster>('/duty'), [api]);
+  const read = useCallback(() => api.get('/duty'), [api]);
   const { value: roster, error, reload } = useLoad(read);
   if (error) return <><PageHead title="Duty and handover" /><Notice tone="risk">{error}</Notice></>;
   if (!roster) return <><PageHead title="Duty and handover" /><p role="status">Loading the roster…</p></>;
@@ -60,7 +59,7 @@ export function LiveDuty({ api }: { api: WorkspaceAPI }) {
   );
 }
 
-function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: string; roster: Roster; onSaved: () => void }) {
+function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: DutyCode; roster: Roster; onSaved: () => void }) {
   const holder = roster.roster.find((h) => h.dutyCode === code);
   const [editing, setEditing] = useState(false);
   const [staffId, setStaffId] = useState(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
@@ -86,7 +85,7 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: stri
         </select>
         <input aria-label={`${label} until`} type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
         <Btn size="sm" variant="primary" disabled={busy || !staffId || !until} onClick={() => void run(async () => {
-          await api.post('/duty', { dutyCode: code, staffId, until: zonedInstant(until, api.session.timeZone) });
+          await api.post('/duty', { body: { dutyCode: code, staffId, until: zonedInstant(until, api.session.timeZone) } });
           setEditing(false);
           onSaved();
         })}>Save</Btn>
@@ -108,7 +107,7 @@ function HandoverEditor({ api, roster, onSaved }: { api: WorkspaceAPI; roster: R
           placeholder="What the next shift needs: uncertain moves, missing replies, people to call back." />
         <div className="actions">
           <Btn variant="primary" disabled={busy || body === (saved?.body ?? '')} onClick={() => void run(async () => {
-            await api.post('/handover', { body, baseRevision: saved?.revision ?? 0 });
+            await api.post('/handover', { body: { body, baseRevision: saved?.revision ?? 0 } });
             onSaved();
           })}>{busy ? 'Saving…' : 'Save handover note'}</Btn>
           <span className="muted small">{body.length} / 4000</span>
@@ -120,7 +119,7 @@ function HandoverEditor({ api, roster, onSaved }: { api: WorkspaceAPI; roster: R
 
 /** The latest handover, for a Today page. */
 export function HandoverCard({ api }: { api: WorkspaceAPI }) {
-  const read = useCallback(() => api.get<Roster>('/duty'), [api]);
+  const read = useCallback(() => api.get('/duty'), [api]);
   const { value } = useLoad(read);
   if (!value?.handover && !value?.roster.length) return null;
   return (
@@ -135,7 +134,7 @@ export function HandoverCard({ api }: { api: WorkspaceAPI }) {
 
 export function LiveReviews({ api, role }: { api: WorkspaceAPI; role: 'manager' | 'clerk' }) {
   const [filter, setFilter] = useState<'open' | 'all'>('open');
-  const read = useCallback(() => api.get<{ items: PriorityDeparture[]; canReview: boolean }>(`/priority-departures?state=${filter}`), [api, filter]);
+  const read = useCallback(() => api.get('/priority-departures', { query: { state: filter } }), [api, filter]);
   const { value, error, reload } = useLoad(read);
   const zone = api.session.timeZone;
   return (
@@ -175,7 +174,7 @@ function Decide({ api, departure, onSaved }: { api: WorkspaceAPI; departure: Pri
   const { busy, error, run } = useOperation();
   const mine = departure.requestedById === api.session.staffId;
   const decide = (decision: 'approved' | 'declined') => run(async () => {
-    await api.post(`/priority-departures/${departure.id}/decisions`, { decision, note }, departure.version);
+    await api.post('/priority-departures/{departure}/decisions', { path: { departure: departure.id }, body: { decision, note }, version: departure.version });
     onSaved();
   });
   if (mine) return <p className="muted small">You made this request. Another reviewer must decide.</p>;

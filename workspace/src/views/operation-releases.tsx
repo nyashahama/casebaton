@@ -27,7 +27,7 @@ export function LiveReleases() {
 
   async function recordFollowUp(release: ReleasedBooking) {
     try {
-      await api!.post(`/bookings/${release.bookingId}/release-follow-up`, { bookingObservationId: release.bookingObservationId });
+      await api!.post('/bookings/{booking}/release-follow-up', { path: { booking: release.bookingId }, body: { bookingObservationId: release.bookingObservationId } });
       done(`Follow-up recorded for ${release.caseLabel}.`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'The follow-up could not be recorded.');
@@ -68,11 +68,12 @@ export function LiveReleases() {
     </Section>
     <Modal open={!!approval} onClose={() => setApproval(undefined)} title="Approve staffed opening">
       {approval && <OperationForm label="Approve opening" onCancel={() => setApproval(undefined)} onSubmit={async (values) => {
-        await api!.post('/openings', {
+        if (!approval.followUpTaskId) throw new Error('Record the released patient’s follow-up before approving an opening.');
+        await api!.post('/openings', { body: {
           followUpTaskId: approval.followUpTaskId, bookingObservationId: approval.bookingObservationId,
           resourceCheckRef: field(values, 'resourceCheckRef'), observedAt: field(values, 'observedAt'),
           usableUntil: field(values, 'usableUntil'),
-        });
+        } });
         setApproval(undefined);
         done(`Staffed opening approved for ${approval.sessionRef}, ${dateTime(approval.startsAt, zone)}. The clerk can now offer it.`);
       }}>
@@ -85,7 +86,7 @@ export function LiveReleases() {
     </Modal>
     <Modal open={!!withdraw} onClose={() => setWithdraw(undefined)} title="Withdraw staffed opening">
       {withdraw && <OperationForm label="Withdraw opening" onCancel={() => setWithdraw(undefined)} onSubmit={async (values) => {
-        await api!.post(`/openings/${withdraw.openingId}/withdrawals`, { reason: field(values, 'reason') }, withdraw.version);
+        await api!.post('/openings/{opening}/withdrawals', { path: { opening: withdraw.openingId }, body: { reason: field(values, 'reason') }, version: withdraw.version });
         setWithdraw(undefined);
         done('Opening withdrawn.');
       }}>

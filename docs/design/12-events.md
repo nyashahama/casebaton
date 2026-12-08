@@ -110,6 +110,7 @@ Once `ended_at IS NOT NULL`, `keep_delivery_outcome` blocks any update or delete
 | `object_kind` | Resource kind passed to `withStaff(kind, ...)` (e.g., `case`, `booking_move`, `command_receipt`, `session_report`, `worklist`) |
 | `object_ref` | Target UUID, `'other_facility'` (cross-facility probe), or `hex(sha256(key))` for caller-supplied `Idempotency-Key` / `sessionId` so raw input never enters audit |
 | `outcome` | `'recorded'`, `'allowed'`, `'denied'` (`403`), `'unavailable'` (`404`), `'published'`, `'rejected'` |
+| `request_id` | Server-issued HTTP request ID shared with the response and service log. Older records and background events have a null value. |
 | `command_id` / `correlation_id` | Links directly to `command_receipt.id` for commands, or fresh UUID for reads/denials |
 
 **Separate-transaction denial auditing (`server.go:180-216`):** when a handler returns `403`

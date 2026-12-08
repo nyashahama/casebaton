@@ -1,22 +1,11 @@
+import type { ApiResult } from '../data/api';
 // Recovery gate management after a database restore (FR-13).
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from '../data/store';
 import { Btn, Card, Empty, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { field, OperationForm, Referenced, words, ZonedTime } from './operation-ui';
 
-type RecoveryReview = {
-  reviewId: string;
-  kind: string;
-  effectKey: string;
-  version: number;
-  resolved: boolean;
-};
-
-type RecoveryState = {
-  generation: number;
-  effectsFenced: boolean;
-  reviews: RecoveryReview[];
-};
+type RecoveryState = ApiResult<'get', '/recovery'>;
 
 export function LiveRecovery() {
   const { api } = useStore();
@@ -26,7 +15,7 @@ export function LiveRecovery() {
 
   const load = useCallback(() => {
     if (!api) return;
-    api.get<RecoveryState>('/recovery').then(
+    api.get('/recovery').then(
       (data) => { setState(data); setError(''); },
       (failure: unknown) => setError(failure instanceof Error ? failure.message : 'Recovery status could not be loaded.'),
     );
@@ -56,8 +45,7 @@ export function LiveRecovery() {
         <Section title="1. Scan external effect journal" note="Finds markers written at or after the common restore point, or missing locally.">
           <Card>
             <OperationForm label="Scan journal markers" onSubmit={async (values) => {
-              const res = await api.post<{ pendingReviews: number }>('/recovery/reviews',
-                { commonPoint: field(values, 'commonPoint') }, state.generation);
+              const res = await api.post('/recovery/reviews', { body: { commonPoint: field(values, 'commonPoint') }, version: state.generation });
               setStatus(`Journal scanned. ${res.pendingReviews} review(s) pending.`);
               load();
             }}>
@@ -75,8 +63,7 @@ export function LiveRecovery() {
                   ['Status', <Pill tone={review.resolved ? 'ok' : 'warn'}>{review.resolved ? 'Resolved' : 'Pending'}</Pill>],
                 ]} />
                 {!review.resolved && <OperationForm label="Record resolution" onSubmit={async (values) => {
-                  await api.post(`/recovery/reviews/${review.reviewId}/resolutions`,
-                    { dispositionRef: field(values, 'dispositionRef') }, review.version);
+                  await api.post('/recovery/reviews/{review}/resolutions', { path: { review: review.reviewId }, body: { dispositionRef: field(values, 'dispositionRef') }, version: review.version });
                   setStatus(`Resolved ${review.kind} marker ${review.effectKey.slice(0, 8)}.`);
                   load();
                 }}>
@@ -89,7 +76,7 @@ export function LiveRecovery() {
         <Section title="3. Release recovery fence" note="Available once all pending reviews and prior open intents are closed.">
           <Card>
             <OperationForm label="Release recovery fence" onSubmit={async (values) => {
-              await api.post('/recovery/releases', { sourceReviewRef: field(values, 'sourceReviewRef') }, state.generation);
+              await api.post('/recovery/releases', { body: { sourceReviewRef: field(values, 'sourceReviewRef') }, version: state.generation });
               setStatus('Recovery fence released. External effects are open again.');
               load();
             }}>

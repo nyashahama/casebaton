@@ -62,7 +62,7 @@ Links in messages use `CASEBATON_PUBLIC_ORIGIN`. A failed delivery is retried wi
 5. Run `docker compose -f deploy/compose.yaml run --rm setup` to migrate, apply the runtime grants and provision the site. Rerun it after each upgrade.
 6. Run `docker compose -f deploy/compose.yaml up -d --build` and open `https://<domain>/`.
 
-Back up `deploy/data/postgres` with PostgreSQL's own tools and keep `deploy/data/journal` on separately protected storage, as described above. Keep `deploy/.env` and `deploy/secrets` out of version control.
+Schedule encrypted PostgreSQL backups, archive WAL and rehearse a restore before enabling site effects. Keep the journal on independently protected storage. [Backup and restore runbook](backup-restore.md) Keep `deploy/.env` and `deploy/secrets` out of version control.
 
 ## Authorize supervised operation
 

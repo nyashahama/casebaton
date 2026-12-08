@@ -24,6 +24,13 @@ type Reply struct {
 }
 type Endpoint func(*http.Request, *sql.Tx, Actor) (Reply, error)
 
+// ErrorBody is the common envelope for API failures. Some workflows add recovery details.
+type ErrorBody struct {
+	Code string `json:"code"`
+}
+
+func (e ErrorBody) ProblemCode() string { return e.Code }
+
 type RequestError struct {
 	Status int
 	Code   string
@@ -32,13 +39,21 @@ type RequestError struct {
 func (e RequestError) Error() string        { return e.Code }
 func Problem(status int, code string) error { return RequestError{status, code} }
 
+type requestIDKey struct{}
+
+// WithRequestID supplies the server-generated ID to all audit writes in this request.
+func WithRequestID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
 // BeginFacility keeps the site on this transaction only, even when a pool reuses the connection.
 func BeginFacility(ctx context.Context, db *sql.DB, facilityID string) (*sql.Tx, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return nil, err
 	}
-	if _, err = tx.ExecContext(ctx, "SELECT set_config('app.facility',$1,true), set_config('search_path','casebaton,public',true)", facilityID); err != nil {
+	requestID, _ := ctx.Value(requestIDKey{}).(string)
+	if _, err = tx.ExecContext(ctx, "SELECT set_config('app.facility',$1,true), set_config('search_path','casebaton,public',true), set_config('app.request_id',$2,true)", facilityID, requestID); err != nil {
 		tx.Rollback()
 		return nil, err
 	}

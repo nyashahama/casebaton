@@ -1,17 +1,13 @@
 // Site administration against the staff service: members, roles, invitations and the audit log.
 // The service refuses changes to the administrator's own access, so those controls are hidden too.
 import { useCallback, useEffect, useState } from 'react';
-import type { WorkspaceAPI } from '../data/api';
+import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
 import { dateTime, useOperation } from './operation-ui';
 
-type MemberRole = { role: string; practiceId: string | null };
-type Member = {
-  staffId: string; subject: string; name: string | null; email: string | null; status: 'active' | 'suspended';
-  roles: MemberRole[]; capabilities: string[]; lastActive: string | null;
-};
-type Invitation = { id: string; email: string; name: string; role: string; practiceId: string | null; invitedAt: string; expiresAt: string };
-type Directory = { members: Member[]; invitations: Invitation[]; practices: { id: string; reference: string }[]; roles: string[]; selfId: string };
+type Directory = ApiResult<'get', '/members'>;
+type Member = Directory['members'][number];
+type AssignableRole = Directory['roles'][number];
 
 export const roleNames: Record<string, string> = {
   theatre_clerk: 'Theatre clerk', theatre_lead: 'Theatre manager', theatre_supervisor: 'Theatre supervisor',
@@ -27,7 +23,7 @@ function useDirectory(api: WorkspaceAPI) {
   const [directory, setDirectory] = useState<Directory>();
   const [error, setError] = useState('');
   const load = useCallback(() => {
-    api.get<Directory>('/members').then((value) => { setDirectory(value); setError(''); },
+    api.get('/members').then((value) => { setDirectory(value); setError(''); },
       (failure: unknown) => setError(failure instanceof Error ? failure.message : 'Members could not be loaded.'));
   }, [api]);
   useEffect(load, [load]);
@@ -39,8 +35,8 @@ export function LiveMembers({ api }: { api: WorkspaceAPI }) {
   const [editing, setEditing] = useState<Member | null>(null);
   const [inviting, setInviting] = useState(false);
   const { busy, error: actionError, run } = useOperation();
-  const act = (member: Member, body: Record<string, unknown>) => run(async () => {
-    await api.post(`/members/${member.staffId}/actions`, body);
+  const act = (member: Member, body: ApiBody<'/members/{staff}/actions'>) => run(async () => {
+    await api.post('/members/{staff}/actions', { path: { staff: member.staffId }, body });
     reload();
   });
   if (error) return <><PageHead title="Members" /><Notice tone="risk">{error}</Notice></>;
@@ -86,7 +82,7 @@ export function LiveMembers({ api }: { api: WorkspaceAPI }) {
           <div key={i.id} className="row">
             <span className="row-icon"><Icon name="inbox" size={14} /></span>
             <span className="row-main"><strong>{i.name} · {roleName(i.role)}</strong><small>{i.email} · expires {dateTime(i.expiresAt, api.session.timeZone)}</small></span>
-            <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await api.post(`/invitations/${i.id}/withdrawals`, {}); reload(); })}>Withdraw</Btn>
+            <Btn size="sm" variant="ghost" disabled={busy} onClick={() => void run(async () => { await api.post('/invitations/{invitation}/withdrawals', { path: { invitation: i.id }, body: {} }); reload(); })}>Withdraw</Btn>
           </div>
         ))}</div>
       </Section>}
@@ -103,12 +99,12 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
   const self = member.staffId === directory.selfId;
   const [name, setName] = useState(member.name ?? '');
   const [email, setEmail] = useState(member.email ?? '');
-  const [role, setRole] = useState('');
+  const [role, setRole] = useState<AssignableRole | ''>('');
   const [practice, setPractice] = useState(directory.practices[0]?.id ?? '');
   const [held, setHeld] = useState(() => member.roles);
   const [profileSaved, setProfileSaved] = useState(false);
   const { busy, error, run } = useOperation();
-  const send = (body: Record<string, unknown>) => api.post(`/members/${member.staffId}/actions`, body);
+  const send = (body: ApiBody<'/members/{staff}/actions'>) => api.post('/members/{staff}/actions', { path: { staff: member.staffId }, body });
   const heldCodes = [...new Set(held.map((r) => r.role))];
   const practiceLabel = (id: string | null) => id ? directory.practices.find((p) => p.id === id)?.reference ?? id.slice(0, 8) : null;
   return (
@@ -140,7 +136,7 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
           }) : <p className="muted small">No roles. This member can sign in but sees no workspace.</p>}</div>
           <div className="form-row">
             <Field label="Add a role">
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
+              <select value={role} onChange={(e) => setRole(directory.roles.find((value) => value === e.target.value) ?? '')}>
                 <option value="">Choose a role</option>
                 {directory.roles.filter((r) => !heldCodes.includes(r)).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
               </select>
@@ -151,6 +147,7 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
               </select>
             </Field>}
             <div className="field"><Btn disabled={busy || !role || (role === 'funding_liaison' && !practice)} onClick={() => void run(async () => {
+              if (!role) return;
               await send({ action: 'assign_role', role, ...(role === 'funding_liaison' && { practiceId: practice }) });
               setHeld([...held, { role, practiceId: role === 'funding_liaison' ? practice : null }]); setRole(''); onSaved();
             })}>Add role</Btn></div>
@@ -166,7 +163,7 @@ function ManageMember({ api, directory, member, onClose, onSaved }: {
 function InviteMember({ api, directory, onClose, onSaved }: { api: WorkspaceAPI; directory: Directory; onClose: () => void; onSaved: () => void }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState('theatre_clerk');
+  const [role, setRole] = useState<AssignableRole>('theatre_clerk');
   const [practice, setPractice] = useState(directory.practices[0]?.id ?? '');
   const [sent, setSent] = useState('');
   const { busy, error, run } = useOperation();
@@ -175,7 +172,7 @@ function InviteMember({ api, directory, onClose, onSaved }: { api: WorkspaceAPI;
     <Modal open onClose={onClose} title="Invite a member" sub="We email a sign-in link. Access starts when they sign in with this address through the hospital identity provider."
       footer={<><span className="grow" /><Btn variant="ghost" onClick={onClose}>{sent ? 'Done' : 'Cancel'}</Btn>
         {!sent && <Btn variant="primary" disabled={busy || !valid} onClick={() => void run(async () => {
-          await api.post('/invitations', { name: name.trim(), email: email.trim(), role, ...(role === 'funding_liaison' && { practiceId: practice }) });
+          await api.post('/invitations', { body: { name: name.trim(), email: email.trim(), role, ...(role === 'funding_liaison' && { practiceId: practice }) } });
           setSent(email.trim()); onSaved();
         })}>{busy ? 'Sending…' : 'Send invitation'}</Btn>}</>}>
       {error && <Notice tone="risk">{error}</Notice>}
@@ -186,7 +183,10 @@ function InviteMember({ api, directory, onClose, onSaved }: { api: WorkspaceAPI;
         </div>
         <div className="form-row">
           <Field label="Starting role">
-            <select value={role} onChange={(e) => setRole(e.target.value)}>
+            <select value={role} onChange={(e) => {
+              const chosen = directory.roles.find((value) => value === e.target.value);
+              if (chosen) setRole(chosen);
+            }}>
               {directory.roles.map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
             </select>
           </Field>
@@ -201,10 +201,7 @@ function InviteMember({ api, directory, onClose, onSaved }: { api: WorkspaceAPI;
   );
 }
 
-type AuditRow = {
-  id: string; occurredAt: string; staffId: string; subject: string; name: string | null;
-  purpose: string; action: string; objectKind: string; objectRef: string; outcome: string;
-};
+type AuditRow = ApiResult<'get', '/audit'>['items'][number];
 
 export function LiveAudit({ api }: { api: WorkspaceAPI }) {
   const [rows, setRows] = useState<AuditRow[]>([]);
@@ -213,7 +210,7 @@ export function LiveAudit({ api }: { api: WorkspaceAPI }) {
   const [who, setWho] = useState('all');
   const { busy, error, run } = useOperation();
   const page = useCallback((cursor: string | null) => run(async () => {
-    const result = await api.get<{ items: AuditRow[]; nextCursor: string | null }>(`/audit?limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+    const result = await api.get('/audit', { query: { limit: 100, cursor: cursor ?? undefined } });
     setRows((current) => cursor ? [...current, ...result.items] : result.items);
     setNext(result.nextCursor);
     setLoaded(true);

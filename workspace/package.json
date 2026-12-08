@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "generate:api": "tools/openapi/node_modules/.bin/openapi-typescript ../docs/design/openapi.yaml -o src/data/api.generated.d.ts",
+    "check:api": "tools/openapi/node_modules/.bin/openapi-typescript ../docs/design/openapi.yaml -o src/data/api.generated.d.ts --check"
   },
   "dependencies": {
     "react": "19.3.1",

@@ -1,4 +1,4 @@
-import type { WorkspaceAPI } from './api';
+import type { ApiBody, ApiResult, WorkspaceAPI } from './api';
 
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 
@@ -11,31 +11,12 @@ function recordId(value: string) {
   return value.trim().toLowerCase();
 }
 
-export function caseOutcomePath(id: string) {
-  return `/cases/${recordId(id)}/outcomes`;
+export function caseOutcomeParams(id: string) {
+  return { case: recordId(id) };
 }
 
-export type RegisterOutcomeEntry = {
-  registerEntryId?: string;
-  registerRevisionId: string;
-  revision: number;
-  epochId?: string;
-  operationRef: string;
-  sessionId: string;
-  bookingId?: string | null;
-  moveId?: string | null;
-  procedureCode: string;
-  side: string;
-  disposition: string;
-  happenedAt: string;
-};
-
-export type CaseOutcomes = {
-  caseId: string;
-  caseVersion: number;
-  register?: RegisterOutcomeEntry[];
-  finance?: Posting[];
-};
+export type CaseOutcomes = ApiResult<'get', '/cases/{case}/outcomes'>;
+export type RegisterOutcomeEntry = NonNullable<CaseOutcomes['register']>[number];
 
 type RegisterCorrection = {
   sourceObservationId: string;
@@ -44,18 +25,18 @@ type RegisterCorrection = {
   sessionId: string;
   procedureCode: string;
   side: string;
-  disposition: string;
+  disposition: Extract<ApiBody<'/cases/{case}/outcomes'>, { kind: 'register' }>['register']['disposition'];
   happenedAt: string;
 };
 
 export async function recordRegisterCorrection(api: WorkspaceAPI, outcome: CaseOutcomes, prior: RegisterOutcomeEntry, change: RegisterCorrection) {
   const reassigning = change.caseId !== outcome.caseId;
   if (reassigning && !change.caseCorrectionRef) throw new Error('Enter the approved case correction reference.');
-  const targetPath = caseOutcomePath(change.caseId);
-  const target = reassigning ? await api.get<CaseOutcomes>(targetPath) : outcome;
+  const targetParams = caseOutcomeParams(change.caseId);
+  const target = reassigning ? await api.get('/cases/{case}/outcomes', { path: targetParams }) : outcome;
   const sessionId = change.sessionId || prior.sessionId;
   const keepLinks = !reassigning && sessionId === prior.sessionId;
-  return api.post(targetPath, {
+  return api.post('/cases/{case}/outcomes', { path: targetParams, body: {
     kind: 'register',
     register: {
       operationRef: prior.operationRef,
@@ -70,19 +51,10 @@ export async function recordRegisterCorrection(api: WorkspaceAPI, outcome: CaseO
       disposition: change.disposition,
       happenedAt: change.happenedAt,
     },
-  }, target.caseVersion);
+  }, version: target.caseVersion });
 }
 
-export type Posting = {
-  postingId: string;
-  postingRef: string;
-  kind: string;
-  currency: string;
-  amountMinor: number;
-  postedOn: string;
-  settledOn: string | null;
-  reversesPostingId?: string | null;
-};
+export type Posting = NonNullable<CaseOutcomes['finance']>[number];
 
 export function remainingPostingMinor(posting: Posting, ledger: Posting[]) {
   if (posting.kind === 'reversal' || !Number.isSafeInteger(posting.amountMinor)) return 0;
@@ -149,10 +121,10 @@ export function recordCollection(api: WorkspaceAPI, outcome: CaseOutcomes, input
 
 export function recordFinancePosting(api: WorkspaceAPI, outcome: CaseOutcomes, input: CollectionInput & { kind: FinancePostingKind }) {
   const { amount, ...finance } = input;
-  return api.post(caseOutcomePath(outcome.caseId), {
+  return api.post('/cases/{case}/outcomes', { path: caseOutcomeParams(outcome.caseId), body: {
     kind: 'finance',
     finance: { ...finance, sourceObservationId: recordId(finance.sourceObservationId), amountMinor: minorUnits(amount, finance.currency) },
-  }, outcome.caseVersion);
+  }, version: outcome.caseVersion });
 }
 
 type ReversalInput = Omit<CollectionInput, 'currency'> & { posting: Posting };
@@ -162,7 +134,7 @@ export function recordReversal(api: WorkspaceAPI, outcome: CaseOutcomes, input: 
   const remaining = remainingPostingMinor(posting, outcome.finance ?? []);
   const reversal = minorUnits(amount, posting.currency);
   if (reversal > remaining) throw new Error('The reversal amount cannot exceed the remaining posting balance.');
-  return api.post(caseOutcomePath(outcome.caseId), {
+  return api.post('/cases/{case}/outcomes', { path: caseOutcomeParams(outcome.caseId), body: {
     kind: 'finance',
     finance: {
       ...finance,
@@ -172,95 +144,47 @@ export function recordReversal(api: WorkspaceAPI, outcome: CaseOutcomes, input: 
       amountMinor: -reversal,
       reversesPostingId: recordId(posting.postingId),
     },
-  }, outcome.caseVersion);
+  }, version: outcome.caseVersion });
 }
 
 type SettlementInput = { postingId: string; sourceObservationId: string; settledOn: string };
 
 export function recordSettlement(api: WorkspaceAPI, outcome: CaseOutcomes, input: SettlementInput) {
-  return api.post(caseOutcomePath(outcome.caseId), {
+  return api.post('/cases/{case}/outcomes', { path: caseOutcomeParams(outcome.caseId), body: {
     kind: 'finance_settlement',
     financeSettlement: { ...input, sourceObservationId: recordId(input.sourceObservationId) },
-  }, outcome.caseVersion);
+  }, version: outcome.caseVersion });
 }
 
-export type FormerSlot = {
-  slotRevisionId: string;
-  endpointKind: 'origin' | 'destination';
-  disposition: string;
-  revision: number;
-};
+export type SlotDispositions = ApiResult<'get', '/moves/{move}/slot-dispositions'>;
 
-type SlotChoices = {
-  formerSlot: { sessionRef?: string; start?: string; end?: string; waitingListRef?: string } | null;
-  openings: { openingId: string; state: string; approvedAt: string }[];
-  completions: { registerRevisionId: string; happenedAt: string }[];
-};
-
-export type SlotDispositions = {
-  moveId: string;
-  version: number;
-  items: FormerSlot[];
-  hasOriginSlot?: boolean;
-  hasDestinationSlot?: boolean;
-  choices?: SlotChoices;
-  destinationChoices?: SlotChoices;
-};
-
-export function slotDispositionPath(id: string) {
-  return `/moves/${recordId(id)}/slot-dispositions`;
+export function slotDispositionParams(id: string) {
+  return { move: recordId(id) };
 }
 
-type DispositionInput = {
-  disposition: string;
-  sourceObservationId: string;
-  endpointKind?: 'origin' | 'destination';
-  successorOpeningId?: string;
-  registerRevisionId?: string;
-};
+type DispositionInput = Omit<ApiBody<'/moves/{move}/slot-dispositions'>, 'endpointKind' | 'previousRevisionId'> & { endpointKind?: 'origin' | 'destination' };
 
 export function recordFormerSlot(api: WorkspaceAPI, move: SlotDispositions, input: DispositionInput) {
   const endpointKind = input.endpointKind ?? 'origin';
   const previousRevisionId = move.items.find((item) => item.endpointKind === endpointKind)?.slotRevisionId;
-  return api.post(slotDispositionPath(move.moveId), {
+  return api.post('/moves/{move}/slot-dispositions', { path: slotDispositionParams(move.moveId), body: {
     ...input,
     sourceObservationId: recordId(input.sourceObservationId),
     endpointKind,
     previousRevisionId,
-  }, move.version);
+  }, version: move.version });
 }
 
-export type ReportCohort = {
-  cohortId: string;
-  cohortKey: string;
-  definitionRef: string;
-  windowStart: string;
-  windowEndExclusive: string;
-  analysisCutoff: string;
-  latestRunId: string | null;
-  latestRevision: number | null;
-  latestSourceAsOf: string | null;
-};
-
-export type ReportMeasure = { metric: string; unit: string } & (
-  { suppressed: true } |
-  { suppressed: false; numerator: string | null; denominator: string | null; excludedCount: number; missingCount: number }
-);
-
-export type SessionReport = {
-  revision: number;
-  analysisCutoff: string;
-  sourceAsOf: string;
-  measures: ReportMeasure[];
-};
-
-type CohortPage = { cohorts: ReportCohort[]; nextAfter: string | null };
+type CohortPage = ApiResult<'get', '/reports/cohorts'>;
+export type ReportCohort = CohortPage['cohorts'][number];
+export type SessionReport = ApiResult<'get', '/reports/sessions'>;
+export type ReportMeasure = SessionReport['measures'][number];
 
 export async function readCohorts(api: WorkspaceAPI) {
   const cohorts: ReportCohort[] = [];
   let after: string | null = null;
   do {
-    const page: CohortPage = await api.get(after ? `/reports/cohorts?after=${encodeURIComponent(after)}` : '/reports/cohorts');
+    const page: CohortPage = await api.get('/reports/cohorts', { query: { after: after ?? undefined } });
     cohorts.push(...page.cohorts);
     after = page.nextAfter;
   } while (after);

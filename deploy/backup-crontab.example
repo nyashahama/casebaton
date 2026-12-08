@@ -1,0 +1,11 @@
+# Install for the backup operator after the first successful base, WAL and logical backups.
+# Substitute paths for this installation. The private environment file and lock files live outside the checkout.
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Off-server delivery of complete segments. PostgreSQL switches active WAL after 60 seconds.
+*/5 * * * * . /etc/casebaton/backup.env && flock -w 120 /var/lib/casebaton-backup/wal.lock /opt/casebaton/deploy/backup.sh wal
+# Nightly full backups share a lock. WAL uploads continue while either backup runs.
+12 0 * * * . /etc/casebaton/backup.env && flock -w 120 /var/lib/casebaton-backup/full.lock /opt/casebaton/deploy/backup.sh logical
+# New physical recovery base each night.
+7 2 * * * . /etc/casebaton/backup.env && flock -w 120 /var/lib/casebaton-backup/full.lock /opt/casebaton/deploy/backup.sh base

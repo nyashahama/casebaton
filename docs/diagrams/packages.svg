@@ -88,7 +88,7 @@
 <title>migrate_pkg</title>
 <path fill="#eeeeee" stroke="#393939" d="M1196.8,-362.12C1196.8,-362.12 969.88,-362.12 969.88,-362.12 963.88,-362.12 957.88,-356.12 957.88,-350.12 957.88,-350.12 957.88,-329.84 957.88,-329.84 957.88,-323.84 963.88,-317.84 969.88,-317.84 969.88,-317.84 1196.8,-317.84 1196.8,-317.84 1202.8,-317.84 1208.8,-323.84 1208.8,-329.84 1208.8,-329.84 1208.8,-350.12 1208.8,-350.12 1208.8,-356.12 1202.8,-362.12 1196.8,-362.12"/>
 <text xml:space="preserve" text-anchor="middle" x="1083.34" y="-343.03" font-family="DejaVu Sans" font-size="11.00" fill="#191919">internal/migrate + db/</text>
-<text xml:space="preserve" text-anchor="middle" x="1083.34" y="-329.53" font-family="DejaVu Sans" font-size="11.00" fill="#191919">Embedded 001–023 SQL, SHA&#45;256 ledger</text>
+<text xml:space="preserve" text-anchor="middle" x="1083.34" y="-329.53" font-family="DejaVu Sans" font-size="11.00" fill="#191919">Embedded 001–024 SQL, SHA&#45;256 ledger</text>
 </g>
 <!-- cmd_migrate&#45;&gt;migrate_pkg -->
 <g id="edge1" class="edge">

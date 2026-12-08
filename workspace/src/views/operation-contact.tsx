@@ -3,7 +3,7 @@ import { canOperate, recordContactOutcome, type ContactDetail } from '../data/op
 import { useStore } from '../data/store';
 import { useSearch } from '../router';
 import { Card, Empty, Field, Icon, KV, Notice, PageHead, Pill } from '../ui/ui';
-import { dateTime, field, OperationForm, Referenced, sentence } from './operation-ui';
+import { dateTime, field, fieldChoice, OperationForm, Referenced, sentence } from './operation-ui';
 
 export function LiveCalls() {
   const { api, state } = useStore();
@@ -30,18 +30,18 @@ export function LiveCalls() {
 
 export function ContactPanel({ id }: { id: string }) {
   const { api, state } = useStore();
-  const path = `/moves/${encodeURIComponent(id)}/patient-contact`;
+  const path = '/moves/{move}/patient-contact';
   const [contact, setContact] = useState<ContactDetail>();
   const [error, setError] = useState('');
   useEffect(() => {
     let current = true;
-    void api!.get<ContactDetail>(path).then((value) => {
+    void api!.get(path, { path: { move: id } }).then((value) => {
       if (current) setContact(value);
     }, (failure: unknown) => {
       if (current) setError(failure instanceof Error ? failure.message : 'The contact record could not be loaded.');
     });
     return () => { current = false; };
-  }, [api, path]);
+  }, [api, id]);
   const instruction = contact?.instruction;
   useEffect(() => {
     if (!instruction) return;
@@ -54,10 +54,11 @@ export function ContactPanel({ id }: { id: string }) {
   }, [instruction]);
   if (error) return <Notice tone="risk">{error}</Notice>;
   if (!contact) return <p role="status">Loading contact record…</p>;
+  const { bookingId, bookingObservationId, permissionId, attemptId } = contact;
   const canAuthorise = contact.contactStatus === 'ready_for_verification' && canOperate(api!, 'authorise_patient_contact');
   const final = contact.outcome === 'delivered' || contact.outcome === 'cancelled';
   const ownsAttempt = !contact.attemptOwnerStaffId || contact.attemptOwnerStaffId === api!.session.staffId || canOperate(api!, 'supervise_patient_contact');
-  const canRecord = contact.attemptId && !final && canOperate(api!, 'record_patient_contact') && ownsAttempt;
+  const canRecord = !final && canOperate(api!, 'record_patient_contact') && ownsAttempt;
   const zone = api!.session.timeZone;
   return <Card className="call">
     <div className="call-head">
@@ -68,12 +69,15 @@ export function ContactPanel({ id }: { id: string }) {
     {contact.nextReviewAt && <Notice tone="info">Next contact review {dateTime(contact.nextReviewAt, zone)}.</Notice>}
     {contact.contactStatus === 'verify_contact_record' && <Notice tone="warn">Check the hospital contact record before making another attempt.</Notice>}
     {canAuthorise && contact.channel && <KV items={[['Channel to verify', sentence(contact.channel)]]} />}
-    {canAuthorise && <OperationForm label="Authorise contact" onSubmit={async (values) => {
-      const result = await api!.post<ContactDetail>(path, {
-        bookingId: contact.bookingId, bookingObservationId: contact.bookingObservationId, permissionId: contact.permissionId,
-        recipientRef: field(values, 'recipientRef'), recipientAuthorityRef: field(values, 'recipientAuthorityRef'),
-        verifiedChannelRef: field(values, 'verifiedChannelRef'),
-      }, contact.version);
+    {canAuthorise && bookingId && bookingObservationId && permissionId && <OperationForm label="Authorise contact" onSubmit={async (values) => {
+      const result = await api!.post(path, {
+        path: { move: id }, version: contact.version,
+        body: {
+          bookingId, bookingObservationId, permissionId,
+          recipientRef: field(values, 'recipientRef'), recipientAuthorityRef: field(values, 'recipientAuthorityRef'),
+          verifiedChannelRef: field(values, 'verifiedChannelRef'),
+        },
+      });
       setContact(result);
     }}>
       <Referenced label="Verified recipient reference" name="recipientRef" />
@@ -87,11 +91,15 @@ export function ContactPanel({ id }: { id: string }) {
       ['Use by', dateTime(contact.instruction.usableUntil, zone)],
     ]} />}
     {contact.outcome && <Notice tone={final ? 'ok' : 'info'}>Recorded outcome · {sentence(contact.outcome)}</Notice>}
-    {contact.attemptId && !final && !ownsAttempt && <Notice tone="info">Another staff member owns this attempt. Only that staff member or a supervisor can record its outcome.</Notice>}
-    {canRecord && <OperationForm label="Record contact outcome" onSubmit={async (values) => {
-      const result = await api!.post<ContactDetail>(`${path}/${contact.attemptId}/outcomes`, {
-        outcome: field(values, 'outcome'), resultRef: field(values, 'resultRef'),
-      }, contact.version);
+    {attemptId && !final && !ownsAttempt && <Notice tone="info">Another staff member owns this attempt. Only that staff member or a supervisor can record its outcome.</Notice>}
+    {attemptId && canRecord && <OperationForm label="Record contact outcome" onSubmit={async (values) => {
+      const result = await api!.post('/moves/{move}/patient-contact/{attempt}/outcomes', {
+        path: { move: id, attempt: attemptId }, version: contact.version,
+        body: {
+          outcome: fieldChoice(values, 'outcome', ['delivered', 'cancelled', 'not_reached', 'wrong_recipient', 'ambiguous']),
+          resultRef: field(values, 'resultRef'),
+        },
+      });
       setContact(recordContactOutcome(contact, result));
       api!.refresh();
     }}>
