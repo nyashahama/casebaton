@@ -7881,7 +7881,7 @@ make test
 then <code>make test-api</code> to check them against the staff handlers. The generator has its
 own locked development dependencies because its compiler version differs from the
 workspace compiler. The application ships the compiled client.</p>
-<p>Every pull request runs <code>make setup</code> and <code>make test</code> in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is <code>.github/workflows/test.yml</code>.</p>
+<p>Every pull request runs <code>make setup</code>, <code>make test</code> and <code>make test-staff-browser</code> in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is <code>.github/workflows/test.yml</code>.</p>
 <h3 id="development--run-the-staff-rehearsal">Run the staff rehearsal</h3>
 <p>Run <code>make setup</code> and <code>make staff</code>. Open <code>http://127.0.0.1:8090/</code>. In a second terminal run <code>make staff-accounts</code> for the passwords. Sign in as <code>clerk</code>. This local sign-in works only on a loopback address against the separate <code>casebaton_rehearsal</code> database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run <code>make staff STAFF_PORT=8091</code>.</p>
 <p>The rehearsal has one account for each workspace: <code>clerk</code>, <code>liaison</code>, <code>booker</code>, <code>supervisor</code>, <code>manager</code>, <code>surgeon</code>, <code>anaesthetist</code>, <code>pharmacy</code>, <code>finance</code> and <code>admin</code>. Staff email, such as an invitation sent from <strong>Members</strong>, is written to <code>.casebaton/mail/</code> as <code>.eml</code> files instead of being sent.</p>

@@ -45,7 +45,7 @@ then `make test-api` to check them against the staff handlers. The generator has
 own locked development dependencies because its compiler version differs from the
 workspace compiler. The application ships the compiled client.
 
-Every pull request runs `make setup` and `make test` in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is `.github/workflows/test.yml`.
+Every pull request runs `make setup`, `make test` and `make test-staff-browser` in GitHub Actions, inside Ubuntu 26.04 with the versions below. The workflow is `.github/workflows/test.yml`.
 
 ## Run the staff rehearsal
 

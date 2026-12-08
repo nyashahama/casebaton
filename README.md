@@ -50,7 +50,7 @@ casebaton-migrate (Go) ── applies db/migrations and provisions a facility
 | `site/` | Static marketing site. [Site guide](site/README.md) |
 | `tools/` | Python scripts for the local database, checks and handbook |
 | `docs/` | Design, API reference, operations and the generated handbook |
-| `.github/workflows/` | CI: `make setup` and `make test` on the reference platform for every pull request |
+| `.github/workflows/` | CI: `make setup`, `make test` and the Chrome workflow suite on the reference platform for every pull request |
 
 ## Documentation
 

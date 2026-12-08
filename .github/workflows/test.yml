@@ -3,6 +3,7 @@
 # The job runs inside Ubuntu 26.04, whose packages match the pinned PostgreSQL, Python,
 # Graphviz and font versions in DEVELOPMENT.md. PostgreSQL refuses to run as root, so the
 # checks run as an unprivileged user, exactly as `make setup` and `make test` run locally.
+# The browser suite then drives every role's workspace in Google Chrome.
 name: test
 
 on:
@@ -31,8 +32,15 @@ jobs:
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
             ca-certificates git make python3 python3.14-venv postgresql-18 postgresql-client-18 \
-            graphviz fontconfig fonts-dejavu-core
+            graphviz fontconfig fonts-dejavu-core curl
           useradd --create-home ci
+
+      # The browser suite needs Chrome. Ubuntu packages Chromium only as a snap, which a container can't run.
+      - name: Install Google Chrome
+        run: |
+          curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends /tmp/chrome.deb
+          google-chrome --version
 
       - uses: actions/checkout@v4
 
@@ -52,4 +60,4 @@ jobs:
         run: |
           chown -R ci "$GITHUB_WORKSPACE"
           runuser -u ci -- env PATH="$PATH" HOME=/home/ci THEATRE_PG_BIN="$THEATRE_PG_BIN" \
-            sh -c 'git config --global --add safe.directory "$PWD" && make setup && make test'
+            sh -c 'git config --global --add safe.directory "$PWD" && make setup && make test && make test-staff-browser'
