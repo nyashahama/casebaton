@@ -173,9 +173,14 @@ func expireOffers(ctx context.Context, db *sql.DB, site string) {
 	for ctx.Err() == nil {
 		sweep, cancel := context.WithTimeout(ctx, 5*time.Second)
 		_, err := offers.ExpireDueOffers(sweep, db, site)
-		cancel()
 		if err != nil && ctx.Err() == nil {
 			logWorkerError(ctx, "offer_expiry", site, err)
+		}
+		// Expire offers first, so an opening whose last offer just lapsed can close in the same sweep.
+		_, err = offers.WithdrawLapsedOpenings(sweep, db, site)
+		cancel()
+		if err != nil && ctx.Err() == nil {
+			logWorkerError(ctx, "opening_lapse", site, err)
 		}
 		select {
 		case <-ctx.Done():
