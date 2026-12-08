@@ -642,3 +642,9 @@ a.slot-case:hover { text-decoration: underline; text-decoration-color: var(--ink
 
 /* A section inside a form starts a new group: give it room from the fields above. */
 .form .sec + .sec, .form > * + .sec { margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+
+/* The next page is loading. The current page stays on screen until it is ready. */
+.route-progress { position: fixed; inset: 0 0 auto; height: 2px; z-index: 100; overflow: hidden; pointer-events: none; }
+.route-progress::after { content: ''; position: absolute; inset: 0; width: 40%; background: var(--signal); animation: route-progress 1.1s ease-in-out infinite; }
+@keyframes route-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .route-progress::after { animation: none; width: 100%; opacity: 0.6; } }

@@ -44,6 +44,22 @@ async function signIn(username, width = 1280) {
   return page;
 }
 
+// Moving between pages keeps the current page on screen until the next one has loaded.
+async function assertPagesStayOnScreen(page, paths) {
+  await page.waitForFunction(() => document.querySelector('main h1') && !document.querySelector('main')?.innerText.includes('Loading workspace'));
+  await page.evaluate(() => {
+    window.__blanked = [];
+    new MutationObserver(() => {
+      if (document.querySelector('main')?.innerText.includes('Loading workspace')) window.__blanked.push(location.pathname);
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  });
+  for (const path of paths) {
+    await page.locator(`a[href="${path}"]`).first().click();
+    await page.waitForFunction((to) => location.pathname === to && !document.querySelector('.route-progress'), path);
+  }
+  assert.deepEqual(await page.evaluate(() => window.__blanked), [], 'A page change blanked the workspace while loading.');
+}
+
 async function closePage(page) {
   assert.deepEqual(page._pageErrors, [], `Unhandled page errors: ${page._pageErrors.join('; ')}`);
   await page.context().close();
@@ -286,6 +302,7 @@ try {
 
   // 3. FR-01 invalid row rejection + missing-booking detection (rev 9) + explicit release publication (rev 10 cancelling W1 on S11)
   const clerk = await signIn('clerk', 1280);
+  await assertPagesStayOnScreen(clerk, ['/clerk/worklist', '/clerk/lists', '/clerk/moves', '/clerk']);
   await clerk.goto(origin + '/clerk/lists/import');
   await clerk.getByLabel('Manifest (JSON)').setInputFiles(files + '/revision-8/manifest.json');
   await clerk.getByLabel('Roster (CSV)').setInputFiles(files + '/revision-8/roster.csv');

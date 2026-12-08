@@ -7,8 +7,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ApiError, readSession, signInRequest, signOutRequest, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
 import { emptyState, loadWorkspace } from './live';
 import { loadOperations } from './operations';
-import { roles, useRoute } from '../roles';
-import { navigate } from '../router';
+import { roleOf, roles, useRoute } from '../roles';
+import { deferPages, navigate, showPage, useAddress } from '../router';
 import { initialState, person } from './seed';
 import { dayLabel, time, dayTime } from './time';
 import type {
@@ -427,14 +427,22 @@ type Store = ReturnType<typeof useDemoStore> & {
     ended: boolean;
     error?: string;
     loadError?: string;
+    /** The next page is loading while the current one stays on screen. */
+    navigating: boolean;
     retry(): void;
     signIn(username: string, password: string): Promise<void>;
     signOut(): Promise<void>;
   };
 };
 
+// Keep the current page on screen until the next address has loaded. Called once, before render.
+if (__LIVE_WORKSPACE__) deferPages();
+
 function useLiveStore(): Store {
-  const { role, path } = useRoute();
+  // Load the address in the browser bar. The page on screen moves to it once its records arrive.
+  const path = useAddress();
+  const role = roleOf(path);
+  const shown = useRoute().path;
   const [session, setSession] = useState<LiveSession>();
   const [signInUrl, setSignInUrl] = useState<string>();
   const [pending, setPending] = useState(true);
@@ -493,22 +501,37 @@ function useLiveStore(): Store {
   }, [recoverSession, refresh]);
 
   useEffect(() => {
-    if (!api || !role || !api.session.roles.includes(role)) return;
+    // Nothing to load: sign-in, a signed-out address or a workspace this person doesn't hold.
+    if (!api || !role || !api.session.roles.includes(role)) {
+      showPage();
+      return;
+    }
     let current = true;
-    setLoadError(undefined);
     const rest = path.split('/').slice(2).filter(Boolean);
     Promise.all([loadWorkspace(api, role, rest), loadOperations(api, role, rest)]).then(
-      ([state, operations]) => { if (current) setLoaded({ path, state: { ...state, ...operations } }); },
+      ([state, operations]) => {
+        if (!current) return;
+        setLoadError(undefined);
+        setLoaded({ path, state: { ...state, ...operations } });
+        showPage();
+      },
       (failure: unknown) => {
         if (!current) return;
         setLoaded(undefined);
         setLoadError(failure instanceof Error ? failure.message : 'The workspace could not be loaded.');
+        showPage();
       },
     );
     return () => { current = false; };
   }, [api, path, role, revision]);
 
-  const state = loaded?.path === path && loaded.state.meId === session?.staffId ? loaded.state : emptyState();
+  // The page and its records switch in two updates that can render in either order. Keep the
+  // records that last matched the page on screen, so a page never renders another page's records
+  // and never falls back to empty in between.
+  const onScreen = useRef<{ path: string; state: State }>(undefined);
+  if (loaded?.path === shown && loaded.state.meId === session?.staffId) onScreen.current = loaded;
+  if (!session) onScreen.current = undefined;
+  const state = onScreen.current?.path === shown ? onScreen.current.state : emptyState();
   const unavailable = () => toast('This action is unavailable in the staff service.', 'warn');
   const act: Store['act'] = {
     signIn: unavailable, reset: unavailable, setTaskState: unavailable, reassign: unavailable,
@@ -527,7 +550,7 @@ function useLiveStore(): Store {
     role: role ?? session?.roles[0] ?? 'clerk', title: role ? roles[role].label : '',
   };
   return { state, act, me, toasts, api, live: {
-    session, signInUrl, pending, ended, error, loadError, retry: () => session ? refresh() : void recoverSession(),
+    session, signInUrl, pending, ended, error, loadError, navigating: path !== shown, retry: () => session ? refresh() : void recoverSession(),
     async signIn(username, password) {
       await signInRequest({ username, password });
       await recoverSession();
