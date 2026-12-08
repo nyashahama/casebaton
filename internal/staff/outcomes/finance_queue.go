@@ -13,7 +13,8 @@ import (
 // The finance queue lists what needs finance work, so a reviewer does not have to
 // know record IDs: register outcomes and their ledger state, completed moves whose
 // former slots still need a disposition, and open finance queries. It returns IDs,
-// references and amounts only. Finance has no clinical access.
+// references and amounts only. Finance has no clinical access. Each item names its case
+// by the hospital's waiting-list reference, the administrative key finance reconciles against.
 
 const (
 	ManageFinanceQuery   = "manage_finance_query"
@@ -23,6 +24,7 @@ const (
 
 type registerItem struct {
 	CaseID         string     `json:"caseId"`
+	CaseRef        string     `json:"caseRef"`
 	OperationRef   string     `json:"operationRef"`
 	LinkedAt       time.Time  `json:"linkedAt"`
 	Collections    int        `json:"collections"`
@@ -36,6 +38,7 @@ type registerItem struct {
 type slotItem struct {
 	MoveID             string    `json:"moveId"`
 	CaseID             string    `json:"caseId"`
+	CaseRef            string    `json:"caseRef"`
 	VerifiedAt         time.Time `json:"verifiedAt"`
 	HasOriginSlot      bool      `json:"hasOriginSlot"`
 	HasDestinationSlot bool      `json:"hasDestinationSlot"`
@@ -46,6 +49,7 @@ type slotItem struct {
 type financeQuery struct {
 	ID         string     `json:"id"`
 	CaseID     string     `json:"caseId"`
+	CaseRef    string     `json:"caseRef"`
 	Question   string     `json:"question"`
 	RaisedBy   string     `json:"raisedBy"`
 	RaisedAt   time.Time  `json:"raisedAt"`
@@ -76,7 +80,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 	if canPost {
 		// Each case's latest non-voided register entry with its collections. Reversals of collections reduce the collected total.
 		rows, err := tx.QueryContext(ctx, `
-			SELECT r.case_id,e.operation_ref,e.linked_at,
+			SELECT r.case_id,c.waiting_list_ref,e.operation_ref,e.linked_at,
 			       fin.collections,fin.settled,fin.currency,fin.collected_minor,fin.last_posted_on,
 			       (SELECT count(*) FROM finance_query q WHERE (q.facility_id,q.case_id)=(r.facility_id,r.case_id) AND q.answered_at IS NULL)
 			FROM operative_register_entry e
@@ -86,6 +90,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 				WHERE (rev.facility_id,rev.register_entry_id)=(e.facility_id,e.id)
 				ORDER BY rev.revision DESC LIMIT 1
 			) r ON true
+			JOIN operative_case c ON (c.facility_id,c.id)=(r.facility_id,r.case_id)
 			LEFT JOIN LATERAL (
 				SELECT count(p.id) FILTER (WHERE p.kind='collection' AND coalesce(b.remaining_minor,p.amount_minor)>0) AS collections,
                        count(p.id) FILTER (WHERE p.kind='collection' AND coalesce(b.remaining_minor,p.amount_minor)>0
@@ -110,7 +115,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 		defer rows.Close()
 		for rows.Next() {
 			var item registerItem
-			if err := rows.Scan(&item.CaseID, &item.OperationRef, &item.LinkedAt, &item.Collections, &item.Settled,
+			if err := rows.Scan(&item.CaseID, &item.CaseRef, &item.OperationRef, &item.LinkedAt, &item.Collections, &item.Settled,
 				&item.Currency, &item.CollectedMinor, &item.LastPostedOn, &item.OpenQueries); err != nil {
 				return core.Reply{}, err
 			}
@@ -125,13 +130,14 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 	if canSlots {
 		// Confirmed moves and the latest disposition recorded for each end.
 		rows, err := tx.QueryContext(ctx, `
-			SELECT m.id,m.case_id,rc.verified_at,
+			SELECT m.id,m.case_id,c.waiting_list_ref,rc.verified_at,
 			       coalesce(orig.slot IS NOT NULL, false),
 			       coalesce(dest.slot IS NOT NULL, false),
 			       (SELECT d.disposition FROM slot_disposition d WHERE (d.facility_id,d.move_id,d.endpoint_kind)=(m.facility_id,m.id,'origin') ORDER BY d.revision DESC LIMIT 1),
 			       (SELECT d.disposition FROM slot_disposition d WHERE (d.facility_id,d.move_id,d.endpoint_kind)=(m.facility_id,m.id,'destination') ORDER BY d.revision DESC LIMIT 1)
 			FROM booking_move m
 			JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
+			JOIN operative_case c ON (c.facility_id,c.id)=(m.facility_id,m.case_id)
 			LEFT JOIN booking_endpoint orig ON (orig.facility_id,orig.id)=(o.facility_id,o.origin_endpoint_id)
 			LEFT JOIN booking_endpoint dest ON (dest.facility_id,dest.id)=(o.facility_id,o.destination_endpoint_id)
 			JOIN LATERAL (
@@ -148,7 +154,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 		defer rows.Close()
 		for rows.Next() {
 			var item slotItem
-			if err := rows.Scan(&item.MoveID, &item.CaseID, &item.VerifiedAt, &item.HasOriginSlot, &item.HasDestinationSlot, &item.Origin, &item.Destination); err != nil {
+			if err := rows.Scan(&item.MoveID, &item.CaseID, &item.CaseRef, &item.VerifiedAt, &item.HasOriginSlot, &item.HasDestinationSlot, &item.Origin, &item.Destination); err != nil {
 				return core.Reply{}, err
 			}
 			slots = append(slots, item)
@@ -161,9 +167,10 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 	queries := []financeQuery{}
 	if canQuery {
 		rows, err := tx.QueryContext(ctx, `
-			SELECT q.id,q.case_id,q.question,`+core.DisplayNameSQL("rb")+`,q.raised_at,q.answer,
+			SELECT q.id,q.case_id,c.waiting_list_ref,q.question,`+core.DisplayNameSQL("rb")+`,q.raised_at,q.answer,
 			       (SELECT `+core.DisplayNameSQL("ab")+` FROM staff ab WHERE (ab.facility_id,ab.id)=(q.facility_id,q.answered_by)),q.answered_at
 			FROM finance_query q JOIN staff rb ON (rb.facility_id,rb.id)=(q.facility_id,q.raised_by)
+			JOIN operative_case c ON (c.facility_id,c.id)=(q.facility_id,q.case_id)
 			WHERE q.facility_id=$1 AND (q.answered_at IS NULL OR q.answered_at>statement_timestamp()-interval '14 days')
 			ORDER BY q.answered_at IS NOT NULL, q.raised_at DESC LIMIT 200
 		`, a.FacilityID)
@@ -173,7 +180,7 @@ func FinanceQueue(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 		defer rows.Close()
 		for rows.Next() {
 			var q financeQuery
-			if err := rows.Scan(&q.ID, &q.CaseID, &q.Question, &q.RaisedBy, &q.RaisedAt, &q.Answer, &q.AnsweredBy, &q.AnsweredAt); err != nil {
+			if err := rows.Scan(&q.ID, &q.CaseID, &q.CaseRef, &q.Question, &q.RaisedBy, &q.RaisedAt, &q.Answer, &q.AnsweredBy, &q.AnsweredAt); err != nil {
 				return core.Reply{}, err
 			}
 			queries = append(queries, q)

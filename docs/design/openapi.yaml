@@ -4058,9 +4058,10 @@ components:
     FinanceRegisterQueueItem:
       type: object
       additionalProperties: false
-      required: [caseId, operationRef, linkedAt, collections, settled, currency, collectedMinor, lastPostedOn, openQueries]
+      required: [caseId, caseRef, operationRef, linkedAt, collections, settled, currency, collectedMinor, lastPostedOn, openQueries]
       properties:
         caseId: {$ref: '#/components/schemas/UUID'}
+        caseRef: {type: string, description: The hospital waiting-list reference for the case.}
         operationRef: {type: string}
         linkedAt: {$ref: '#/components/schemas/Instant'}
         collections: {type: integer, minimum: 0}
@@ -4078,10 +4079,11 @@ components:
     FinanceSlotQueueItem:
       type: object
       additionalProperties: false
-      required: [moveId, caseId, verifiedAt, hasOriginSlot, hasDestinationSlot, origin, destination]
+      required: [moveId, caseId, caseRef, verifiedAt, hasOriginSlot, hasDestinationSlot, origin, destination]
       properties:
         moveId: {$ref: '#/components/schemas/UUID'}
         caseId: {$ref: '#/components/schemas/UUID'}
+        caseRef: {type: string, description: The hospital waiting-list reference for the case.}
         verifiedAt: {$ref: '#/components/schemas/Instant'}
         hasOriginSlot: {type: boolean}
         hasDestinationSlot: {type: boolean}
@@ -4096,10 +4098,11 @@ components:
     FinanceQuery:
       type: object
       additionalProperties: false
-      required: [id, caseId, question, raisedBy, raisedAt, answer, answeredBy, answeredAt]
+      required: [id, caseId, caseRef, question, raisedBy, raisedAt, answer, answeredBy, answeredAt]
       properties:
         id: {$ref: '#/components/schemas/UUID'}
         caseId: {$ref: '#/components/schemas/UUID'}
+        caseRef: {type: string, description: The hospital waiting-list reference for the case.}
         question: {type: string}
         raisedBy: {type: string}
         raisedAt: {$ref: '#/components/schemas/Instant'}

@@ -173,7 +173,8 @@ function useFinanceQueue(api: WorkspaceAPI) {
   return { queue, error, reload };
 }
 
-const shortId = (id: string) => id.slice(0, 8);
+/** A case by the hospital's waiting-list reference. The CaseBaton ID is in the tooltip for lookups. */
+const CaseRef = ({ id, caseRef }: { id: string; caseRef: string }) => <span className="num" title={`CaseBaton case ${id}`}>{caseRef}</span>;
 const amount = (minor: number, currency: string | null) => currency
   ? new Intl.NumberFormat('en-ZA', { style: 'currency', currency }).format(minor / 100) : '—';
 
@@ -196,11 +197,11 @@ export function LiveReconciliation({ api }: { api: WorkspaceAPI }) {
         <Section title="Register outcomes" aside={<Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Needs work' }, { value: 'all', label: 'All' }]} />}>
           {rows.length === 0 ? <Empty title={queue.register.length ? 'Every outcome is reconciled' : 'No register outcomes yet'} /> : (
             <TableWrap><table className="table">
-              <thead><tr><th>Operation</th><th>Case</th><th>Linked</th><th>Collections</th><th>Collected</th><th /></tr></thead>
+              <thead><tr><th>Operation</th><th>Waiting-list ref</th><th>Linked</th><th>Collections</th><th>Collected</th><th /></tr></thead>
               <tbody>{rows.map((item) => (
                 <tr key={item.caseId} className={selected === item.caseId ? 'is-selected' : ''}>
                   <td className="num"><strong>{item.operationRef}</strong></td>
-                  <td className="num muted">{shortId(item.caseId)}</td>
+                  <td className="muted"><CaseRef id={item.caseId} caseRef={item.caseRef} /></td>
                   <td className="muted small">{dateTime(item.linkedAt, zone)}</td>
                   <td>{item.collections === 0 ? <Pill tone="warn">None</Pill> : <Pill tone={item.settled === item.collections ? 'ok' : 'info'}>{item.settled} of {item.collections} settled</Pill>}
                     {item.openQueries > 0 && <Pill tone="warn">{item.openQueries} query</Pill>}</td>
@@ -255,7 +256,7 @@ function FinanceQueries({ api, queries, onSaved }: { api: WorkspaceAPI; queries:
         <div key={q.id} className="row query-row">
           <span className="row-main">
             <strong>{q.question}</strong>
-            <small>Case {shortId(q.caseId)} · {q.raisedBy}, {dateTime(q.raisedAt, zone)}</small>
+            <small>Case <CaseRef id={q.caseId} caseRef={q.caseRef} /> · {q.raisedBy}, {dateTime(q.raisedAt, zone)}</small>
             {q.answer && <small>Answered by {q.answeredBy}: {q.answer}</small>}
           </span>
           {!q.answeredAt ? <span className="duty-edit">
@@ -416,7 +417,7 @@ export function LiveFormerSlots({ api }: { api: WorkspaceAPI }) {
         {slots.length === 0 ? <Empty title="No completed moves yet" /> : <div className="rows">{slots.map((item) => (
           <div key={item.moveId} className={`row ${selected === item.moveId ? 'is-selected' : ''}`}>
             <span className="row-icon"><Icon name="calendar" size={14} /></span>
-            <span className="row-main"><strong className="num">Move {shortId(item.moveId)}</strong><small>Confirmed {dateTime(item.verifiedAt, zone)} · case {shortId(item.caseId)}</small></span>
+            <span className="row-main"><strong>Case <CaseRef id={item.caseId} caseRef={item.caseRef} /></strong><small>Move confirmed {dateTime(item.verifiedAt, zone)}</small></span>
             {item.hasOriginSlot === false
               ? <Pill tone="plain">Former slot: waiting list</Pill>
               : <Pill tone={!item.origin || item.origin === 'unresolved' ? 'warn' : 'ok'}>Former slot: {item.origin ? dispositions[item.origin as keyof typeof dispositions] ?? labelOf(item.origin) : 'No outcome'}</Pill>}
