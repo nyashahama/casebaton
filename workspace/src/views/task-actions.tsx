@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, type ApiBody } from '../data/api';
+import { ApiError, holdMessage, type ApiBody } from '../data/api';
 import type { CaseFacts } from '../data/live';
 import { collect, type OpeningSummary } from '../data/operations';
 import { useStore } from '../data/store';
 import type { Task } from '../data/types';
 import { Btn, Card, Check, Field, KV, Notice, Section } from '../ui/ui';
 import { dateTime, ObservedAt, sentence } from './operation-ui';
+import { procedureName } from '../data/words';
 
 type ClinicalReview = NonNullable<NonNullable<Task['live']>['clinicalReview']>;
 
@@ -118,7 +119,7 @@ export function CaseEvidenceRecorder({ caseId, kind, bookingId, openingId, title
   const funding = kind === 'funding';
   const permitted = funding ? facts.permittedActions.includes('verify_funding') : api.session.capabilities.includes(`verify_${kind}`);
   if (!permitted) return <Notice tone="warn">Your current grant does not allow this evidence to be recorded.</Notice>;
-  if (facts.holdReason && funding) return <Notice tone="warn">Funding verification is on hold. {facts.holdReason.replaceAll('_', ' ')}.</Notice>;
+  if (facts.holdReason && funding) return <Notice tone="warn">Funding verification is on hold. {holdMessage(facts.holdReason)}</Notice>;
   return <EvidenceFields key={`${caseId}:${kind}:${openingId ?? bookingId ?? 'case'}:${review}`} title={title} facts={facts} funding={funding}
     onReview={() => setReview(review + 1)}
     save={async (fields) => {
@@ -247,7 +248,7 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
     <Card><form className="form" onSubmit={submit}>
       <KV items={[
         [facts.openingId ? 'Opening date' : 'Booking date', facts.bookingDate], ['Provider', facts.providerId ?? '—'],
-        ['Procedure and side', `${facts.procedure} · ${facts.side}`],
+        ['Procedure and side', `${procedureName(facts.procedure)} · ${facts.side}`],
         ...(funding ? [['Plan', facts.planId ?? '—'] as [string, string]] : []),
       ]} />
       {result && <Notice tone={result.ok ? 'ok' : 'risk'}>

@@ -3,7 +3,7 @@ import type { components } from './api.generated';
 import type { Role } from './types';
 import { roleOrder } from '../roles';
 
-export { ApiError, signInRequest, signOutRequest } from './http';
+export { ApiError, holdMessage, signInRequest, signOutRequest } from './http';
 export type { ApiBody, ApiResult } from './http';
 
 export type LiveSession = components['schemas']['SessionInfo'] & {

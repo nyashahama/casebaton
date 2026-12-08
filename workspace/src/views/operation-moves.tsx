@@ -7,6 +7,7 @@ import { Link } from '../router';
 import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
 import { ContactPanel } from './operation-contact';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, useOperation, words } from './operation-ui';
+import { procedureName } from '../data/words';
 
 type Instruction = NonNullable<ApiResult<'post', '/moves/{move}/execution-instructions'>['instruction']>;
 
@@ -133,7 +134,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
           {instruction && <Card>
             <KV items={[
               ['Case', instruction.endpoints.caseRef],
-              ['Procedure', `${instruction.endpoints.procedure} · ${instruction.endpoints.side}`],
+              ['Procedure', `${procedureName(instruction.endpoints.procedure)} · ${instruction.endpoints.side}`],
               ['Use by', dateTime(instruction.usableUntil, zone)],
             ]} />
             <div className="held">{(['origin', 'destination'] as const).map((key) => {

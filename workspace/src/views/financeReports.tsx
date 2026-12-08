@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ApiResult, WorkspaceAPI } from '../data/api';
 import { formatReportMeasure, readCohorts, type ReportCohort, type ReportMeasure, type SessionReport } from '../data/finance';
-import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section } from '../ui/ui';
+import { Btn, Card, Empty, Field, KV, Notice, PageHead, Pill, Section, TableWrap } from '../ui/ui';
 import { labelOf } from './finance';
 import { dateTime } from './operation-ui';
 import { CohortForm } from './register-live';
@@ -147,7 +147,7 @@ function reportLabel(measure: ReportMeasure) {
 function ReportTable({ report }: { report: SessionReport }) {
   return (
     <Section title={`Report revision ${report.revision}`}>
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Measure</th><th>Unit</th><th className="r">Value</th><th className="r">Excluded</th><th className="r">Missing</th></tr></thead>
           <tbody>{report.measures.map((measure) => <tr key={measure.metric}>
@@ -157,7 +157,7 @@ function ReportTable({ report }: { report: SessionReport }) {
             <td className="num r">{measure.suppressed ? '—' : measure.missingCount}</td>
           </tr>)}</tbody>
         </table>
-      </div>
+      </TableWrap>
     </Section>
   );
 }

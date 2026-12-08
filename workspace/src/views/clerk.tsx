@@ -2,12 +2,10 @@ import { useState } from 'react';
 import { HandoverCard } from './manager-live';
 import { useStore, sessionOf, callOutcomeLabel } from '../data/store';
 import { person } from '../data/seed';
-import { ago, dayLabel, dayTime, greeting, longDay, time, when } from '../data/time';
+import { ago, dayLabel, dayTime, greeting, longDay, time, when, count } from '../data/time';
 import type { Call, CallOutcome, Opening } from '../data/types';
 import { Link, navigate } from '../router';
-import {
-  Btn, Card, CaseRef, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Stats, Dot,
-} from '../ui/ui';
+import { Btn, Card, CaseRef, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Stats, Dot, TableWrap } from '../ui/ui';
 import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen, MoveRow } from './common';
 import type { Task } from '../data/types';
 
@@ -74,7 +72,7 @@ function DemoClerkToday() {
   const calls = state.calls.filter((c) => c.state !== 'done').sort((a, b) => a.due - b.due);
   return (
     <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {open.length} open tasks</>} />
+      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {count(open.length, 'open task')}</>} />
       <Stats items={[
         { label: 'Openings', value: approved.length, note: approved[0] ? `${dayLabel(approved[0].start)} ${time(approved[0].start)} released` : 'None to offer', to: '/clerk/openings', tone: approved.length ? 'signal' : undefined },
         { label: 'Offers out', value: offers.length, note: offers[0] ? `Expires ${time(offers[0].expires)}` : 'One at a time', to: '/clerk/openings' },
@@ -471,7 +469,7 @@ export function Reserve() {
   return (
     <>
       <PageHead title="Reserve list" sub="Patients who can be offered earlier time: those waiting for a first date, and booked patients who opted in to earlier dates." />
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Case</th><th>Tier</th><th>Waiting since</th><th>Current booking</th><th>Earlier dates</th><th>Readiness</th></tr></thead>
           <tbody>
@@ -487,7 +485,7 @@ export function Reserve() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }

@@ -100,6 +100,7 @@ function LiveApp() {
   if (!session.roles.length) return <NoWorkspace name={session.name || session.subject} onSignOut={() => void live.signOut()} />;
   if (!roleAllowed) return null;
   return <>
+    {live.navigating && <div className="route-progress" role="progressbar" aria-label="Loading the next page" />}
     <Shell role={role}>
       {live.loadError ? <Empty title="Workspace could not load">{live.loadError} <button onClick={live.retry}>Retry</button></Empty>
         : !state.meId ? <Empty title="Loading workspace" /> : view(role, rest)}

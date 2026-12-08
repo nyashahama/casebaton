@@ -78,6 +78,10 @@ func TestOpeningPilotFromIntakeToRegister(t *testing.T) {
 	t.Log("A releases capacity. Booked B accepts an earlier offer and the booker reads the hospital result")
 	p.publish(first, 3, ab.row("left", "cancelled"))
 	early := p.releaseAndApprove(ab, first)
+	// C is also asked for evidence on this opening. B's move fills it, so C's requests must close.
+	p.post("clerk", "/openings/"+early["openingId"].(string)+"/readiness-requests", "ask-C-early", "", 201, pilotFields{
+		"caseId": c.id, "kinds": []string{"funding", "clinical"},
+	})
 	p.optIn(b)
 	bMove := p.offerAndInstruct(b, early, bb.id, nil)
 	// The hospital issues a new booking reference at the destination. Publish both source records.
@@ -86,6 +90,7 @@ func TestOpeningPilotFromIntakeToRegister(t *testing.T) {
 	p.publish(first, 4, ab.row("left", "cancelled"), bNew.row("left", "booked"))
 	bMove = p.confirmMove(bMove, &bb, bNew)
 	p.assertOpening(early, "filled")
+	p.assertOpeningWorkClosed(early, c, "opening filled")
 
 	t.Log("Use B's vacated slot for C, whose verified origin is the waiting list")
 	late := p.releaseAndApprove(bb, second)
@@ -535,6 +540,33 @@ func (p *pilotWorkflow) assertOpening(opening pilotFields, state string) {
 	row := p.get("booker", "/openings/"+opening["openingId"].(string))
 	if row["state"] != state {
 		p.t.Fatalf("opening not %s: %v", state, row)
+	}
+}
+
+// assertOpeningWorkClosed checks that a closed opening left none of the case's evidence requests open.
+func (p *pilotWorkflow) assertOpeningWorkClosed(opening pilotFields, c pilotCase, reason string) {
+	p.t.Helper()
+	var open, withdrawn int
+	if err := p.admin.QueryRow(`
+		SELECT count(*) FILTER (WHERE state IN ('open','in_progress','awaiting_evidence')),
+		       count(*) FILTER (WHERE state='withdrawn' AND reason=$3)
+		FROM casebaton.work_task WHERE opening_id=$1 AND case_id=$2 AND context_kind='opening'
+	`, opening["openingId"], c.id, reason).Scan(&open, &withdrawn); err != nil {
+		p.t.Fatal(err)
+	}
+	if open != 0 || withdrawn != 2 {
+		p.t.Fatalf("closed opening left %d evidence requests open and withdrew %d", open, withdrawn)
+	}
+	// Resolved evidence for the patient who took the opening must not come back as open work.
+	var reopened int
+	if err := p.admin.QueryRow(`
+		SELECT count(*) FROM casebaton.work_task t
+		WHERE t.opening_id=$1 AND casebaton.effective_task_state(t) IN ('open','in_progress','awaiting_evidence')
+	`, opening["openingId"]).Scan(&reopened); err != nil {
+		p.t.Fatal(err)
+	}
+	if reopened != 0 {
+		p.t.Fatalf("closed opening shows %d evidence tasks as open work", reopened)
 	}
 }
 

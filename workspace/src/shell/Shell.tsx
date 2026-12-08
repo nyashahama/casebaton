@@ -160,7 +160,8 @@ function Search({ role, meId }: { role: Role; meId: string }) {
       <kbd className="search-kbd">↵</kbd>
       {focus && q && (
         <div className="search-pop">
-          {results.length === 0 ? <p className="search-none">No case you can open matches “{q}”.</p> : results.map((c) => (
+          {api && !state.meId ? <p className="search-none">Loading cases…</p>
+            : results.length === 0 ? <p className="search-none">No case you can open matches “{q}”.</p> : results.map((c) => (
             <Link key={c.id} to={`/${role}/cases/${c.id}`} className="search-item" onClick={() => setQ('')}>
               <span className="ref num">{c.label ?? c.id}</span><span>{c.initials && `${c.initials} · `}{c.eye} eye</span>
               <small>{c.slot ? `${dayLabel(c.slot.start)} ${time(c.slot.start)}` : 'Waiting for a date'}</small>

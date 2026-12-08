@@ -44,7 +44,7 @@ elective-theatre/
 ├── db/
 │   ├── README.md                  schema walkthrough and runtime connection guide
 │   ├── embed.go                   go:embed migrations/*.sql and provision_site.sql
-│   ├── migrations/                001_facilities_and_lists.sql … 023_role_case_access.sql
+│   ├── migrations/                001_facilities_and_lists.sql … 025_close_opening_work.sql
 │   ├── grant_runtime.sql          verified unprivileged runtime role grants
 │   ├── provision_site.sql         atomic facility provisioning SQL
 │   ├── set_site_controls.sql      optimistic-locked signed switch promotion / pause

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
-import { ago, dayLabel, dayTime, greeting, longDay, time, at } from '../data/time';
+import { ago, at, count, dayLabel, dayTime, greeting, longDay, time } from '../data/time';
 import type { Opening, Task } from '../data/types';
 import { Link } from '../router';
 import { Btn, Card, Check, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats, Dot } from '../ui/ui';
@@ -45,7 +45,7 @@ export function ManagerToday() {
   }
   return (
     <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {open.length} open tasks across all owners</>} />
+      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {count(open.length, 'open task')} across all owners</>} />
       <Stats items={[
         { label: 'Releases to verify', value: releases.length, note: releases[0] ? `${dayLabel(releases[0].start)} ${time(releases[0].start)}` : 'None waiting', to: '/manager/releases', tone: releases.length ? 'warn' : undefined },
         { label: 'Overdue tasks', value: overdue.length, note: 'Escalated to duty', to: '/manager/worklist', tone: overdue.length ? 'risk' : undefined },

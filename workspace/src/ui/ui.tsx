@@ -9,6 +9,35 @@ import { useBase } from '../roles';
 
 export { Dot, Pill, Icon };
 
+/* ---------- Tables ---------- */
+
+/**
+ * A data table that reads on any width. Each cell carries its column's header as data-label,
+ * so on a phone the CSS shows every row as a stacked card with a label beside each value.
+ */
+export function TableWrap({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrap = ref.current;
+    if (!wrap) return;
+    const label = () => {
+      const headers = [...wrap.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
+      wrap.querySelectorAll('tbody tr').forEach((row) => {
+        [...row.children].forEach((cell, i) => {
+          // A cell spanning columns, such as an empty-state row, takes no single header.
+          if ((cell as HTMLTableCellElement).colSpan > 1) return;
+          if (headers[i] && cell.getAttribute('data-label') !== headers[i]) cell.setAttribute('data-label', headers[i]);
+        });
+      });
+    };
+    label();
+    const observer = new MutationObserver(label);
+    observer.observe(wrap, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
+  return <div ref={ref} className="table-wrap">{children}</div>;
+}
+
 /* ---------- Page structure ---------- */
 
 export function PageHead({ title, sub, aside, back }: { title: ReactNode; sub?: ReactNode; aside?: ReactNode; back?: { to: string; label: string } }) {

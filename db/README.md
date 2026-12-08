@@ -18,6 +18,8 @@ An accepted upload keeps the original CSV bytes so the worker can resume after a
 
 Terminal move reconciliation checks every current booking for the operative case. Assigned work evaluates expiring proof when staff read it. Booking releases reconcile earlier follow-up tasks and suspend readiness work on the released booking. Apply the migrations and runtime grants when updating the API and worker together. [Move readback](migrations/014_move_arrangement.sql) · [Task state](migrations/015_effective_task_state.sql) · [Released booking work](migrations/017_released_booking_work.sql)
 
+Evidence requested for a staffed opening is withdrawn when the opening is filled or withdrawn, so owners only see work that can still change an offer. [Opening work](migrations/025_close_opening_work.sql)
+
 A collection or reversal may settle after the ledger first records it. The database appends a dated settlement witness and keeps the original posting. Reports can reproduce what staff knew at an earlier cutoff. [Finance settlement](migrations/016_finance_settlement.sql)
 
 ## Trace one decision

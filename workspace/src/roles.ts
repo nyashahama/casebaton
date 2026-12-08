@@ -114,11 +114,15 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
 
 export const roleOrder: Role[] = ['clerk', 'manager', 'booker', 'practice', 'surgeon', 'anaesthetist', 'pharmacy', 'finance', 'admin'];
 
+/** The workspace a path belongs to, from its first segment. */
+export function roleOf(path: string): Role | null {
+  const first = path.split('/')[1];
+  return (roleOrder as string[]).includes(first) ? (first as Role) : null;
+}
+
 export function useRoute() {
   const path = usePath();
-  const [, first, ...rest] = path.split('/');
-  const role = (roleOrder as string[]).includes(first) ? (first as Role) : null;
-  return { role, rest: rest.filter(Boolean), path };
+  return { role: roleOf(path), rest: path.split('/').slice(2).filter(Boolean), path };
 }
 
 export function useBase() {

@@ -86,6 +86,22 @@ const messages: Record<string, string> = {
   invalid_login: 'The username or password is not correct.',
 };
 
+// Why the service holds funding verification for a booking or opening, and what clears it.
+// Source issues pass their own reason codes, which fall back to their words.
+const holds: Record<string, string> = {
+  opening_unavailable: 'The opening is no longer staffed or its offer window has closed, so it needs no more evidence.',
+  source_stale: 'The hospital list is out of date. Verify funding after the list is published again.',
+  source_issue: 'An open import issue affects this booking. Verify funding once the source owner resolves it.',
+  capacity_needs_review: 'The hospital list does not confirm this opening yet. Verify funding once it does.',
+  capacity_occupied: 'Another booking overlaps this opening. The theatre manager needs to review it.',
+  procedure_or_side_changed: 'The listed procedure or side differs from the case. Verify funding after clinical review confirms it.',
+};
+
+/** A sentence explaining a funding hold reason. */
+export function holdMessage(reason: string) {
+  return holds[reason] ?? `${reason.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase())}.`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly problem: Problem;

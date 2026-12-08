@@ -2,8 +2,8 @@
 // The service refuses changes to the administrator's own access, so those controls are hidden too.
 import { useCallback, useEffect, useState } from 'react';
 import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
-import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
-import { dateTime, useOperation } from './operation-ui';
+import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Stats, TableWrap } from '../ui/ui';
+import { dateTime, sentence, useOperation } from './operation-ui';
 
 type Directory = ApiResult<'get', '/members'>;
 type Member = Directory['members'][number];
@@ -52,7 +52,7 @@ export function LiveMembers({ api }: { api: WorkspaceAPI }) {
         { label: 'Suspended', value: members.filter((m) => m.status === 'suspended').length },
       ]} />
       {actionError && <Notice tone="risk">{actionError}</Notice>}
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Member</th><th>Roles at this facility</th><th>Status</th><th>Last signed in</th><th /></tr></thead>
           <tbody>
@@ -76,7 +76,7 @@ export function LiveMembers({ api }: { api: WorkspaceAPI }) {
             })}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       {invitations.length > 0 && <Section title="Open invitations" note="Accepted when the person first signs in with the invited email address">
         <div className="rows">{invitations.map((i) => (
           <div key={i.id} className="row">
@@ -232,7 +232,7 @@ export function LiveAudit({ api }: { api: WorkspaceAPI }) {
       </div>
       {!loaded ? <p role="status">Loading the audit log…</p> : shown.length === 0 ? <Empty title="No entries" /> : (
         <Card pad={false}>
-          <div className="table-wrap">
+          <TableWrap>
             <table className="table">
               <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Object</th><th>Outcome</th></tr></thead>
               <tbody>
@@ -241,13 +241,13 @@ export function LiveAudit({ api }: { api: WorkspaceAPI }) {
                     <td className="num">{dateTime(r.occurredAt, api.session.timeZone)}</td>
                     <td><strong>{r.name ?? r.subject}</strong><small className="cell-note">{r.purpose}</small></td>
                     <td>{r.action.replaceAll('_', ' ')}</td>
-                    <td className="num"><span className="muted">{r.objectKind.replaceAll('_', ' ')}</span> {r.objectRef.length > 13 ? r.objectRef.slice(0, 8) + '…' : r.objectRef}</td>
+                    <td>{sentence(r.objectKind)}{r.objectRef !== r.objectKind && <> <span className="muted num" title={r.objectRef}>{r.objectRef.length > 13 ? r.objectRef.slice(0, 8) + '…' : r.objectRef}</span></>}</td>
                     <td><Pill tone={r.outcome === 'denied' ? 'risk' : r.outcome === 'allowed' || r.outcome === 'recorded' ? 'plain' : 'info'}>{r.outcome}</Pill></td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </Card>
       )}
       {next && <div className="actions"><Btn disabled={busy} onClick={() => void page(next)}>{busy ? 'Loading…' : 'Load older entries'}</Btn></div>}
