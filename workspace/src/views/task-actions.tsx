@@ -6,6 +6,7 @@ import { useStore } from '../data/store';
 import type { Task } from '../data/types';
 import { Btn, Card, Check, Field, KV, Notice, Section } from '../ui/ui';
 import { dateTime, ObservedAt, sentence } from './operation-ui';
+import { procedureName } from '../data/words';
 
 type ClinicalReview = NonNullable<NonNullable<Task['live']>['clinicalReview']>;
 
@@ -247,7 +248,7 @@ function EvidenceFields({ title, facts, funding, save, onReview }: {
     <Card><form className="form" onSubmit={submit}>
       <KV items={[
         [facts.openingId ? 'Opening date' : 'Booking date', facts.bookingDate], ['Provider', facts.providerId ?? '—'],
-        ['Procedure and side', `${facts.procedure} · ${facts.side}`],
+        ['Procedure and side', `${procedureName(facts.procedure)} · ${facts.side}`],
         ...(funding ? [['Plan', facts.planId ?? '—'] as [string, string]] : []),
       ]} />
       {result && <Notice tone={result.ok ? 'ok' : 'risk'}>

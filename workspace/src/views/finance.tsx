@@ -393,7 +393,7 @@ const dispositions = {
   completed: 'Completed',
   idle: 'Unused',
   closed: 'Removed from staffed capacity',
-  censored: 'Censored',
+  censored: 'Not followed up (censored)',
 };
 
 export function labelOf(value: string) {
@@ -418,10 +418,10 @@ export function LiveFormerSlots({ api }: { api: WorkspaceAPI }) {
             <span className="row-icon"><Icon name="calendar" size={14} /></span>
             <span className="row-main"><strong className="num">Move {shortId(item.moveId)}</strong><small>Confirmed {dateTime(item.verifiedAt, zone)} · case {shortId(item.caseId)}</small></span>
             {item.hasOriginSlot === false
-              ? <Pill tone="plain">Origin: Waiting list</Pill>
-              : <Pill tone={!item.origin || item.origin === 'unresolved' ? 'warn' : 'ok'}>Origin: {item.origin ? dispositions[item.origin as keyof typeof dispositions] ?? labelOf(item.origin) : 'No outcome'}</Pill>}
+              ? <Pill tone="plain">Former slot: waiting list</Pill>
+              : <Pill tone={!item.origin || item.origin === 'unresolved' ? 'warn' : 'ok'}>Former slot: {item.origin ? dispositions[item.origin as keyof typeof dispositions] ?? labelOf(item.origin) : 'No outcome'}</Pill>}
             {item.hasDestinationSlot !== false && (
-              <Pill tone={!item.destination || item.destination === 'unresolved' ? 'warn' : 'info'}>Dest: {item.destination ? dispositions[item.destination as keyof typeof dispositions] ?? labelOf(item.destination) : 'No outcome'}</Pill>
+              <Pill tone={!item.destination || item.destination === 'unresolved' ? 'warn' : 'info'}>New slot: {item.destination ? dispositions[item.destination as keyof typeof dispositions] ?? labelOf(item.destination) : 'No outcome'}</Pill>
             )}
             <Btn size="sm" onClick={() => select(item.moveId)}>Open</Btn>
           </div>

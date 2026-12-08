@@ -8,6 +8,7 @@ import { LiveTaskActions } from './task-actions';
 import { navigate } from '../router';
 import { Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline, TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot, TableWrap } from '../ui/ui';
 import { TaskRow, byDue, isOpen, kindLabel, ownerText, SessionRows, Restricted } from './common';
+import { procedureName, listLabel } from '../data/words';
 
 const inboxCopy: Partial<Record<Role, string>> = {
   practice: 'Requests for your practice’s patients at Kestrel Park. You see only patients assigned to your practice.',
@@ -93,7 +94,7 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
               <p className="side-case"><CaseRef c={c} /> <span className="muted">· {c.eye} eye</span></p>
               <KV items={[
                 ['Booking', c.slot ? <span className="num">{dayTime(c.slot.start)}</span> : 'Waiting for a first date'],
-                ['Procedure', c.procedure],
+                ['Procedure', procedureName(c.procedure)],
                 ['Surgeon', person(c.surgeonId).name],
                 ...(role === 'practice' ? [['Funding route', c.scheme] as [string, string]] : []),
                 ['Clinical priority', c.priority ?? `${c.tier}`],
@@ -138,7 +139,7 @@ function FundingForm({ t }: { t: Task }) {
             <Field label="Covers to"><input value={to} onChange={(e) => setTo(e.target.value)} /></Field>
           </div>
           <div className="verify">
-            <Check checked={scope.procedure} onChange={() => setScope({ ...scope, procedure: !scope.procedure })}>Covers {c.procedure.toLowerCase()}, {c.eye.toLowerCase()} eye</Check>
+            <Check checked={scope.procedure} onChange={() => setScope({ ...scope, procedure: !scope.procedure })}>Covers {procedureName(c.procedure).toLowerCase()}, {c.eye.toLowerCase()} eye</Check>
             <Check checked={scope.provider} onChange={() => setScope({ ...scope, provider: !scope.provider })}>Names {person(c.surgeonId).name} as the treating provider</Check>
             <Check checked={scope.facility} onChange={() => setScope({ ...scope, facility: !scope.facility })}>Applies at Kestrel Park Day Hospital{date && ` on ${date}`}</Check>
           </div>
@@ -169,7 +170,7 @@ function AttestForm({ t }: { t: Task }) {
           {kind === 'clinical' && (
             <div className="side-confirm">
               <span className="side-eye">{c.eye} eye</span>
-              <span className="muted">{c.procedure} · {c.lens}</span>
+              <span className="muted">{procedureName(c.procedure)} · {c.lens}</span>
             </div>
           )}
           <Choice name="dec" value={decision} onChange={setDecision} options={[
@@ -277,7 +278,7 @@ export function ClinicalLists({ role }: { role: Role }) {
       <div className="stack">
         {sessions.length === 0 && <Empty title="No lists assigned to you" />}
         {sessions.map((s) => (
-          <Section key={s.id} title={<span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span>} note={`${s.theatre} · ${person(s.surgeonId).name} · list v${s.version}`}>
+          <Section key={s.id} title={<span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span>} note={`${s.theatre} · ${person(s.surgeonId).name} · ${listLabel(s.version)}`}>
             <SessionRows s={sessionOf(state, s.id)} role={role} meId={me.id} />
           </Section>
         ))}

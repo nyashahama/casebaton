@@ -11,6 +11,7 @@ import { MoveRow, isOpen } from './common';
 import { LiveFormerSlots, LiveReconciliation } from './finance';
 import { LiveConnectors } from './financeReports';
 import { CaseVerificationPanel } from './task-actions';
+import { procedureName, listLabel } from '../data/words';
 
 /* ================= Hospital booker ================= */
 
@@ -110,7 +111,7 @@ function PharmacyResourceRecorder() {
       <Field label="Case reference">
         <select value={caseId} onChange={(e) => setCaseId(e.target.value)}>
           <option value="">Choose a case reference</option>
-          {cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {c.procedure} · {c.side}</option>)}
+          {cases.map((c) => <option key={c.id} value={c.id}>{c.label} · {procedureName(c.procedure)} · {c.side}</option>)}
         </select>
       </Field>
     </Card>
@@ -163,7 +164,7 @@ export function LensSchedule() {
       <PageHead title="Lens schedule" sub="Every booked case in Theatre 2 with its specified lens. Case references only." />
       <div className="stack">
         {state.sessions.map((s) => (
-          <Section key={s.id} title={<span className="num">{longDay(s.start)}</span>} note={`${time(s.start)}–${time(s.end)} · list v${s.version}`}>
+          <Section key={s.id} title={<span className="num">{longDay(s.start)}</span>} note={`${time(s.start)}–${time(s.end)} · ${listLabel(s.version)}`}>
             <div className="rows">
               {s.slots.filter((x) => x.caseId).map((x) => {
                 const c = state.cases[x.caseId!];

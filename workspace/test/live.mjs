@@ -668,7 +668,7 @@ try {
 
   // Former & destination slot dispositions (W-URG moved from waiting list -> no origin slot; record + revise destination slot)
   await finance.goto(origin + '/finance/slots');
-  await finance.getByText('Origin: Waiting list', { exact: true }).waitFor();
+  await finance.getByText('Former slot: waiting list', { exact: true }).waitFor();
   await finance.getByRole('button', { name: 'Open', exact: true }).first().click();
   await finance.getByText('Former slot (origin): No staffed slot (waiting-list placement)', { exact: true }).waitFor();
   await finance.getByRole('button', { name: 'Record outcome' }).click();
@@ -681,7 +681,7 @@ try {
   await finance.locator('dialog select').first().selectOption('censored');
   await finance.getByLabel('Hospital record reference').fill('SLOT-DEST-CENS');
   await finance.getByRole('button', { name: 'Save outcome' }).click();
-  await finance.getByText('New slot (destination): Censored', { exact: true }).waitFor();
+  await finance.getByText('New slot (destination): Not followed up (censored)', { exact: true }).waitFor();
   await finance.getByText('Revision 2', { exact: true }).waitFor();
 
   // 11. FR-12: Reporting cohort from /finance/reports (pre-registered cutoff in future -> auto-enables Prepare report!), rev 1 suppressed, rev 2 unsuppressed, rev 1 unchanged!

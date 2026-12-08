@@ -10,6 +10,7 @@ import { useStore } from '../data/store';
 import { Btn, Card, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { recordWitness, useWitnessSources, WitnessFields } from './finance';
 import { dateTime, field, fieldChoice, OperationForm, sentence, ZonedTime } from './operation-ui';
+import { procedureName } from '../data/words';
 
 const registerDispositions = ['completed', 'cancelled', 'deferred', 'voided'] as const;
 
@@ -53,7 +54,7 @@ export function LiveRegister() {
         <Field label="Case">
           <select value={caseId} onChange={(e) => { setCaseId(e.target.value); setSaved(''); setRevising(undefined); void load(e.target.value); }}>
             <option value="">Choose a case</option>
-            {cases.map((c) => <option key={c.id} value={c.id}>{c.label ?? c.id} · {c.eye} · {c.procedure}{c.slot ? '' : ' (unbooked)'}</option>)}
+            {cases.map((c) => <option key={c.id} value={c.id}>{c.label ?? c.id} · {c.eye} · {procedureName(c.procedure)}{c.slot ? '' : ' (unbooked)'}</option>)}
           </select>
         </Field>
       </Card>
@@ -106,7 +107,7 @@ export function LiveRegister() {
               </select></Field>
               <Field label="Move ID (optional)"><input name="moveId" className="num" maxLength={64} /></Field>
             </div>
-            <p className="body-sm">Procedure {chosen.procedure}, {chosen.eye.toLowerCase()} eye. Correct the case first if the register differs.</p>
+            <p className="body-sm">Procedure {procedureName(chosen.procedure)}, {chosen.eye.toLowerCase()} eye. Correct the case first if the register differs.</p>
             <WitnessFields sources={sources} what="Register record" />
           </OperationForm></Card>)}
         <Modal open={!!revising} onClose={() => setRevising(undefined)} title={revising && `Correct register entry ${revising.operationRef}`} wide>

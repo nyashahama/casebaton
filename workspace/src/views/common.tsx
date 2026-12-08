@@ -12,6 +12,7 @@ import {
   TaskStatePill, Timeline, reqName, reqStateTone, reqStateWord, Dot,
 } from '../ui/ui';
 import { dateTime, field, OperationForm, Referenced, useOperation } from './operation-ui';
+import { procedureName, listLabel } from '../data/words';
 
 export const kindLabel: Record<TaskKind, string> = {
   funding: 'Funding', clinical: 'Clinical', anaesthesia: 'Anaesthesia', lens: 'Lens and stock', patient: 'Patient arrangements',
@@ -215,7 +216,7 @@ function SessionMeta({ s }: { s: Session }) {
       <span><small>Surgeon</small>{person(s.surgeonId).name}</span>
       <span><small>Session</small><span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span></span>
       <span><small>{api ? "Visible bookings" : "Ready"}</small><span className="num">{api ? booked : `${ready} of ${booked} booked`}</span></span>
-      <span><small>Source</small><span className="num">Version {s.version} · checked {when(s.checkedAt, state.clock)}</span></span>
+      <span><small>Source</small><span className="num">{s.version ? `Version ${s.version}` : 'No published list yet'} · checked {when(s.checkedAt, state.clock)}</span></span>
     </div>
   );
 }
@@ -237,7 +238,7 @@ export function SessionRows({ s, role, meId }: { s: Session; role: Role; meId: s
                 <span className="slot-main">
                   {can ? <Link to={`${base}/cases/${c.id}`} className="slot-case"><span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`} <em>{c.eye} eye</em></Link>
                     : <span className="slot-case"><span className="ref num">{c.label ?? c.id}</span> <em>{c.eye} eye</em></span>}
-                  <small>{slot.held === 'destination' ? 'Held for a pending move · not yet on the official list' : slot.held === 'origin' ? 'Original place held until the move is verified' : c.procedure}</small>
+                  <small>{slot.held === 'destination' ? 'Held for a pending move · not yet on the official list' : slot.held === 'origin' ? 'Original place held until the move is verified' : procedureName(c.procedure)}</small>
                 </span>
                 {slot.held ? <Pill tone="warn"><Icon name="lock" size={11} />Held</Pill> : <Readiness c={c} />}
               </>
@@ -289,7 +290,7 @@ export function CaseRecord({ id, role }: { id: string; role: Role }) {
       <PageHead
         back={{ to: base || '/', label: 'Back' }}
         title={<><span className="ref">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}
-        sub={<>{c.eye} eye · {c.procedure} · {c.slot ? <span className="num">{dayTime(c.slot.start)} · {session?.theatre}</span> : 'Waiting for a first date'}</>}
+        sub={<>{c.eye} eye · {procedureName(c.procedure)} · {c.slot ? <span className="num">{dayTime(c.slot.start)} · {session?.theatre}</span> : 'Waiting for a first date'}</>}
         aside={
           <>
             {api ? null : openReqs === 0 ? <Pill tone="ok">Ready for this booking</Pill> : <Pill tone="warn">{openReqs} to verify</Pill>}
@@ -388,7 +389,7 @@ function RestrictedExportPanel({ caseId }: { caseId: string }) {
           })}>{readOp.busy ? 'Reading…' : 'Read export'}</Btn>
         </div>
         {detail && <KV items={[
-          ['Procedure', `${detail.procedure} · ${detail.side}`],
+          ['Procedure', `${procedureName(detail.procedure)} · ${detail.side}`],
           ['Priority', detail.priority],
           ['Waiting since', dateTime(detail.waitingSince, zone)],
           ['Case version', String(detail.caseVersion)],
@@ -517,7 +518,7 @@ export function MoveDetail({ id, role }: { id: string; role: Role }) {
           <div className="held-slot" key={key as string}>
             <span className="held-label">{label as string}</span>
             <strong className="num">{dayTime(start as number)}</strong>
-            <span className="held-sub">{(s as Session).theatre} · {person((s as Session).surgeonId).name} · list v{(s as Session).version}</span>
+            <span className="held-sub">{(s as Session).theatre} · {person((s as Session).surgeonId).name} · {listLabel((s as Session).version)}</span>
             <span className="held-state">
               {m.state === 'confirmed' ? (key === 'origin' ? <><Icon name="check" size={12} />Released</> : <><Icon name="check" size={12} />Booked</>)
                 : m.state === 'rejected' ? (key === 'origin' ? <><Icon name="check" size={12} />Kept</> : <>Released</>)
@@ -533,7 +534,7 @@ export function MoveDetail({ id, role }: { id: string; role: Role }) {
             <Section title="Booking instruction">
               <Card>
                 <KV items={[
-                  ['Case identity', <><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {c.procedure}</>],
+                  ['Case identity', <><span className="ref num">{c.id}</span> · {c.initials} · {c.eye} eye · {procedureName(c.procedure)}</>],
                   ['Existing booking', <span className="num">{dayTime(m.from.start)} · expected list version {from.version}</span>],
                   ['Destination', <span className="num">{dayTime(m.to.start)} · expected list version {to.version}</span>],
                   ['Patient acceptance', <span className="num">Recorded {ago(m.acceptedAt, state.clock)} by {m.history[0]?.who}</span>],
