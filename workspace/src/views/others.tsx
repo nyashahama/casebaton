@@ -6,9 +6,7 @@ import { dayLabel, dayTime, greeting, longDay, rand, time, when } from '../data/
 import type { Capability, FinanceState, Member, RegisterEntry, Role, Task } from '../data/types';
 import { roles } from '../roles';
 import { staff } from '../data/seed';
-import {
-  Btn, Card, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Segmented, Stats, TaskStatePill,
-} from '../ui/ui';
+import { Btn, Card, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Segmented, Stats, TaskStatePill, TableWrap } from '../ui/ui';
 import { MoveRow, isOpen } from './common';
 import { LiveFormerSlots, LiveReconciliation } from './finance';
 import { LiveConnectors } from './financeReports';
@@ -220,7 +218,7 @@ function DemoReconciliation() {
       </div>
       {rows.length === 0 ? <Empty title="Nothing to reconcile" /> : groups.map((g) => (
         <Section key={g} title={g} note="session closed">
-          <div className="table-wrap">
+          <TableWrap>
             <table className="table table-fixed">
               <colgroup><col style={{ width: '15%' }} /><col style={{ width: '13%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '10%' }} /><col style={{ width: '18%' }} /><col style={{ width: '24%' }} /></colgroup>
               <thead><tr><th>Case</th><th>Register</th><th>Episode</th><th>Ledger</th><th className="r">Amount</th><th>Status</th><th /></tr></thead>
@@ -243,7 +241,7 @@ function DemoReconciliation() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableWrap>
         </Section>
       ))}
       <LinkModal r={link} onClose={() => setLink(null)} />
@@ -338,7 +336,7 @@ function DemoMembers() {
         { label: 'Suspended', value: state.members.filter((m) => m.status === 'suspended').length },
         { label: 'Without MFA', value: state.members.filter((m) => !m.mfa && m.status === 'active').length, note: 'Active members need MFA' },
       ]} />
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Member</th><th>Grants at this facility</th><th>MFA</th><th>Status</th><th>Last active</th><th /></tr></thead>
           <tbody>
@@ -358,7 +356,7 @@ function DemoMembers() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
       <p className="foot"><Icon name="shield" size={12} />Grants are checked again on the server before every sensitive action. Vendor support access is site-approved, time-limited and logged.</p>
       <GrantsModal m={edit} onClose={() => setEdit(null)} />
       <InviteModal open={invite} onClose={() => setInvite(false)} />
@@ -422,7 +420,7 @@ function DemoAudit() {
         </select>
         <span className="muted small">{rows.length} entries today</span>
       </div>
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Time</th><th>Who</th><th>Action</th><th>Object</th></tr></thead>
           <tbody>
@@ -436,7 +434,7 @@ function DemoAudit() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }

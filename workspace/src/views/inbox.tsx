@@ -6,10 +6,7 @@ import type { Role, Task } from '../data/types';
 import { canOpenCase, useBase } from '../roles';
 import { LiveTaskActions } from './task-actions';
 import { navigate } from '../router';
-import {
-  Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline,
-  TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot,
-} from '../ui/ui';
+import { Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline, TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot, TableWrap } from '../ui/ui';
 import { TaskRow, byDue, isOpen, kindLabel, ownerText, SessionRows, Restricted } from './common';
 
 const inboxCopy: Partial<Record<Role, string>> = {
@@ -251,7 +248,7 @@ export function Patients({ role }: { role: Role }) {
   return (
     <>
       <PageHead title={role === 'practice' ? 'Our patients' : 'My patients'} sub={api ? "Cases available to you under your current assignment and grants." : role === 'practice' ? `${me.team} patients with a case at Kestrel Park. List-wide patient details stay restricted.` : 'Patients clinically assigned to you at Kestrel Park.'} />
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Case</th><th>Booking</th><th>Tier</th>{!api && <th>Earlier dates</th>}<th>Readiness</th></tr></thead>
           <tbody>
@@ -266,7 +263,7 @@ export function Patients({ role }: { role: Role }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }

@@ -5,9 +5,7 @@ import { person } from '../data/seed';
 import { ago, dayLabel, dayTime, greeting, longDay, time, when, count } from '../data/time';
 import type { Call, CallOutcome, Opening } from '../data/types';
 import { Link, navigate } from '../router';
-import {
-  Btn, Card, CaseRef, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Stats, Dot,
-} from '../ui/ui';
+import { Btn, Card, CaseRef, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Stats, Dot, TableWrap } from '../ui/ui';
 import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen, MoveRow } from './common';
 import type { Task } from '../data/types';
 
@@ -471,7 +469,7 @@ export function Reserve() {
   return (
     <>
       <PageHead title="Reserve list" sub="Patients who can be offered earlier time: those waiting for a first date, and booked patients who opted in to earlier dates." />
-      <div className="table-wrap">
+      <TableWrap>
         <table className="table">
           <thead><tr><th>Case</th><th>Tier</th><th>Waiting since</th><th>Current booking</th><th>Earlier dates</th><th>Readiness</th></tr></thead>
           <tbody>
@@ -487,7 +485,7 @@ export function Reserve() {
             ))}
           </tbody>
         </table>
-      </div>
+      </TableWrap>
     </>
   );
 }
