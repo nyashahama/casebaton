@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { ApiError, type ApiBody } from '../data/api';
+import { ApiError, holdMessage, type ApiBody } from '../data/api';
 import type { CaseFacts } from '../data/live';
 import { collect, type OpeningSummary } from '../data/operations';
 import { useStore } from '../data/store';
@@ -118,7 +118,7 @@ export function CaseEvidenceRecorder({ caseId, kind, bookingId, openingId, title
   const funding = kind === 'funding';
   const permitted = funding ? facts.permittedActions.includes('verify_funding') : api.session.capabilities.includes(`verify_${kind}`);
   if (!permitted) return <Notice tone="warn">Your current grant does not allow this evidence to be recorded.</Notice>;
-  if (facts.holdReason && funding) return <Notice tone="warn">Funding verification is on hold. {facts.holdReason.replaceAll('_', ' ')}.</Notice>;
+  if (facts.holdReason && funding) return <Notice tone="warn">Funding verification is on hold. {holdMessage(facts.holdReason)}</Notice>;
   return <EvidenceFields key={`${caseId}:${kind}:${openingId ?? bookingId ?? 'case'}:${review}`} title={title} facts={facts} funding={funding}
     onReview={() => setReview(review + 1)}
     save={async (fields) => {

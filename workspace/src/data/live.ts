@@ -1,5 +1,5 @@
 import type { ApiResult, WorkspaceAPI } from './api';
-import { ApiError } from './api';
+import { ApiError, holdMessage } from './api';
 import { collect } from './operations';
 import { DAY } from './time';
 import type { Case, Role, Session, State, TaskKind } from './types';
@@ -98,7 +98,9 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     pharmacy: ['resources'],
   };
   state.tasks = tasks.filter((row) => dutyKinds[role]?.includes(row.kind) ?? true).map((row) => {
-    const [kind, title] = kinds[row.kind] ?? ['identity', row.kind.replaceAll('_', ' ')];
+    const [kind, base] = kinds[row.kind] ?? ['identity', row.kind.replaceAll('_', ' ')];
+    // A case can owe the same evidence for its booking and for an earlier opening. Say which.
+    const title = row.openingId ? `${base} for an earlier opening` : base;
     return {
       id: row.taskId, kind, title, caseId: row.caseId, detail: state.cases[row.caseId]?.label ?? row.caseId,
       // Every task read here is assigned to the signed-in person, directly or through their role.
@@ -123,7 +125,7 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       known.add(row.taskId);
       state.tasks.push({
         id: row.taskId, caseId: row.caseId, kind: 'funding', title: 'Verify funding',
-        detail: row.holdReason?.replaceAll('_', ' ') ?? 'Funding for the current booking',
+        detail: row.holdReason ? holdMessage(row.holdReason) : 'Funding for the current booking',
         due: minute(row.dueAt), state: row.taskState, ownerTeam: row.owner, ownerRole: 'practice',
         escalation: '—', history: [],
       });

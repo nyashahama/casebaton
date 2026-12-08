@@ -3,7 +3,7 @@ import { CaseVerificationPanel, LiveTaskActions } from './task-actions';
 import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
-import { dayLabel, dayTime, longDay, time, when, ago, DAY } from '../data/time';
+import { dayLabel, dayTime, longDay, time, when, ago, count, DAY } from '../data/time';
 import type { Case, Move, MoveState, Role, Session, Task, TaskKind } from '../data/types';
 import { canOpenCase, useBase } from '../roles';
 import { Link, navigate } from '../router';
@@ -38,7 +38,9 @@ const roleTitle: Record<Role, string> = {
 export function TaskRow({ t, onOpen, masked, showOwner = true }: { t: Task; onOpen: () => void; masked?: boolean; showOwner?: boolean }) {
   const { state } = useStore();
   const c = t.caseId ? state.cases[t.caseId] : undefined;
-  const where = c?.slot ? `${dayLabel(c.slot.start)} ${time(c.slot.start)}` : c ? 'Waiting for a date' : t.live ? 'Assigned request' : 'Theatre 2';
+  // An opening task names the earlier time in its title, so label the case's slot as its current booking.
+  const slot = c?.slot && `${t.live?.openingId ? 'booked ' : ''}${dayLabel(c.slot.start)} ${time(c.slot.start)}`;
+  const where = slot || (c ? 'Waiting for a date' : t.live ? 'Assigned request' : 'Theatre 2');
   return (
     <button className="row row-btn" onClick={onOpen}>
       {isOpen(t) ? <Due due={t.due} /> : <span className="due due-plain num">{time(t.history.at(-1)?.at ?? t.due)}</span>}
@@ -137,7 +139,7 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 
   return (
     <>
-      <PageHead title="Worklist" sub={<>{open.length} open tasks {api ? "within your access" : "across Theatre 2"} · {overdue} overdue · ordered by overdue work, then due time</>} />
+      <PageHead title="Worklist" sub={<>{count(open.length, 'open task')} {api ? "within your access" : "across Theatre 2"} · {overdue} overdue · ordered by overdue work, then due time</>} />
       <div className="filters">
         <Segmented label="Due" value={day} onChange={setDay} options={[{ value: 'all', label: 'Any day' }, { value: 'today', label: 'Today' }, ...(!api ? [{ value: 'mon' as const, label: 'Monday' }] : []), { value: 'later', label: 'Later' }]} />
         <select aria-label="Owner" value={owner} onChange={(e) => setOwner(e.target.value as Role | 'all')}>

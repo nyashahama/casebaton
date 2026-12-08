@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { HandoverCard } from './manager-live';
 import { useStore, sessionOf, callOutcomeLabel } from '../data/store';
 import { person } from '../data/seed';
-import { ago, dayLabel, dayTime, greeting, longDay, time, when } from '../data/time';
+import { ago, dayLabel, dayTime, greeting, longDay, time, when, count } from '../data/time';
 import type { Call, CallOutcome, Opening } from '../data/types';
 import { Link, navigate } from '../router';
 import {
@@ -74,7 +74,7 @@ function DemoClerkToday() {
   const calls = state.calls.filter((c) => c.state !== 'done').sort((a, b) => a.due - b.due);
   return (
     <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {open.length} open tasks</>} />
+      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {count(open.length, 'open task')}</>} />
       <Stats items={[
         { label: 'Openings', value: approved.length, note: approved[0] ? `${dayLabel(approved[0].start)} ${time(approved[0].start)} released` : 'None to offer', to: '/clerk/openings', tone: approved.length ? 'signal' : undefined },
         { label: 'Offers out', value: offers.length, note: offers[0] ? `Expires ${time(offers[0].expires)}` : 'One at a time', to: '/clerk/openings' },

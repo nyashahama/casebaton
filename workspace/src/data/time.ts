@@ -32,10 +32,17 @@ export const longDay = (m: number) => { const p = parts(m); return `${p.longWeek
 export const dayTime = (m: number) => `${dayLabel(m)} · ${time(m)}`;
 export const shortDayTime = (m: number) => { const p = parts(m); return `${p.weekday} ${p.hh}:${p.mm}`; };
 
-/** "14:30" today, "Mon 08:00" on another day, relative to now. */
+// A weekday alone names a day only within the six days either side of today.
+const nearby = (m: number, now: number) => Math.abs(Math.floor(m / DAY) - Math.floor(now / DAY)) <= 6;
+
+/** "14:30" today, "Mon 08:00" within six days, "Mon 21 Dec 08:00" further away. */
 export function when(m: number, now: number) {
-  return Math.floor(m / DAY) === Math.floor(now / DAY) ? time(m) : shortDayTime(m);
+  if (Math.floor(m / DAY) === Math.floor(now / DAY)) return time(m);
+  return nearby(m, now) ? shortDayTime(m) : `${dayLabel(m)} ${time(m)}`;
 }
+
+/** "1 open task", "2 open tasks". */
+export const count = (n: number, noun: string, plural = `${noun}s`) => `${n} ${n === 1 ? noun : plural}`;
 
 export function dueTone(due: number, now: number): Tone {
   if (due < now) return 'risk';
@@ -44,9 +51,12 @@ export function dueTone(due: number, now: number): Tone {
   return 'plain';
 }
 
+/** The short due chip: the full time stays in its title. Dates further away show the day only. */
 export function dueLabel(due: number, now: number) {
   if (due < now) return 'Overdue';
-  return when(due, now);
+  if (Math.floor(due / DAY) === Math.floor(now / DAY) || nearby(due, now)) return when(due, now);
+  const p = parts(due);
+  return `${p.date} ${p.month}`;
 }
 
 export function ago(m: number, now: number) {
