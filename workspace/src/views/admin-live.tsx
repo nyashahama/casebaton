@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
 import { Btn, Card, Empty, Field, Icon, Modal, Notice, PageHead, Pill, Section, Stats, TableWrap } from '../ui/ui';
-import { dateTime, useOperation } from './operation-ui';
+import { dateTime, sentence, useOperation } from './operation-ui';
 
 type Directory = ApiResult<'get', '/members'>;
 type Member = Directory['members'][number];
@@ -241,7 +241,7 @@ export function LiveAudit({ api }: { api: WorkspaceAPI }) {
                     <td className="num">{dateTime(r.occurredAt, api.session.timeZone)}</td>
                     <td><strong>{r.name ?? r.subject}</strong><small className="cell-note">{r.purpose}</small></td>
                     <td>{r.action.replaceAll('_', ' ')}</td>
-                    <td className="num"><span className="muted">{r.objectKind.replaceAll('_', ' ')}</span> {r.objectRef.length > 13 ? r.objectRef.slice(0, 8) + '…' : r.objectRef}</td>
+                    <td>{sentence(r.objectKind)}{r.objectRef !== r.objectKind && <> <span className="muted num" title={r.objectRef}>{r.objectRef.length > 13 ? r.objectRef.slice(0, 8) + '…' : r.objectRef}</span></>}</td>
                     <td><Pill tone={r.outcome === 'denied' ? 'risk' : r.outcome === 'allowed' || r.outcome === 'recorded' ? 'plain' : 'info'}>{r.outcome}</Pill></td>
                   </tr>
                 ))}

@@ -33,3 +33,12 @@ test('funding hold reasons read as sentences', () => {
   equal(holdMessage('opening_unavailable'), 'The opening is no longer staffed or its offer window has closed, so it needs no more evidence.');
   equal(holdMessage('missing_from_list'), 'Missing from list.');
 });
+
+test('procedure codes and list revisions read as words', async () => {
+  const { procedureName, listLabel } = await import('../src/data/words.ts');
+  equal(procedureName('CATARACT'), 'Cataract');
+  equal(procedureName('YAG_CAPSULOTOMY'), 'Yag capsulotomy');
+  equal(procedureName('Cataract (phaco + IOL)'), 'Cataract (phaco + IOL)');
+  equal(listLabel(0), 'no published list yet');
+  equal(listLabel(11), 'list v11');
+});
