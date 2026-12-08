@@ -557,6 +557,17 @@ func (p *pilotWorkflow) assertOpeningWorkClosed(opening pilotFields, c pilotCase
 	if open != 0 || withdrawn != 2 {
 		p.t.Fatalf("closed opening left %d evidence requests open and withdrew %d", open, withdrawn)
 	}
+	// Resolved evidence for the patient who took the opening must not come back as open work.
+	var reopened int
+	if err := p.admin.QueryRow(`
+		SELECT count(*) FROM casebaton.work_task t
+		WHERE t.opening_id=$1 AND casebaton.effective_task_state(t) IN ('open','in_progress','awaiting_evidence')
+	`, opening["openingId"]).Scan(&reopened); err != nil {
+		p.t.Fatal(err)
+	}
+	if reopened != 0 {
+		p.t.Fatalf("closed opening shows %d evidence tasks as open work", reopened)
+	}
 }
 
 func (p *pilotWorkflow) witness(kind, ref string) any {
