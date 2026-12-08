@@ -3,7 +3,9 @@ package staff
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/nyashahama/casebaton/internal/staff/offers"
 	"log/slog"
@@ -180,45 +182,66 @@ func TestSiteOutboxHealth(t *testing.T) {
 	get("/internal/metrics", 503)
 }
 
-func TestDisconnectedClientDoesNotCountAsServerFailure(t *testing.T) {
-	var records bytes.Buffer
-	app := newServer(nil, Site{FacilityCode: "F1", Logger: slog.New(slog.NewJSONHandler(&records, nil))}, fstest.MapFS{})
-	started, finished := make(chan struct{}), make(chan struct{})
-	app.mux.HandleFunc("GET /wait", func(w http.ResponseWriter, r *http.Request) {
-		close(started)
-		<-r.Context().Done()
-		sendError(w, r.Context().Err())
-	})
-	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		app.ServeHTTP(w, r)
-		close(finished)
-	}))
-	defer service.Close()
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", service.URL+"/wait", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		reply, err := service.Client().Do(req)
-		if reply != nil {
-			reply.Body.Close()
-		}
-		done <- err
-	}()
-	<-started
-	cancel()
-	if err := <-done; err == nil {
-		t.Fatal("client received a response after disconnect")
-	}
-	<-finished
-	var record map[string]any
-	if err := json.Unmarshal(records.Bytes(), &record); err != nil {
-		t.Fatal(err)
-	}
-	if record["outcome"] != "client_disconnected" || record["level"] != "INFO" || record["status"] != nil || record["route"] != "GET /wait" {
-		t.Fatalf("disconnected request produced %v", record)
+func TestSiteDisconnectedClientDoesNotCountAsServerFailure(t *testing.T) {
+	_, runtime := fundingTestDatabase(t)
+	for _, step := range []string{"query", "commit"} {
+		t.Run(step, func(t *testing.T) {
+			var records bytes.Buffer
+			app := newServer(nil, Site{FacilityCode: "F1", Logger: slog.New(slog.NewJSONHandler(&records, nil))}, fstest.MapFS{})
+			started, finished := make(chan struct{}), make(chan struct{})
+			app.mux.HandleFunc("GET /wait", func(w http.ResponseWriter, r *http.Request) {
+				tx, err := runtime.BeginTx(r.Context(), nil)
+				if err != nil {
+					t.Error(err)
+					close(started)
+					return
+				}
+				defer tx.Rollback()
+				close(started)
+				<-r.Context().Done()
+				err = r.Context().Err()
+				if step == "commit" {
+					// database/sql can finish rollback before the handler tries to commit.
+					_ = tx.Rollback()
+					err = tx.Commit()
+					if !errors.Is(err, sql.ErrTxDone) {
+						t.Errorf("commit after rollback: %v", err)
+					}
+				}
+				sendError(w, err)
+			})
+			service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				app.ServeHTTP(w, r)
+				close(finished)
+			}))
+			defer service.Close()
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			req, err := http.NewRequestWithContext(ctx, "GET", service.URL+"/wait", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() {
+				reply, err := service.Client().Do(req)
+				if reply != nil {
+					reply.Body.Close()
+				}
+				done <- err
+			}()
+			<-started
+			cancel()
+			if err := <-done; err == nil {
+				t.Fatal("client received a response after disconnect")
+			}
+			<-finished
+			var record map[string]any
+			if err := json.Unmarshal(records.Bytes(), &record); err != nil {
+				t.Fatal(err)
+			}
+			if record["outcome"] != "client_disconnected" || record["level"] != "INFO" || record["status"] != nil || record["route"] != "GET /wait" {
+				t.Fatalf("disconnected request produced %v", record)
+			}
+		})
 	}
 }

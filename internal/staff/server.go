@@ -144,11 +144,14 @@ func writeReply(w http.ResponseWriter, reply core.Reply) {
 
 func sendError(w http.ResponseWriter, err error) {
 	// There is no HTTP response when navigation closes the connection before a query returns.
-	if errors.Is(err, context.Canceled) {
-		if record, ok := w.(*requestLog); ok && record.status == 0 && record.clientContext.Err() == context.Canceled {
-			record.clientDisconnected = true
-			return
+	if record, ok := w.(*requestLog); ok && record.status == 0 && record.clientContext.Err() == context.Canceled {
+		record.clientDisconnected = true
+		// database/sql may already have rolled back the canceled transaction.
+		// Retain diagnostics for independent failures encountered after a disconnect.
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, sql.ErrTxDone) {
+			recordFailure(w, err)
 		}
+		return
 	}
 	var e core.RequestError
 	if !errors.As(err, &e) {
