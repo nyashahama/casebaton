@@ -75,3 +75,5 @@ Theatre lists open on the first current or upcoming visible session. When every 
 Each session shows its own dated source check. The header counts lists older than 12 hours and gives the date and time of the latest check.
 Today marks a handover from a previous facility date or one written before the current duty coordinator took over. Select a linked reference to review that visible case.
 The facility clock appears when the workspace records have loaded.
+
+On the clerk’s Today page, pending moves are counted only when booking work is visible. Otherwise the tile directs the clerk to the hospital booker.

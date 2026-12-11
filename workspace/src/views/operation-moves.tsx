@@ -40,7 +40,7 @@ export function LiveMovesList({ title = 'Moves', filter = 'active' }: { title?: 
     <PageHead title={title} sub={filter === 'done' ? 'Outcomes for booking changes within your case access.' : 'Track booking changes against the official hospital record.'} />
     {show === undefined ? <Empty title="The move queue is unavailable for this account" /> :
       show.length ? <div className="rows">{show.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div> :
-        <Empty title={filter === 'done' ? 'No completed moves within your case access' : 'No moves in progress'} />}
+        <Empty title={filter === 'done' ? 'No completed moves within your case access' : 'No active moves visible to your account'} />}
   </>;
 }
 

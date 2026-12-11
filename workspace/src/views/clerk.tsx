@@ -33,7 +33,9 @@ function LiveClerkToday() {
     <Stats items={[
       { label: 'Openings', value: openings?.length ?? '—', to: '/clerk/openings' },
       { label: 'Offers out', value: offers?.length ?? '—', to: '/clerk/openings' },
-      { label: 'Moves pending', value: booking?.length ?? '—', to: '/clerk/moves' },
+      booking?.length
+        ? { label: 'Visible pending moves', value: booking.length, to: '/clerk/moves' }
+        : { label: 'Booking queue', value: '—', note: 'See the hospital booker for pending moves.' },
       { label: 'Calls due', value: calls?.length ?? '—', to: '/clerk/calls' },
     ]} />
     <div className="split">

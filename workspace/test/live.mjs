@@ -572,6 +572,11 @@ try {
   const { bookingId: movedBookingId } = await registeredBooking.json();
   assert.ok(movedBookingId, 'Expected the booking identity registered for W-URG.');
   await clerkOffer.getByText('Booking identity registered.', { exact: false }).waitFor();
+  await clerkOffer.goto(origin + '/clerk');
+  await clerkOffer.getByText('See the hospital booker for pending moves.', { exact: true }).waitFor();
+  const queueTile = clerkOffer.locator('.stat').filter({ hasText: 'Booking queue' });
+  assert.equal(await queueTile.locator('.stat-value').textContent(), '—');
+  await clerkOffer.getByRole('link', { name: 'Calls due 0', exact: true }).waitFor();
   await closePage(clerkOffer);
 
   // 8. FR-09: Booker submits preflight checks, requests one-time instruction, publishes hospital readback list, confirms move
