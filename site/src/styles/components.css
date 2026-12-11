@@ -139,7 +139,7 @@
   .nav-bar { grid-template-columns: 1fr auto; }
   .nav-links, .nav-actions { display: none; }
   .nav-toggle { display: block; }
-  .nav.is-open { bottom: 0; background: rgb(7 7 7 / 0.96); }
+  .nav.is-open { bottom: 0; background: var(--bg); }
 }
 @media (min-width: 901px) {
   .nav-panel { display: none !important; }
@@ -176,3 +176,5 @@
 @media (prefers-reduced-motion: reduce) {
   .theatre-lamp, .theatre-cone { animation: none !important; }
 }
+.footer-email { justify-self: start; color: var(--ink-2); transition: color 0.2s; }
+.footer-email:hover { color: var(--ink); }

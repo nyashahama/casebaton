@@ -6,16 +6,6 @@
   display: grid; grid-template-rows: 1fr auto;
   overflow: hidden;
 }
-.hero-art { position: absolute; inset: 0; z-index: -1; }
-.hero-art img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; transform: scale(1.04); animation: hero-in 2.4s var(--ease-out) both; }
-.hero-art::after {
-  content: ''; position: absolute; inset: 0;
-  background:
-    radial-gradient(60% 45% at 50% 46%, rgb(7 7 7 / 0.34), transparent 70%),
-    linear-gradient(to bottom, rgb(7 7 7 / 0.35) 0%, rgb(7 7 7 / 0.05) 30%, rgb(7 7 7 / 0) 55%, rgb(7 7 7 / 0.75) 82%, var(--bg) 100%);
-}
-@keyframes hero-in { from { transform: scale(1.12); filter: blur(10px) brightness(0.6); } to { transform: scale(1.04); filter: none; } }
-
 .hero-content {
   align-self: center;
   display: grid; justify-items: center; text-align: center; gap: 18px;
@@ -45,23 +35,6 @@
 }
 .hero-note:hover { background: rgb(255 255 255 / 0.16); }
 .hero-note-tag { padding: 4px 8px; border-radius: var(--r-pill); background: rgb(255 255 255 / 0.14); color: #fff; }
-.hero-foot { padding-bottom: 36px; }
-
-/* ---------- Marquee ---------- */
-
-.marquee { display: grid; justify-items: center; gap: 18px; }
-.marquee-label { color: rgb(255 255 255 / 0.6); font-weight: 500; }
-.marquee-mask {
-  width: min(100%, 760px); overflow: hidden;
-  mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 18%, #000 82%, transparent);
-}
-.marquee-track { display: flex; gap: 40px; width: max-content; animation: marquee 48s linear infinite; }
-.marquee-track span {
-  font-size: clamp(1.125rem, 1rem + 0.6vw, 1.5rem); font-weight: 600; letter-spacing: -0.03em;
-  color: rgb(255 255 255 / 0.48); white-space: nowrap;
-}
-@keyframes marquee { to { transform: translateX(calc(-50% - 20px)); } }
 
 /* ---------- Statement ---------- */
 
@@ -141,7 +114,7 @@
   .walk-steps { display: grid; gap: 0; padding-bottom: 24vh; }
   .walk-step { min-height: 78vh; align-content: center; }
   .walk-step:first-child { min-height: 62vh; align-content: center; }
-  .walk-card { opacity: 0.38; }
+  .walk-card { opacity: 0.6; }
   .walk-step.is-active .walk-card { opacity: 1; background: var(--surface-2); box-shadow: inset 0 1px 0 rgb(205 236 230 / 0.08); }
   .walk-inline { display: none; }
   .walk-stage { display: block; }
@@ -233,8 +206,10 @@
 .tool:hover .tool-light, .tool:focus-visible .tool-light { opacity: 1; }
 .tool-closes { display: flex; align-items: baseline; gap: 10px; font-size: var(--t-micro); color: var(--ink-3); }
 .tool-closes .ref { color: var(--signal-ink); font-weight: 600; }
-.tool-title { display: flex; align-items: center; gap: 9px; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.018em; }
+.tool-title { display: flex; align-items: center; gap: 9px; padding-right: 22px; position: relative; font-size: 1.0625rem; font-weight: 600; letter-spacing: -0.018em; }
 .tool-title .icon { color: var(--ink-2); }
+.tool-title .arrow { position: absolute; right: 0; top: 50%; margin-top: -7px; color: var(--ink-3); transition: transform 0.3s var(--ease-out), color 0.3s; }
+.tool:hover .tool-title .arrow, .tool:focus-visible .tool-title .arrow { color: var(--ink); transform: translateX(3px); }
 .tool-body { font-size: var(--t-small); line-height: 1.45; color: var(--ink-2); }
 .tool-visual { margin-top: 8px; }
 .tool .mini { background: rgb(0 0 0 / 0.28); backdrop-filter: none; }
@@ -337,20 +312,17 @@
 .plan-title { font-size: 1.375rem; letter-spacing: -0.024em; }
 .plan .checks { margin-top: 8px; }
 @media (min-width: 860px) {
-  .plans { grid-template-columns: repeat(3, 1fr); padding-top: 34px; }
+  .plans:not(.plans-2) { grid-template-columns: repeat(3, 1fr); padding-top: 34px; }
   /* A rail across the stages, a lamp over each. */
-  .plans::before { content: ''; position: absolute; left: calc(100% / 6); right: calc(100% / 6); top: 7px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--signal), rgb(47 197 179 / 0.25)); }
-  .plan::before {
+  .plans:not(.plans-2)::before { content: ''; position: absolute; left: calc(100% / 6); right: calc(100% / 6); top: 7px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--signal), rgb(47 197 179 / 0.25)); }
+  .plans:not(.plans-2) .plan::before {
     content: ''; position: absolute; left: 50%; top: -34px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%;
     background: #effcfa; box-shadow: 0 0 0 4px rgb(47 197 179 / 0.22), 0 0 22px 4px rgb(160 235 225 / 0.45);
   }
-  .plan:nth-child(2)::before { background: #1f3a36; box-shadow: inset 0 0 0 1.5px rgb(47 197 179 / 0.6); }
-  .plan:nth-child(3)::before { background: #1a1f1e; box-shadow: inset 0 0 0 1.5px #3a4140; }
+  .plans:not(.plans-2) .plan:nth-child(2)::before { background: #1f3a36; box-shadow: inset 0 0 0 1.5px rgb(47 197 179 / 0.6); }
+  .plans:not(.plans-2) .plan:nth-child(3)::before { background: #1a1f1e; box-shadow: inset 0 0 0 1.5px #3a4140; }
 }
-.plan-art .checks li { color: #fff; }
-.plan-art .checks svg { color: #fff; }
 .plans-note { text-align: center; margin-top: 24px; }
-@media (min-width: 860px) { .plans { grid-template-columns: repeat(3, 1fr); } }
 
 /* ---------- FAQ layout ---------- */
 
@@ -362,10 +334,6 @@
   .faq-layout { grid-template-columns: 1fr 1.5fr; gap: 64px; }
   .faq-intro { position: sticky; top: calc(var(--nav-h) + 40px); }
 }
-
-/* Glass over the bright horizon needs a darker base to stay legible */
-.hero .btn-glass { background: rgb(10 14 16 / 0.28); color: #fff; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.16); }
-.hero .btn-glass:hover { background: rgb(10 14 16 / 0.42); }
 
 /* Above the fold paints at once: a CSS rise that never waits for JavaScript
    and never starts fully transparent, so it counts as painted immediately. */

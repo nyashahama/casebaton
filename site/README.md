@@ -72,6 +72,11 @@ wording.
 
 ## Contact form
 
-Set `VITE_FORM_ENDPOINT` at build time to receive requests as JSON.
-Without it the form validates and confirms locally, and tells the
-visitor that nothing was sent.
+Two build-time settings, both in `src/contact.ts`:
+
+- `VITE_FORM_ENDPOINT` receives requests as JSON.
+- `VITE_CONTACT_EMAIL` is shown in the footer and on the contact page. Without
+  an endpoint, the form opens a pre-filled email to this address instead.
+
+With neither set, the form says it can't send requests yet, and the build
+prints a warning. Set at least one before the site goes live.

@@ -75,3 +75,6 @@ if (problems.length) {
   process.exit(1);
 }
 console.log('check: states match the schema; budgets, headlines and copy pass\n  JS (gzip): ' + budgets.join(' · '));
+if (!process.env.VITE_FORM_ENDPOINT && !process.env.VITE_CONTACT_EMAIL) {
+  console.warn('check: warning: neither VITE_FORM_ENDPOINT nor VITE_CONTACT_EMAIL is set, so the contact form has nowhere to send requests');
+}

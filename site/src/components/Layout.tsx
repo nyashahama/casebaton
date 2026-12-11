@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
 import { TheatreLight } from './Light';
 import { Brand, Button } from './ui';
+import { contactEmail } from '../contact';
 
 const nav = [
   { href: '/product/', label: 'Product' },
@@ -77,6 +78,7 @@ function Footer() {
         <div className="footer-brand">
           <Brand />
           <p className="small muted">Coordination software for elective theatre lists at South African private hospitals.</p>
+          {contactEmail && <a className="small footer-email" href={`mailto:${contactEmail}`}>{contactEmail}</a>}
         </div>
         {footer.map((column) => (
           <nav key={column.title} className="footer-col" aria-label={column.title}>

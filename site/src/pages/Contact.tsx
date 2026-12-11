@@ -4,9 +4,7 @@ import { Page } from '../components/Layout';
 import { TheatreLight } from '../components/Light';
 import { Button, delay } from '../components/ui';
 
-// Set VITE_FORM_ENDPOINT at build time to receive requests as JSON.
-// Without it, the form validates and confirms locally, and says so.
-const endpoint = import.meta.env.VITE_FORM_ENDPOINT as string | undefined;
+import { contactEmail, formEndpoint as endpoint } from '../contact';
 
 const roles = ['Theatre manager', 'Theatre coordinator', 'Hospital booker', 'Practice or funding', 'Clinician', 'Information officer', 'Hospital leadership', 'Other'];
 const topics = [
@@ -28,7 +26,7 @@ export default function Contact() {
   const [topic, setTopic] = useState<TopicId>('walkthrough');
   const [role, setRole] = useState('');
   const [errors, setErrors] = useState<Errors>({});
-  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'mailed' | 'failed' | 'unavailable'>('idle');
 
   useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get('topic');
@@ -55,13 +53,21 @@ export default function Contact() {
       form.querySelector<HTMLElement>(`[data-field="${first}"]`)?.focus();
       return;
     }
-    if (!endpoint) { setStatus('sent'); return; }
+    const message = String(data.get('message') ?? '');
+    if (!endpoint) {
+      if (!contactEmail) { setStatus('unavailable'); return; }
+      const topicLabel = topics.find((t) => t.id === topic)?.label ?? topic;
+      const body = [`Request: ${topicLabel}`, `Name: ${name}`, `Role: ${role}`, `Facility: ${facility}`, `Email: ${email}`, '', message].join('\n');
+      window.location.href = `mailto:${contactEmail}?subject=${encodeURIComponent(`Walkthrough request: ${facility}`)}&body=${encodeURIComponent(body)}`;
+      setStatus('mailed');
+      return;
+    }
     setStatus('sending');
     try {
       const response = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, role, name, email, facility, message: String(data.get('message') ?? '') }),
+        body: JSON.stringify({ topic, role, name, email, facility, message }),
       });
       setStatus(response.ok ? 'sent' : 'failed');
     } catch {
@@ -86,17 +92,18 @@ export default function Contact() {
                 </li>
               ))}
             </ul>
+            {contactEmail && <p className="small muted contact-email rise" style={delay(220)}>Prefer email? <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a></p>}
           </div>
 
           <div className="contact-card" data-reveal style={delay(120)}>
-            {status === 'sent' ? (
+            {status === 'sent' || status === 'mailed' ? (
               <div className="contact-done" role="status">
                 <span className="contact-done-icon"><Icon name="check" size={20} /></span>
                 <h2 className="h3">Thanks. We’ll be in touch.</h2>
                 <p className="body small">
-                  {endpoint
+                  {status === 'sent'
                     ? 'Your request has been sent. Expect a reply from a named person within two working days.'
-                    : 'Requests aren’t being sent from this site yet, so nothing has left your browser. Please contact us directly in the meantime.'}
+                    : <>Your email app should open with the request filled in. Send it from there. If nothing opened, write to <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>}
                 </p>
                 <Button href="/" variant="glass" size="sm">Back to home</Button>
               </div>
@@ -149,7 +156,8 @@ export default function Contact() {
                 <button className="btn btn-light btn-lg form-submit" type="submit" disabled={status === 'sending'}>
                   <span>{status === 'sending' ? 'Sending…' : 'Request a walkthrough'}</span>
                 </button>
-                {status === 'failed' && <p className="field-error" role="alert">Something went wrong sending your request. Please try again.</p>}
+                {status === 'failed' && <p className="field-error" role="alert">Something went wrong sending your request. Please try again{contactEmail ? <>, or write to <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a></> : null}.</p>}
+                {status === 'unavailable' && <p className="field-error" role="alert">This site can’t send requests yet. Nothing has left your browser.</p>}
               </form>
             )}
           </div>

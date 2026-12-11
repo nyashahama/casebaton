@@ -6,7 +6,7 @@ import { Button, delay, Dot, Head, Pill } from '../components/ui';
 import { list, moveStates, offerStates } from '../content/states';
 
 const evidence = [
-  { item: 'Funding authorisation', owner: 'Funding liaison', state: 'Verified', tone: 'ok', when: 'Checked 11:20 · for Mon 16 Mar' },
+  { item: 'Funding authorisation', owner: 'Funding liaison', state: 'Verified', tone: 'ok', when: 'Checked 11:20 · for Mon 9 Mar' },
   { item: 'Lens model and power', owner: 'Pharmacy and stock', state: 'Reserved', tone: 'ok', when: 'Checked 12:05 · right eye' },
   { item: 'Surgeon and team', owner: 'Theatre manager', state: 'Staffed', tone: 'ok', when: 'Checked 13:40 · Theatre 2' },
   { item: 'Anaesthesia review', owner: 'Anaesthesia team', state: 'Recheck', tone: 'warn', when: 'Date changed · needs attestation' },
@@ -16,7 +16,7 @@ function EvidencePanel() {
   return (
     <div className="panel">
       <div className="panel-head">
-        <span><strong>CB-024 · N.D.</strong><small>Readiness for Monday 16 March</small></span>
+        <span><strong>CB-024 · N.D.</strong><small>Readiness for Monday 9 March</small></span>
         <Pill tone="warn">3 of 4 verified</Pill>
       </div>
       <div className="panel-rows">
@@ -34,7 +34,7 @@ function EvidencePanel() {
 }
 
 function OfferPanel() {
-  const states = list(offerStates).map((o) => ({ ...o, on: o.id === 'open' || o.id === 'accepted' }));
+  const states = list(offerStates).map((o) => ({ ...o, on: o.id === 'accepted' }));
   return (
     <div className="panel">
       <div className="panel-head">
@@ -55,8 +55,8 @@ function OfferPanel() {
 
 function OutcomesPanel() {
   const rows = [
-    { label: 'Register outcome', value: 'Procedure verified', note: 'Mon 16 Mar, Theatre 2', tone: 'ok' },
-    { label: 'Vacated slot', value: 'Followed 6 weeks', note: 'Wed 18 Mar 10:30 · refilled', tone: 'info' },
+    { label: 'Register outcome', value: 'Procedure verified', note: 'Mon 9 Mar, Theatre 2', tone: 'ok' },
+    { label: 'Vacated slot', value: 'Followed 6 weeks', note: 'Wed 11 Mar 10:30 · refilled', tone: 'info' },
     { label: 'Facility collections', value: 'Awaiting remittance', note: 'Reconciled after normal period', tone: 'plain' },
   ] as const;
   return (
@@ -80,9 +80,9 @@ function OutcomesPanel() {
 
 function DutyPanel() {
   const rows = [
-    { what: 'Move CB-024 has no hospital reply', who: 'Duty: Sipho K.', age: '00:41', tone: 'warn' },
-    { what: 'Monday release not yet confirmed staffed', who: 'Duty: Theatre manager', age: '12:30', tone: 'risk' },
-    { what: 'Theatre list source last checked 26 min ago', who: 'Integration lead', age: '26:00', tone: 'info' },
+    { what: 'Move CB-024 has no hospital reply', who: 'Duty: Sipho K.', age: '41 s', tone: 'warn' },
+    { what: 'Monday release not yet confirmed staffed', who: 'Duty: Theatre manager', age: '12 min', tone: 'risk' },
+    { what: 'Theatre list source last checked 26 min ago', who: 'Integration lead', age: '26 min', tone: 'info' },
   ] as const;
   return (
     <div className="panel">
@@ -95,7 +95,7 @@ function DutyPanel() {
           <div className="panel-row" key={r.what}>
             <Dot tone={r.tone} />
             <span className="panel-row-main"><strong>{r.what}</strong><small>{r.who}</small></span>
-            <span className="panel-state num">{r.age}</span>
+            <span className="panel-state"><span className="sr-only">Open for </span>{r.age}</span>
           </div>
         ))}
       </div>
@@ -120,7 +120,7 @@ export default function Product() {
     <Page current="/product/">
       <PageHero
         eyebrow="Product"
-        title={<>One shared record,<br /><span className="dim">from opening to callback.</span></>}
+        title={<>One shared record,<br /><span className="dim">from opening to callback.</span></>}
         lede="CaseBaton sits beside the hospital booking system. It tracks who is ready, who owns each task, and whether a change the hospital made has really landed."
       >
         <Button href="/contact/" arrow>Book a walkthrough</Button>
@@ -136,7 +136,7 @@ export default function Product() {
         <Feature
           id="worklist"
           eyebrow="Coordinator worklist"
-          title={<>The next thing to do, <span className="dim">and who does it.</span></>}
+          title={<>The next thing to do, <span className="dim">and who does it.</span></>}
           body={<p>Overdue work first, then upcoming deadlines, then list order. Every row shows its owner and when the hospital list was last checked, so stale information is visible instead of trusted.</p>}
           points={['Ordered by due time, not by who shouted last', 'Source freshness on every row', 'Duty owner for anything unresolved across shifts']}
           visual={<DutyPanel />}
@@ -162,7 +162,7 @@ export default function Product() {
           id="offers"
           flip
           eyebrow="One offer at a time"
-          title={<>One clerk. One offer. <span className="dim">One patient.</span></>}
+          title={<>One clerk. One offer. <span className="dim">One patient.</span></>}
           body={<p>Only one offer for an opening can be open at once, so two patients are never told the same slot is theirs. A decline, an expiry or a failed call keeps the patient’s existing place.</p>}
           points={['Open, accepted, declined or expired', 'Nobody loses a place by saying no', 'The clerk who made the offer is on record']}
           visual={<OfferPanel />}
@@ -195,7 +195,7 @@ export default function Product() {
       </div>
 
       <section className="section" aria-labelledby="states-title">
-        <div className="wrap">
+        <div className="wrap-wide">
           <Head id="states-title" title={<>Every move has a state. <span className="dim">None of them is a guess.</span></>} lede="The hospital owns the booking. CaseBaton records the intended change first, then follows it until the hospital record settles it." />
           <div className="states-groups" data-reveal>
             {[
@@ -219,7 +219,7 @@ export default function Product() {
       </section>
 
       <section className="section-tight" aria-labelledby="roles-title">
-        <div className="wrap">
+        <div className="wrap-wide">
           <Head id="roles-title" align="split" title={<>Built for every role <span className="dim">on the list.</span></>} lede="Each person sees what their role needs. Practices see only their own assigned cases; shared worklists mask identity where it isn’t needed." />
           <div className="roles">
             {roles.map((r, i) => (
@@ -234,7 +234,7 @@ export default function Product() {
       </section>
 
       <section className="section-tight" aria-labelledby="beside-title">
-        <div className="wrap">
+        <div className="wrap-wide">
           <Head id="beside-title" title={<>Works beside your <span className="dim">hospital system.</span></>} lede="No rip-and-replace. The first release needs no write access to the hospital system at all." />
           <div className="beside">
             {[
