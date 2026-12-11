@@ -1555,6 +1555,14 @@ export interface components {
             startsAt?: string;
             taskId: string | null;
             taskState: string | null;
+            work?: {
+                assignments: {
+                    /** @enum {string} */
+                    duty: "clinical" | "funding";
+                    name: string;
+                }[];
+                hasTasks: boolean;
+            };
         };
         RecordCaseEvidenceResponse: {
             caseId: string;
@@ -3502,6 +3510,8 @@ export interface operations {
             query?: {
                 bookingId?: components["schemas"]["UUID"];
                 openingId?: components["schemas"]["UUID"];
+                /** @description Include case assignments and whether task records exist. Requires facility-wide view_case. */
+                includeWork?: true;
             };
             header?: never;
             path: {

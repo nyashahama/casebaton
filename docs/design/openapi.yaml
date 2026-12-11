@@ -728,6 +728,10 @@ paths:
         - name: openingId
           in: query
           schema: { $ref: '#/components/schemas/UUID' }
+        - name: includeWork
+          in: query
+          description: Include case assignments and whether task records exist. Requires facility-wide view_case.
+          schema: {type: boolean, const: true}
       responses:
         '200':
           description: Scoped case detail (restricted scheme refs shown only to authorised liaisons).
@@ -3057,6 +3061,21 @@ components:
         startsAt: {type: string}
         taskId: {type: [string, 'null']}
         taskState: {type: [string, 'null']}
+        work:
+          type: object
+          additionalProperties: false
+          required: [assignments, hasTasks]
+          properties:
+            assignments:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                required: [duty, name]
+                properties:
+                  duty: {type: string, enum: [clinical, funding]}
+                  name: {type: string}
+            hasTasks: {type: boolean}
     RecordCaseEvidenceResponse:
       type: object
       additionalProperties: false

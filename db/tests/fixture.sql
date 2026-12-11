@@ -4,10 +4,16 @@ CREATE SCHEMA fixture;
 CREATE FUNCTION fixture.id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
     SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
--- Pick a future Monday each run so the offer window stays open.
+-- Use a future Monday except for the workspace browser run, which crosses the S11 start and end.
 CREATE FUNCTION fixture.slot_start(days_after_monday integer) RETURNS timestamptz LANGUAGE sql STABLE AS $$
-    SELECT (date_trunc('week',now() AT TIME ZONE 'Africa/Johannesburg')::date
-            + 14 + days_after_monday + time '08:00') AT TIME ZONE 'Africa/Johannesburg'
+    SELECT CASE WHEN days_after_monday=0 AND current_setting('fixture.workspace_timing',true)='on'
+           THEN date_trunc('minute', now()) + interval '4 minutes'
+           ELSE (date_trunc('week',now() AT TIME ZONE 'Africa/Johannesburg')::date
+                 + 14 + days_after_monday + time '08:00') AT TIME ZONE 'Africa/Johannesburg' END
+$$;
+CREATE FUNCTION fixture.slot_duration(session_ref text, regular_duration interval) RETURNS interval LANGUAGE sql STABLE AS $$
+    SELECT CASE WHEN session_ref='S11' AND current_setting('fixture.workspace_timing',true)='on'
+           THEN interval '15 seconds' ELSE regular_duration END
 $$;
 -- Even a missing result fails this check.
 CREATE FUNCTION fixture.require(ok boolean, message text) RETURNS void LANGUAGE plpgsql AS $$
@@ -66,7 +72,7 @@ INSERT INTO facility_resource (facility_id,id,resource_kind,source_ref) VALUES
     (id(1),id(112),'surgeon','DR4'),(id(1),id(113),'surgeon','DR5');
 -- Sessions 50 and 51 use the same room and surgeon on different days.
 INSERT INTO theatre_session (facility_id,id,source_id,session_ref,room_id,surgeon_id,slot)
-    SELECT id(1),id(s),id(22),ref,id(110),id(112),tstzrange(start_at,start_at + interval '4 hours','[)')
+    SELECT id(1),id(s),id(22),ref,id(110),id(112),tstzrange(start_at,start_at + slot_duration(ref, interval '4 hours'),'[)')
     FROM (VALUES (50,'S11',slot_start(0)),(51,'S13',slot_start(2))) v(s,ref,start_at);
 INSERT INTO booking (facility_id,id,case_id) VALUES (id(1),id(60),id(40)),(id(1),id(61),id(41));
 INSERT INTO source_observation (facility_id,id,epoch_id,observation_kind,source_locator,observed_at,observed_by)
@@ -75,9 +81,10 @@ INSERT INTO source_observation (facility_id,id,epoch_id,observation_kind,source_
 -- Start with a 40-minute booking in each four-hour session.
 INSERT INTO booking_observation (facility_id,id,booking_id,case_id,session_id,room_id,surgeon_id,slot,
                                  listed_procedure,listed_side,disposition,source_observation_id)
-    SELECT id(1),id(o),id(b),id(c),id(s),id(110),id(112),tstzrange(start_at,start_at+interval '40 minutes','[)'),
+    SELECT id(1),id(o),id(b),id(c),s.id,id(110),id(112),tstzrange(lower(s.slot),least(lower(s.slot)+interval '40 minutes',upper(s.slot)),'[)'),
            'CATARACT','left','booked',id(obs)
-    FROM (VALUES (70,60,40,50,slot_start(0),80),(71,61,41,51,slot_start(2),81)) v(o,b,c,s,start_at,obs);
+    FROM (VALUES (70,60,40,50,80),(71,61,41,51,81)) v(o,b,c,session_num,obs)
+    JOIN theatre_session s ON (s.facility_id,s.id)=(id(1),id(v.session_num));
 UPDATE booking SET current_observation_id = id(70) WHERE (facility_id,id) = (id(1),id(60));
 UPDATE booking SET current_observation_id = id(71) WHERE (facility_id,id) = (id(1),id(61));
 -- Both funding records cover Wednesday. Monday needs a new check.

@@ -74,7 +74,7 @@ function localInput(instant, withSeconds = false) {
   const parts = facilityClock.formatToParts(instant);
   const get = (k) => parts.find((p) => p.type === k).value;
   const minute = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`;
-  return withSeconds ? `${minute}:${get('second')}` : minute;
+  return withSeconds && get('second') !== '00' ? `${minute}:${get('second')}` : minute;
 }
 
 const dateInput = (instant) => localInput(instant).slice(0, 10);
@@ -145,6 +145,68 @@ async function verifyOpeningEvidence(page, url, caseId, openingId, kind, issuer,
   await page.getByRole('button', { name: 'Record another check', exact: true }).waitFor();
 }
 
+async function registerCaseAndCheckReceipt(page, base, reference, priority = 'routine') {
+  const waitingRef = `W-${reference}`;
+  await page.getByLabel('Patient number issuer').fill('H1');
+  await page.getByLabel('Patient number', { exact: true }).fill(`P-${reference}-1`);
+  await page.getByLabel('Hospital episode reference').fill(`C-${reference}-1`);
+  await page.getByLabel('Side').selectOption('left');
+  await page.getByLabel('Funding plan reference').fill('A');
+  await page.getByLabel('Clinical priority').selectOption(priority);
+  await page.getByLabel('On the waiting list since').fill(localInput(new Date(Date.now() - 10 * 86400_000)));
+  await page.getByLabel('Waiting-list reference').fill(waitingRef);
+  await page.getByLabel('Clinical owner').selectOption({ label: 'supervisor' });
+  await page.getByLabel('Funding liaison').selectOption({ label: 'liaison' });
+  await page.getByLabel('Source record reference').fill(`INTAKE-CASE-${reference}`);
+  const caseReply = page.waitForResponse((res) => res.url().endsWith('/cases') && res.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Register patient and case' }).click();
+  const { caseId } = await (await caseReply).json();
+  const receipt = page.getByRole('status').filter({ hasText: 'Case registered.' });
+  const openCase = receipt.getByRole('link', { name: 'Open case', exact: true });
+  const assignedTasks = receipt.getByRole('link', { name: 'View assigned tasks', exact: true });
+  const casePath = await openCase.getAttribute('href');
+  assert.equal(casePath, `${base}/cases/${caseId}`);
+  assert.equal(await assignedTasks.getAttribute('href'), `${base}/cases/${caseId}/tasks`);
+  if (process.env.STAFF_SCREENSHOTS) {
+    await receipt.screenshot({ path: `${process.env.STAFF_SCREENSHOTS}/intake-receipt-${reference}.png` });
+  }
+  const casePage = await page.context().newPage();
+  await casePage.goto(origin + casePath);
+  await casePage.getByRole('heading', { name: waitingRef, exact: true }).waitFor();
+  await casePage.close();
+
+  await assignedTasks.click();
+  await page.getByRole('heading', { name: 'Assigned tasks', exact: true }).waitFor();
+  await page.getByText(waitingRef, { exact: true }).waitFor();
+  await page.getByText('No tasks have been created for this case yet.').waitFor();
+  await page.getByText('Lerato N.', { exact: true }).waitFor();
+  await page.getByText('Anele D.', { exact: true }).waitFor();
+  if (process.env.STAFF_SCREENSHOTS) {
+    await page.locator('main').screenshot({ path: `${process.env.STAFF_SCREENSHOTS}/intake-tasks-${reference}.png` });
+  }
+  return caseId;
+}
+async function recordCollection(finance, postingRef, amount, date, ledgerRef) {
+  await finance.getByRole('button', { name: 'Record collection' }).click();
+  const dialog = finance.getByRole('dialog');
+  await dialog.getByLabel('Posting reference').fill(postingRef);
+  await dialog.getByLabel('Amount (ZAR)').fill(amount);
+  await dialog.getByLabel('Posting date').fill(date);
+  await dialog.getByLabel('Ledger record reference').fill(ledgerRef);
+  await dialog.getByRole('button', { name: 'Record collection' }).click();
+  await finance.getByText(postingRef, { exact: true }).waitFor();
+}
+
+async function settleCollection(finance, postingRef, date, ledgerRef) {
+  const posting = finance.locator('.row', { has: finance.getByText(postingRef, { exact: true }) });
+  await posting.getByRole('button', { name: 'Record settlement' }).click();
+  const dialog = finance.getByRole('dialog');
+  await dialog.getByLabel('Settlement date').fill(date);
+  await dialog.getByLabel('Ledger record reference').fill(ledgerRef);
+  await dialog.getByRole('button', { name: 'Record settlement' }).click();
+  await posting.getByText(`Settled on ${date}`, { exact: true }).waitFor();
+}
+
 try {
   // 1. Responsive layout, sessionStorage safety, access boundary, reserve permission & FR-01 list publish
   let w1Id = '';
@@ -153,9 +215,24 @@ try {
   const baseManifest = JSON.parse(await readFile(files + '/revision-7/manifest.json', 'utf8'));
   const baseCsvLines = (await readFile(files + '/revision-7/roster.csv', 'utf8')).trim().split('\n');
   const w1RowCols = baseCsvLines[1].split(','); // [B440,C731,H1,P4,R1,DR4,start,end,CATARACT,left,booked]
+  const destinationStarts = Date.parse(w1RowCols[6]);
 
   for (const width of [1280, 390]) {
     const page = await signIn('clerk', width);
+    if (width === 1280) {
+      const directoryRoute = '**/v1/facilities/*/workspace*';
+      const { promise, resolve } = Promise.withResolvers();
+      await page.route(directoryRoute, async (route) => { await promise; await route.continue(); });
+      try {
+        await page.reload();
+        await page.getByText('Loading workspace', { exact: true }).waitFor();
+        assert.equal(await page.getByLabel('Current time').count(), 0);
+      } finally {
+        resolve();
+        await page.unrouteAll({ behavior: 'wait' });
+      }
+      await page.getByLabel('Current time').waitFor();
+    }
     const response = await page.request.get(origin + '/v1/facilities/F1/workspace');
     assert.equal(response.status(), 200);
     assert.equal(response.headers()['cache-control'], 'no-store');
@@ -230,19 +307,8 @@ try {
       await page.getByText('Session registered.', { exact: false }).waitFor();
 
       await page.getByRole('radio', { name: 'Patient and case' }).click();
-      await page.getByLabel('Patient number issuer').fill('H1');
-      await page.getByLabel('Patient number', { exact: true }).fill('P-URG-1');
-      await page.getByLabel('Hospital episode reference').fill('C-URG-1');
-      await page.getByLabel('Side').selectOption('left');
-      await page.getByLabel('Funding plan reference').fill('A');
-      await page.getByLabel('Clinical priority').selectOption('urgent');
-      await page.getByLabel('On the waiting list since').fill(localInput(new Date(Date.now() - 10 * 86400_000)));
-      await page.getByLabel('Waiting-list reference').fill('W-URG');
-      await page.getByLabel('Source record reference').fill('INTAKE-CASE-URG');
-      const caseReply = page.waitForResponse((res) => res.url().endsWith('/cases') && res.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Register patient and case' }).click();
-      wUrgId = (await (await caseReply).json()).caseId;
-      await page.getByText('Case registered.', { exact: false }).waitFor();
+      wUrgId = await registerCaseAndCheckReceipt(page, '/clerk', 'URG', 'urgent');
+      await page.goto(origin + '/clerk/lists/intake');
 
       await page.getByRole('radio', { name: 'Waiting-list check' }).click();
       await page.locator('main').getByLabel('Case').selectOption(wUrgId);
@@ -269,7 +335,11 @@ try {
       await page.getByRole('button', { name: 'Upload list' }).click();
       await page.getByText('Revision 7 · published', { exact: false }).waitFor();
       await page.getByRole('link', { name: 'Open theatre lists' }).click();
+      await page.getByText(/Version 7 · checked \w+ \d+ \w+ · \d{2}:\d{2}/).waitFor();
       await page.getByText('W1', { exact: true }).waitFor();
+      await page.goto(origin + `/clerk/cases/${w1Id}/tasks`);
+      await page.getByRole('button', { name: /Verify funding.*\bW1\b/ }).first().waitFor();
+      assert.equal(await page.getByRole('button', { name: /Verify funding.*\bW2\b/ }).count(), 0);
     }
     await closePage(page);
   }
@@ -360,9 +430,14 @@ try {
   await manager.goto(origin + '/manager/duty');
   await manager.getByRole('button', { name: 'Assign' }).first().click();
   await manager.getByRole('button', { name: 'Save', exact: true }).click();
-  await manager.locator('textarea.handover').fill('E2E shift handover: Theatre 1 slot released.');
+  await manager.locator('textarea.handover').fill('Theatre 1 released W1. Check W1-UNKNOWN before calling.');
   await manager.getByRole('button', { name: 'Save handover note' }).click();
   await manager.getByText('Saved by Nomsa B.', { exact: false }).waitFor();
+  await manager.goto(origin + '/manager');
+  const handover = manager.getByRole('region', { name: /Shift handover/ });
+  await handover.getByRole('link', { name: 'W1', exact: true }).waitFor();
+  assert.equal(await handover.getByRole('link').count(), 1);
+  assert.equal(await handover.getByRole('link').getAttribute('href'), '/manager/cases/' + w1Id);
 
   await manager.goto(origin + '/manager/releases');
   const release = manager.locator('.row').filter({ hasText: /W1 cancel/ });
@@ -490,11 +565,17 @@ try {
   await clerkOffer.getByLabel('Hospital episode reference').fill('C-URG-1');
   await clerkOffer.getByLabel('Booking reference').fill('B-URG');
   await clerkOffer.getByLabel('Source record reference').fill('INTAKE-BOOK-URG');
+  const bookingReply = clerkOffer.waitForResponse((res) => res.url().endsWith(`/cases/${wUrgId}/booking-identities`) && res.request().method() === 'POST');
   await clerkOffer.getByRole('button', { name: 'Register booking identity' }).click();
+  const registeredBooking = await bookingReply;
+  assert.equal(registeredBooking.status(), 201, await registeredBooking.text());
+  const { bookingId: movedBookingId } = await registeredBooking.json();
+  assert.ok(movedBookingId, 'Expected the booking identity registered for W-URG.');
   await clerkOffer.getByText('Booking identity registered.', { exact: false }).waitFor();
   await closePage(clerkOffer);
 
   // 8. FR-09: Booker submits preflight checks, requests one-time instruction, publishes hospital readback list, confirms move
+  assert.ok(Date.now() < destinationStarts, 'The disposable S11 session must still be in the future to issue booking instructions.');
   const booker = await signIn('booker', 1280);
   await booker.locator(`a[href="/booker/moves/${moveId}"]`).click();
   await booker.getByText('On the waiting list', { exact: true }).waitFor();
@@ -535,6 +616,7 @@ try {
   await closePage(booker);
 
   // 9. FR-10: Clerk sees confirmed move on /clerk/moves and authorises + records patient contact on /clerk/calls
+  assert.ok(Date.now() < destinationStarts, 'The disposable S11 session must still be in the future to authorise patient contact.');
   const clerkCalls = await signIn('clerk', 1280);
   await clerkCalls.goto(origin + '/clerk/moves');
   await clerkCalls.getByText('W-URG', { exact: true }).waitFor();
@@ -625,15 +707,10 @@ try {
 
   // Actual finance user (Marike V.): Collection -> Reversal -> Second collection -> Settlement -> Query -> Former & Destination slots -> FR-12 Reporting!
   const finance = await signIn('finance', 1280);
-  await finance.getByRole('button', { name: 'Open', exact: true }).first().click();
+  await finance.getByRole('row', { name: /OP-E2E-1\b.*\bW1\b/ }).getByRole('button', { name: 'Open', exact: true }).click();
   const todayStr = dateInput(new Date());
-  await finance.getByRole('button', { name: 'Record collection' }).click();
-  await finance.getByLabel('Posting reference').fill('COL-E2E-1');
-  await finance.getByLabel('Amount (ZAR)').fill('1500.00');
-  await finance.getByLabel('Posting date').fill(todayStr);
-  await finance.getByLabel('Ledger record reference').fill('LED-WIT-1');
-  await finance.getByRole('button', { name: 'Record collection' }).last().click();
-  await finance.getByText('COL-E2E-1', { exact: true }).waitFor();
+  await recordCollection(finance, 'COL-E2E-1', '1500.00', todayStr, 'LED-WIT-1');
+  await settleCollection(finance, 'COL-E2E-1', todayStr, 'LED-WIT-SET-1');
 
   // Reverse COL-E2E-1
   await finance.locator('.row').filter({ hasText: 'COL-E2E-1' }).getByRole('button', { name: 'Reverse', exact: true }).click();
@@ -642,21 +719,10 @@ try {
   await finance.getByLabel('Ledger record reference').fill('LED-WIT-REV-1');
   await finance.getByRole('button', { name: 'Record reversal' }).click();
   await finance.getByText('COL-REV-1', { exact: true }).waitFor();
+  await settleCollection(finance, 'COL-REV-1', todayStr, 'LED-WIT-SET-REV-1');
 
-  // Record second collection COL-E2E-2 and settle it
-  await finance.getByRole('button', { name: 'Record collection' }).click();
-  await finance.getByLabel('Posting reference').fill('COL-E2E-2');
-  await finance.getByLabel('Amount (ZAR)').fill('1800.50');
-  await finance.getByLabel('Posting date').fill(todayStr);
-  await finance.getByLabel('Ledger record reference').fill('LED-WIT-2');
-  await finance.getByRole('button', { name: 'Record collection' }).last().click();
-  await finance.getByText('COL-E2E-2', { exact: true }).waitFor();
-
-  await finance.locator('.row').filter({ hasText: 'COL-E2E-2' }).getByRole('button', { name: 'Record settlement' }).click();
-  await finance.getByLabel('Settlement date').fill(todayStr);
-  await finance.getByLabel('Ledger record reference').fill('LED-WIT-SET-2');
-  await finance.getByRole('button', { name: 'Record settlement' }).last().click();
-  await finance.getByText(`Settled on ${todayStr}`, { exact: true }).waitFor();
+  await recordCollection(finance, 'COL-E2E-2', '1800.50', todayStr, 'LED-WIT-2');
+  await settleCollection(finance, 'COL-E2E-2', todayStr, 'LED-WIT-SET-2');
 
   // Finance query raise & close
   await finance.getByRole('textbox', { name: 'Question' }).fill('Confirm remittance batch number');
@@ -692,11 +758,11 @@ try {
   await finance.getByLabel('Approved definition reference').fill('DEF-E2E-1');
   await finance.getByLabel('Window starts').fill(dateInput(new Date(Date.now() - 86400_000)));
   await finance.getByLabel('Window ends (exclusive)').fill(dateInput(new Date(Date.now() + 2 * 86400_000)));
-  await finance.locator('label.row', { hasText: 'S-PAST-E2E' }).locator('input[type="checkbox"]').check();
-  await finance.locator('label.row', { hasText: 'W1' }).locator('input[type="checkbox"]').check();
-  await finance.locator('label.row', { hasText: 'W2' }).locator('input[type="checkbox"]').check();
-  // The definition must commit before the cutoff even on a busy test runner.
-  const cutoff = Math.ceil((Date.now() + 20_000) / 1000) * 1000;
+  for (const member of [/^S-PAST-E2E · /, /^S11 · /, 'W1', 'W-URG']) {
+    await finance.locator('label.row', { has: finance.getByText(member, { exact: true }) }).getByRole('checkbox').check();
+  }
+  // The cohort includes the booked session and must commit before its cutoff.
+  const cutoff = Math.ceil(Math.max(Date.parse(baseManifest.windowEnd), Date.now() + 20_000) / 1000) * 1000;
   await finance.getByLabel('Analysis cutoff').fill(localInput(cutoff, true));
   await finance.getByRole('button', { name: 'Save cohort' }).click();
 
@@ -704,32 +770,74 @@ try {
   const prepareReport = finance.getByRole('button', { name: 'Prepare report' });
   await finance.getByText('This cohort’s analysis cutoff has not passed.', { exact: true }).waitFor();
   assert.equal(await prepareReport.count(), 0, 'Preparing a report must be unavailable before the analysis cutoff.');
-  await prepareReport.click({ timeout: 90_000 });
+  await prepareReport.click({ timeout: cutoff - Date.now() + 15_000 });
   await finance.getByRole('heading', { name: 'Report revision 1' }).waitFor();
-  assert.ok(await finance.getByText('Suppressed', { exact: true }).count() > 0, 'Revision 1 should suppress cell < 2');
+  const completedMetric = finance.getByRole('row', { name: /^Completed operations per staffed session\b/i });
+  const settledMetric = finance.getByRole('row', { name: /^Settled facility collections\b/i });
+  const waitMetric = finance.getByRole('row', { name: /^Wait in days per completed case\b/i });
+  await completedMetric.getByText('Suppressed', { exact: true }).waitFor();
+  await settledMetric.getByText('Suppressed', { exact: true }).waitFor();
+  await waitMetric.getByText('Suppressed', { exact: true }).waitFor();
 
-  // Record second completed operation (W2 in S-PAST-E2E) so revision 2 passes minimum cell size
   await supervisor.goto(origin + '/manager/register');
-  await supervisor.locator('main select').first().selectOption(w2Id);
-  await supervisor.getByLabel('Register operation reference').fill('OP-E2E-2');
-  await supervisor.getByLabel('Happened at').fill(happenedTime);
-  await supervisor.locator('select[name="sessionId"] option', { hasText: 'S-PAST-E2E' }).first().waitFor({ state: 'attached' });
-  await supervisor.locator('select[name="sessionId"]').selectOption(pastSessionVal);
-  await supervisor.getByLabel('Register record reference').fill('REG-WIT-2');
+  await supervisor.locator('main select').first().selectOption(wUrgId);
+  await supervisor.getByLabel('Register operation reference').fill('OP-E2E-MOVED');
+  await supervisor.getByLabel('Happened at').fill(localInput(destinationStarts));
+  await supervisor.getByLabel('Move ID (optional)').fill(moveId);
+  await supervisor.getByLabel('Register record reference').fill('REG-WIT-MOVED');
+  const operationReply = supervisor.waitForResponse((res) => res.url().endsWith(`/cases/${wUrgId}/outcomes`) && res.request().method() === 'POST');
   await supervisor.getByRole('button', { name: 'Record outcome' }).click();
-  await supervisor.getByText('Outcome recorded for W2.', { exact: true }).waitFor();
+  const recordedOperation = await operationReply;
+  assert.ok(recordedOperation.ok(), await recordedOperation.text());
+  const { registerRevisionId } = await recordedOperation.json();
+  await supervisor.getByText('Outcome recorded for W-URG.', { exact: true }).waitFor();
+  const outcomes = await supervisor.request.get(`${origin}/v1/facilities/F1/cases/${wUrgId}/outcomes`);
+  assert.ok(outcomes.ok(), await outcomes.text());
+  const registerEntry = (await outcomes.json()).register.find((entry) => entry.registerRevisionId === registerRevisionId);
+  assert.equal(registerEntry?.bookingId, movedBookingId, 'The saved operation must link the confirmed destination booking.');
+  assert.equal(registerEntry.moveId, moveId, 'The saved operation must link the confirmed move.');
+  assert.equal(registerEntry.disposition, 'completed');
   await closePage(supervisor);
 
+  await finance.goto(origin + '/finance');
+  await finance.getByRole('row', { name: /OP-E2E-MOVED\b.*\bW-URG\b/ }).getByRole('button', { name: 'Open', exact: true }).click();
+  const settlementDate = dateInput(new Date());
+  await recordCollection(finance, 'COL-E2E-MOVED', '500.75', settlementDate, 'LED-WIT-MOVED');
+  await settleCollection(finance, 'COL-E2E-MOVED', settlementDate, 'LED-WIT-SET-MOVED');
+
+  await finance.goto(origin + '/finance/slots');
+  await finance.locator('.row', { has: finance.getByText('W-URG', { exact: true }) }).getByRole('button', { name: 'Open', exact: true }).click();
+  await finance.getByRole('button', { name: 'Revise outcome' }).click();
+  const slotDialog = finance.getByRole('dialog');
+  await slotDialog.locator('select').first().selectOption('completed');
+  await slotDialog.locator('select[name="register"]').selectOption(registerRevisionId);
+  await slotDialog.getByLabel('Hospital record reference').fill('SLOT-DEST-COMPLETED');
+  await slotDialog.getByRole('button', { name: 'Save outcome' }).click();
+  await finance.getByText('New slot (destination): Completed', { exact: true }).waitFor();
+
+  await finance.goto(origin + '/finance/reports');
+  const finalReportReply = finance.waitForResponse((res) => {
+    const url = new URL(res.url());
+    return url.pathname.endsWith('/reports/sessions') && url.searchParams.get('revision') === '2' && res.request().method() === 'GET';
+  });
   await finance.getByRole('button', { name: 'Prepare new revision' }).click();
+  const finalReportResponse = await finalReportReply;
+  assert.ok(finalReportResponse.ok(), await finalReportResponse.text());
+  const finalReport = await finalReportResponse.json();
+  const operationCount = finalReport.measures.find(({ metric }) => metric === 'completed_operations_per_staffed_session');
+  assert.equal(operationCount.numerator, '2');
+  assert.equal(operationCount.denominator, '2');
+  const waitDays = finalReport.measures.find(({ metric }) => metric === 'completed_patient_wait_days');
+  assert.equal(waitDays.suppressed, false);
+  assert.equal(waitDays.denominator, '2');
+  await settledMetric.getByText('230,125', { exact: true }).waitFor(); // ZAR minor units for W1 and W-URG.
   await finance.getByRole('heading', { name: 'Report revision 2' }).waitFor();
-  // With 2 completed operations (W1 + W2), completed_patient_wait_days meets min cell size 2 and is unsuppressed
-  const waitRowRev2 = finance.locator('tr', { hasText: 'Wait in days per completed case' });
-  await waitRowRev2.waitFor();
-  assert.equal(await waitRowRev2.getByText('Suppressed', { exact: true }).count(), 0, 'Revision 2 must unsuppress wait days once count >= 2');
-  // Verify revision 1 can still be viewed and stayed suppressed
+  // The late register and ledger evidence cannot change the first revision.
   await finance.getByRole('combobox', { name: 'Report revision' }).selectOption('1');
   await finance.getByRole('heading', { name: 'Report revision 1' }).waitFor();
-  assert.ok(await finance.locator('tr', { hasText: 'Wait in days per completed case' }).getByText('Suppressed', { exact: true }).count() > 0, 'Historical revision 1 must stay suppressed');
+  await completedMetric.getByText('Suppressed', { exact: true }).waitFor();
+  await settledMetric.getByText('Suppressed', { exact: true }).waitFor();
+  await waitMetric.getByText('Suppressed', { exact: true }).waitFor();
   await closePage(finance);
 
   // 12. FR-13: Site administration (members, profile, role add/remove, invitation + real .eml check, audit log + pagination, admin case restriction)
@@ -769,6 +877,11 @@ try {
   await admin.goto(origin + `/admin/cases/${w1Id}`);
   await admin.getByText('Administration manages membership and grants.', { exact: false }).waitFor();
   await closePage(admin);
+
+  const bookerIntake = await signIn('booker', 390);
+  await bookerIntake.goto(origin + '/booker/lists/intake');
+  await registerCaseAndCheckReceipt(bookerIntake, '/booker', 'BOOKER');
+  await closePage(bookerIntake);
 
   console.log('PASS end-to-end browser verification covering FR-01 through FR-13 across all 10 roles');
 } catch (error) {

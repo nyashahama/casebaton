@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
 import type { PriorityDeparture } from '../data/operations';
 import { Link } from '../router';
+import { useStore } from '../data/store';
+import { useBase } from '../roles';
 import { Btn, Card, Empty, Field, Icon, KV, Notice, PageHead, Pill, Section, Segmented } from '../ui/ui';
 import { dateTime, useOperation } from './operation-ui';
 import { zonedInstant, zonedLocal } from '../data/zoned';
@@ -117,15 +119,36 @@ function HandoverEditor({ api, roster, onSaved }: { api: WorkspaceAPI; roster: R
   );
 }
 
+/** Link exact, unambiguous references from this user's visible case directory. */
+function HandoverText({ body }: { body: string }) {
+  const { state } = useStore();
+  const base = useBase();
+  const references = new Map<string, string | null>();
+  for (const c of Object.values(state.cases)) {
+    if (c.label) references.set(c.label, references.has(c.label) ? null : c.id);
+  }
+  return <p className="handover-text">{body.split(/([\s(),;!?]+)/).map((word, index) => {
+    const label = references.has(word) ? word : word.replace(/[.:]+$/, '');
+    const id = references.get(label);
+    return id ? <span key={index}><Link to={`${base}/cases/${id}`}>{label}</Link>{word.slice(label.length)}</span> : word;
+  })}</p>;
+}
+
 /** The latest handover, for a Today page. */
 export function HandoverCard({ api }: { api: WorkspaceAPI }) {
   const read = useCallback(() => api.get('/duty'), [api]);
   const { value } = useLoad(read);
   if (!value?.handover && !value?.roster.length) return null;
+  const note = value.handover;
+  const coordinator = value.roster.find((holder) => holder.dutyCode === 'duty_coordinator');
+  const zone = api.session.timeZone;
+  const earlier = note && (zonedLocal(note.writtenAt, zone).slice(0, 10) < zonedLocal(Date.now(), zone).slice(0, 10)
+    || (coordinator && Date.parse(note.writtenAt) < Date.parse(coordinator.assignedAt)));
   return (
     <Section title="Shift handover" note={value.handover ? `${value.handover.writtenBy}, ${dateTime(value.handover.writtenAt, api.session.timeZone)}` : undefined}>
       <Card>
-        {value.handover && <p className="handover-text">{value.handover.body}</p>}
+        {earlier && <Pill tone="warn">Earlier handover</Pill>}
+        {note && <HandoverText body={note.body} />}
         {value.roster.length > 0 && <KV items={value.roster.map((h) => [dutyNames[h.dutyCode]?.[0] ?? h.dutyCode, h.name])} />}
       </Card>
     </Section>

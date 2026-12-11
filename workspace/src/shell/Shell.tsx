@@ -4,7 +4,7 @@ import { Dot, Icon } from '../ui/ui';
 import { Link, navigate } from '../router';
 import { useStore } from '../data/store';
 import { FACILITY, person } from '../data/seed';
-import { dayLabel, time, when } from '../data/time';
+import { count, dayLabel, dayTime, time } from '../data/time';
 import { roles, roleOrder, useRoute, canOpenCase, type NavItem } from '../roles';
 import type { Role } from '../data/types';
 
@@ -119,11 +119,11 @@ function TopBar({ role, onMenu }: { role: Role; onMenu: () => void }) {
       <div className="top-right">
         {stale.length > 0 && (
           <span className="top-sync is-stale" title="Not checked against the hospital source for over 12 hours">
-            <Dot tone="warn" />{stale.map((s) => dayLabel(s.start)).join(', ')} list checked {when(stale[0].checkedAt, state.clock)}
+            <Dot tone="warn" />{count(stale.length, 'list')} {stale.length === 1 ? 'needs' : 'need'} rechecking
           </span>
         )}
-        {Number.isFinite(latest) && <span className="top-sync"><Dot tone={stale.length ? "warn" : "ok"} />Hospital list checked {time(latest)}</span>}
-        <span className="top-clock num" aria-label="Current time">{dayLabel(state.clock)} · {time(state.clock)}</span>
+        {Number.isFinite(latest) && <span className="top-sync"><Dot tone={stale.length ? "warn" : "ok"} />Latest list check {dayTime(latest)}</span>}
+        {state.meId && <span className="top-clock num" aria-label="Current time">{dayLabel(state.clock)} · {time(state.clock)}</span>}
       </div>
     </div>
   );

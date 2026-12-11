@@ -5,11 +5,12 @@ import type { ApiBody, ApiResult } from '../data/api';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { SourceSummary } from '../data/operations';
 import { useStore } from '../data/store';
-import { Btn, Card, Empty, Field, Notice, PageHead, Segmented } from '../ui/ui';
+import { useBase } from '../roles';
+import { Btn, Card, Empty, Field, LinkBtn, Notice, PageHead, Segmented } from '../ui/ui';
 import { field, fieldChoice, ObservedAt, OperationForm, ZonedTime } from './operation-ui';
 
 type Options = ApiResult<'get', '/sources/{source}/intake-options'>;
-type Saved = { label: string; detail: ReactNode };
+type Saved = { label: string; detail: ReactNode; caseId?: string };
 type Tab = 'session' | 'case' | 'waiting' | 'booking';
 
 function Evidence() {
@@ -23,6 +24,7 @@ function Evidence() {
 
 export function LiveIntake() {
   const { api, state } = useStore();
+  const base = useBase();
   const [sources, setSources] = useState<SourceSummary[]>();
   const [sourceId, setSourceId] = useState('');
   const [options, setOptions] = useState<Options>();
@@ -51,8 +53,8 @@ export function LiveIntake() {
   };
   // Each save remounts the forms, so the next entry starts from empty fields and a fresh check time.
   const [generation, setGeneration] = useState(0);
-  const done = (label: string, detail: ReactNode) => {
-    setSaved({ label, detail });
+  const done = (label: string, detail: ReactNode, caseId?: string) => {
+    setSaved({ label, detail, caseId });
     setGeneration((value) => value + 1);
     api!.refresh();
     loadOptions();
@@ -61,7 +63,7 @@ export function LiveIntake() {
 
   return (
     <>
-      <PageHead title="Register from the hospital record" back={{ to: '/clerk/lists', label: 'Theatre lists' }}
+      <PageHead title="Register from the hospital record" back={{ to: `${base}/lists`, label: 'Theatre lists' }}
         sub="Introduce sessions, patients and bookings after checking the hospital’s own system. Lists are still published from the full roster file." />
       {error && <Notice tone="risk">{error}</Notice>}
       {sources && sources.length === 0 && <Empty title="No hospital source with an active epoch is configured for your account" />}
@@ -72,6 +74,10 @@ export function LiveIntake() {
       </Field></Card>}
       {saved && <Notice tone="ok" icon="check" action={<Btn size="sm" variant="ghost" onClick={() => setSaved(undefined)}>Dismiss</Btn>}>
         <strong>{saved.label}.</strong> {saved.detail}
+        {saved.caseId && <div className="actions">
+          <LinkBtn size="sm" to={`${base}/cases/${saved.caseId}`}>Open case</LinkBtn>
+          <LinkBtn size="sm" to={`${base}/cases/${saved.caseId}/tasks`}>View assigned tasks</LinkBtn>
+        </div>}
       </Notice>}
       {options && <>
         <div className="filters"><Segmented label="What to register" value={tab} onChange={(next) => { setTab(next); setSaved(undefined); }} options={[
@@ -154,7 +160,7 @@ function CaseForm({ options, evidence, post, done }: {
   options: Options;
   evidence: (values: FormData) => { epochId: string; reference: string; observedAt: string };
   post: (body: ApiBody<'/sources/{source}/cases'>) => Promise<ApiResult<'post', '/sources/{source}/cases'>>;
-  done: (label: string, detail: ReactNode) => void;
+  done: (label: string, detail: ReactNode, caseId: string) => void;
 }) {
   const [practiceId, setPracticeId] = useState(options.practices[0]?.practiceId ?? '');
   useEffect(() => {
@@ -174,7 +180,7 @@ function CaseForm({ options, evidence, post, done }: {
         ...(field(values, 'planRef') && { planRef: field(values, 'planRef') }),
         priority: field(values, 'priority'), waitingSince: field(values, 'waitingSince'), waitingListRef: field(values, 'waitingListRef'),
       });
-      done('Case registered', <>Waiting-list reference <strong>{field(values, 'waitingListRef')}</strong>. Clinical and funding work is assigned. ID {result.caseId.slice(0, 8)}.</>);
+      done('Case registered', <>Waiting-list reference <strong>{field(values, 'waitingListRef')}</strong>. Clinical and funding owners are assigned.</>, result.caseId);
     }}>
       <div className="form-row">
         <Field label="Patient number issuer" hint="For example the hospital’s MRN namespace."><input name="patientIssuer" required maxLength={120} /></Field>

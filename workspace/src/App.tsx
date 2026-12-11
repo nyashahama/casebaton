@@ -13,7 +13,7 @@ import { LiveRecovery } from './views/recovery-live';
 import { Shell } from './shell/Shell';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Toasts, Empty } from './ui/ui';
-import { CaseRecord, MoveDetail, MovesList, Restricted, TheatreLists, Worklist } from './views/common';
+import { CaseAssignedTasks, CaseRecord, MoveDetail, MovesList, Restricted, TheatreLists, Worklist } from './views/common';
 import { Calls, ClerkToday, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
 import { Duty, ManagerToday, Releases, Reports, Reviews } from './views/manager';
 import { ClinicalLists, Inbox, Patients, Resolved, TaskDetail } from './views/inbox';
@@ -21,6 +21,9 @@ import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Re
 
 function view(role: Role, rest: string[]): ReactNode {
   const [a, b] = rest;
+  if (__LIVE_WORKSPACE__ && a === 'cases' && b && rest[2] === 'tasks' && (role === 'clerk' || role === 'booker')) {
+    return <CaseAssignedTasks key={b} id={b} />;
+  }
   if (a === 'cases' && b) return ['pharmacy', 'finance', 'admin'].includes(role) ? <Restricted role={role} /> : <CaseRecord key={b} id={b} role={role} />;
   if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return (__LIVE_WORKSPACE__ ? <LiveMoveDetail key={b} id={b} /> : <MoveDetail key={b} id={b} role={role} />);
   if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
