@@ -123,7 +123,7 @@ function TopBar({ role, onMenu }: { role: Role; onMenu: () => void }) {
           </span>
         )}
         {Number.isFinite(latest) && <span className="top-sync"><Dot tone={stale.length ? "warn" : "ok"} />Latest list check {dayTime(latest)}</span>}
-        <span className="top-clock num" aria-label="Current time">{dayLabel(state.clock)} · {time(state.clock)}</span>
+        {state.meId && <span className="top-clock num" aria-label="Current time">{dayLabel(state.clock)} · {time(state.clock)}</span>}
       </div>
     </div>
   );

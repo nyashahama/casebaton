@@ -74,3 +74,4 @@ npm --prefix workspace run build
 Theatre lists open on the first current or upcoming visible session. When every session has ended, the most recent one opens. Select another session tab to review its bookings.
 Each session shows its own dated source check. The header counts lists older than 12 hours and gives the date and time of the latest check.
 Today marks a handover from a previous facility date or one written before the current duty coordinator took over. Select a linked reference to review that visible case.
+The facility clock appears when the workspace records have loaded.

@@ -156,6 +156,20 @@ try {
 
   for (const width of [1280, 390]) {
     const page = await signIn('clerk', width);
+    if (width === 1280) {
+      const directoryRoute = '**/v1/facilities/*/workspace*';
+      const { promise, resolve } = Promise.withResolvers();
+      await page.route(directoryRoute, async (route) => { await promise; await route.continue(); });
+      try {
+        await page.reload();
+        await page.getByText('Loading workspace', { exact: true }).waitFor();
+        assert.equal(await page.getByLabel('Current time').count(), 0);
+      } finally {
+        resolve();
+        await page.unrouteAll({ behavior: 'wait' });
+      }
+      await page.getByLabel('Current time').waitFor();
+    }
     const response = await page.request.get(origin + '/v1/facilities/F1/workspace');
     assert.equal(response.status(), 200);
     assert.equal(response.headers()['cache-control'], 'no-store');
