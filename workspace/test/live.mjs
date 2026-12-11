@@ -361,9 +361,14 @@ try {
   await manager.goto(origin + '/manager/duty');
   await manager.getByRole('button', { name: 'Assign' }).first().click();
   await manager.getByRole('button', { name: 'Save', exact: true }).click();
-  await manager.locator('textarea.handover').fill('E2E shift handover: Theatre 1 slot released.');
+  await manager.locator('textarea.handover').fill('Theatre 1 released W1. Check W1-UNKNOWN before calling.');
   await manager.getByRole('button', { name: 'Save handover note' }).click();
   await manager.getByText('Saved by Nomsa B.', { exact: false }).waitFor();
+  await manager.goto(origin + '/manager');
+  const handover = manager.getByRole('region', { name: /Shift handover/ });
+  await handover.getByRole('link', { name: 'W1', exact: true }).waitFor();
+  assert.equal(await handover.getByRole('link').count(), 1);
+  assert.equal(await handover.getByRole('link').getAttribute('href'), '/manager/cases/' + w1Id);
 
   await manager.goto(origin + '/manager/releases');
   const release = manager.locator('.row').filter({ hasText: /W1 cancel/ });
