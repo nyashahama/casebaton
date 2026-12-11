@@ -269,6 +269,7 @@ try {
       await page.getByRole('button', { name: 'Upload list' }).click();
       await page.getByText('Revision 7 · published', { exact: false }).waitFor();
       await page.getByRole('link', { name: 'Open theatre lists' }).click();
+      await page.getByText(/Version 7 · checked \w+ \d+ \w+ · \d{2}:\d{2}/).waitFor();
       await page.getByText('W1', { exact: true }).waitFor();
     }
     await closePage(page);

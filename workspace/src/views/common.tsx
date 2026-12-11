@@ -216,7 +216,7 @@ function SessionMeta({ s }: { s: Session }) {
       <span><small>Surgeon</small>{person(s.surgeonId).name}</span>
       <span><small>Session</small><span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span></span>
       <span><small>{api ? "Visible bookings" : "Ready"}</small><span className="num">{api ? booked : `${ready} of ${booked} booked`}</span></span>
-      <span><small>Source</small><span className="num">{s.version ? `Version ${s.version}` : 'No published list yet'} · checked {when(s.checkedAt, state.clock)}</span></span>
+      <span><small>Source</small><span className="num">{s.version ? `Version ${s.version}` : 'No published list yet'} · checked {dayTime(s.checkedAt)}</span></span>
     </div>
   );
 }
