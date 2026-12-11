@@ -53,7 +53,10 @@ for (const route of routes) {
     route.preload ? `<link rel="preload" as="image" href="${route.preload}" imagesrcset="${route.preload.replace('.webp', '-small.webp')} 1280w, ${route.preload} 2560w" imagesizes="100vw" fetchpriority="high" />` : '',
     indexable ? '' : `<meta name="robots" content="noindex" />`,
     route.page === 'home' ? `<script type="application/ld+json">${JSON.stringify(organization)}</script>` : '',
-    `<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__casebaton)document.documentElement.classList.remove('js')},3000)</script>`,
+    // 'js' turns on scroll reveals (removed again if the app never starts).
+    // 'returning' marks every page after the first in a visit: those open
+    // fully drawn, with no lamp warm-up or entrance animation.
+    `<script>(function(){var d=document.documentElement;d.classList.add('js');try{if(sessionStorage.getItem('cb-visited'))d.classList.add('returning');sessionStorage.setItem('cb-visited','1')}catch(e){}setTimeout(function(){if(!window.__casebaton)d.classList.remove('js')},3000)})()</script>`,
   ].filter(Boolean).map((line) => `    ${line}`).join('\n');
 
   const html = `<!doctype html>

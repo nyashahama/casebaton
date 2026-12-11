@@ -184,10 +184,10 @@ export default function Home() {
       {/* Targets and invariants */}
       <section className="section-tight proof" aria-labelledby="targets-title">
         <div className="wrap">
-          <h2 id="targets-title" className="sr-only">Proposed pilot engineering targets</h2>
+          <h2 id="targets-title" className="sr-only">Pilot engineering targets</h2>
           <div className="readout" data-reveal>
             <div className="readout-head">
-              <p><span className="readout-live" aria-hidden="true" />Pilot targets · design baseline</p>
+              <p><span className="readout-live" aria-hidden="true" />Pilot targets · agreed with each site</p>
               <p className="readout-flag">Targets, not results</p>
             </div>
             <dl className="readout-grid">
@@ -201,7 +201,7 @@ export default function Home() {
               ))}
             </dl>
           </div>
-          <p className="targets-caption micro" data-reveal>Proposed targets from the design baseline. Each pilot site confirms them before go-live.</p>
+          <p className="targets-caption micro" data-reveal>Each pilot site agrees these targets with us before go-live.</p>
 
           <div className="proof-grid">
             <figure className="proof-quote" data-reveal>

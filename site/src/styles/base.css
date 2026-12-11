@@ -258,14 +258,27 @@ h3, .h3 {
 
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
-  filter: blur(8px);
-  transition: opacity 1s var(--ease-out), transform 1s var(--ease-out), filter 1s var(--ease-out);
+  transform: translateY(14px);
+  transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
   transition-delay: var(--delay, 0ms);
 }
-.js [data-reveal].is-in { opacity: 1; transform: none; filter: none; }
+.js [data-reveal].is-in { opacity: 1; transform: none; }
+
+/* Moving between pages: the first page of a visit plays its entrance;
+   every later page opens fully drawn, so clicking through the site
+   never re-plays the lamp or fades the screen in. The browser
+   cross-fades between pages and keeps the top bar still. */
+.returning .rise,
+.returning .theatre-lamp,
+.returning .theatre-cone { animation: none !important; }
+.returning [data-reveal] { opacity: 1; transform: none; transition: none; }
+
+@view-transition { navigation: auto; }
+.nav { view-transition-name: site-nav; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 180ms; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .js [data-reveal] { opacity: 1; transform: none; filter: none; }
+  .js [data-reveal] { opacity: 1; transform: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

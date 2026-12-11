@@ -6,9 +6,6 @@
 .page-hero-lede { max-width: 40rem; }
 .page-hero-extra { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
 
-.notice { display: flex; gap: 12px; align-items: flex-start; padding: 14px 18px; border-radius: var(--r); background: var(--warn-wash); color: rgb(255 236 200 / 0.9); font-size: var(--t-small); line-height: 1.5; }
-.notice .icon { flex: none; margin-top: 2px; color: var(--warn); }
-.notice strong { color: #fff; }
 
 /* ---------- Product ---------- */
 

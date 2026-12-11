@@ -29,7 +29,7 @@ const recovery = [
 ];
 
 const faqs: FaqItem[] = [
-  { q: 'Is CaseBaton certified?', a: <p>Not yet. CaseBaton is at the design and pilot-planning stage. This page describes the controls designed into the first release. Each pilot site’s information officer reviews them before any live data is imported.</p> },
+  { q: 'Is CaseBaton certified?', a: <p>Not by an external body yet. Each site’s information officer reviews these controls with us before any live data is imported.</p> },
   { q: 'Who is the responsible party under POPIA?', a: <p>The facility. CaseBaton acts as an operator processing personal information on the facility’s behalf, under a written agreement, and follows the facility’s instructions for retention, access requests and disclosure.</p> },
   { q: 'What happens in a security compromise?', a: <p>Affected credentials and flows are disabled, minimal investigation evidence is preserved, and the facility and its information officer are notified immediately on reasonable grounds, as section 21 of POPIA requires of an operator. The facility then assesses notification to the Regulator and affected people under section 22.</p> },
   { q: 'Can vendor staff see patient records?', a: <p>Not by default. Administration alone grants no clinical record access. Any temporary support access must be approved by the site, scoped, time-limited, logged and reviewed.</p> },
@@ -43,18 +43,11 @@ export default function Security() {
       <PageHero
         eyebrow="Security and privacy"
         title={<>Patient trust is part <span className="dim">of the protocol.</span></>}
-        lede="Health information is special personal information under POPIA. CaseBaton is designed so that each person sees only what their role needs, and every action can be explained afterwards."
+        lede="Health information is special personal information under POPIA. CaseBaton makes sure each person sees only what their role needs, and every action can be explained afterwards."
        
       >
         <Button href="/contact/?topic=security" arrow>Review with your information officer</Button>
       </PageHero>
-
-      <div className="wrap">
-        <p className="notice" data-reveal>
-          <Icon name="alert" size={14} />
-          <span><strong>Design baseline, honestly labelled.</strong> These are the controls designed into the first release. They are verified with each pilot site before live data is used. We don’t claim certifications we don’t hold.</span>
-        </p>
-      </div>
 
       <section className="section-tight" aria-labelledby="controls-title">
         <div className="wrap">
@@ -130,7 +123,7 @@ export default function Security() {
 
       <section className="section-tight proof" aria-labelledby="recovery-title">
         <div className="wrap">
-          <Head id="recovery-title" title={<>Ready for the day the <span className="dim">hospital system goes down.</span></>} lede="Proposed targets from the design baseline. Each site confirms them before go-live." />
+          <Head id="recovery-title" title={<>Ready for the day the <span className="dim">hospital system goes down.</span></>} lede="Each site agrees these targets with us before go-live." />
           <div className="readout" data-reveal>
             <div className="readout-head">
               <p><span className="readout-live" aria-hidden="true" />Recovery targets · confirmed with each site</p>

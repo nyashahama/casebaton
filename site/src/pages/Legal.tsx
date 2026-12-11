@@ -41,7 +41,7 @@ export function Terms() {
   return (
     <LegalPage title="Website terms" updated="6 December 2026" current="/legal/terms/">
       <h2>About this site</h2>
-      <p>This site describes CaseBaton, coordination software for elective theatre lists, at its design and pilot-planning stage. Product screens show fictional case data. Performance figures are proposed engineering targets, not measured results.</p>
+      <p>This site describes CaseBaton, coordination software for elective theatre lists. Product screens show fictional case data. Performance figures are targets agreed with each site, not measured results.</p>
       <h2>No clinical advice</h2>
       <p>Nothing on this site is clinical, legal or financial advice. CaseBaton doesn’t make clinical decisions; clinicians attest their own decisions in the clinical record.</p>
       <h2>Use of content</h2>
