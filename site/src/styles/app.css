@@ -14,7 +14,7 @@
   letter-spacing: -0.01em;
 }
 @media (max-width: 640px) {
-  .app { --app-fs: 11.5px; grid-template-columns: 1fr; min-height: 0; }
+  .app { --app-fs: 12.5px; grid-template-columns: 1fr; min-height: 0; }
   .app-side { display: none !important; }
 }
 

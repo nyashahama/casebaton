@@ -66,7 +66,7 @@ for (const route of routes) {
 }
 const home = readFileSync(join(dist, 'index.html'), 'utf8');
 if (!/cataract/i.test(home)) problems.push('copy: the home page never says "cataract"');
-for (const f of ['fonts/inter.woff2', 'fonts/intel-one-mono.woff2', 'handbook.html', 'og.jpg']) {
+for (const f of ['fonts/inter.woff2', 'fonts/newsreader.woff2', 'handbook.html', 'og.jpg']) {
   try { statSync(join(dist, f)); } catch { problems.push(`files: dist/${f} is missing`); }
 }
 

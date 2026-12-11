@@ -1,9 +1,13 @@
-"""Trim the official Inter and Intel One Mono releases for the site.
+"""Trim the official Inter and Newsreader releases for the site.
 
-Usage: python -I tools/fonts.py <dir with InterVariable.woff2> <dir with IntelOneMono-Regular.woff2>
-Needs fonttools and brotli. Keeps every OpenType feature and Inter's
-optical-size axis; limits Inter's weight axis to the weights the site
-uses; keeps only the characters the site sets.
+Usage: python -I tools/fonts.py <dir with InterVariable.woff2> <dir with Newsreader files>
+The Newsreader directory holds newsreader-latin-opsz-normal.woff2 and
+newsreader-latin-opsz-italic.woff2 from the @fontsource-variable/newsreader
+package (the official release, cut to Latin).
+Needs fonttools and brotli. Keeps every OpenType feature and the
+optical-size axes (Newsreader only from 24pt up: it sets headings only);
+limits the weight axes to the weights the site uses; keeps only the
+characters the site sets.
 """
 import sys
 from pathlib import Path
@@ -39,6 +43,7 @@ def trim(src: Path, dest: Path, axes=None):
 
 
 if __name__ == "__main__":
-    inter_dir, mono_dir = map(Path, sys.argv[1:3])
+    inter_dir, serif_dir = map(Path, sys.argv[1:3])
     trim(inter_dir / "InterVariable.woff2", OUT / "inter.woff2", {"wght": (400, 650)})
-    trim(mono_dir / "IntelOneMono-Regular.woff2", OUT / "intel-one-mono.woff2")
+    trim(serif_dir / "newsreader-latin-opsz-normal.woff2", OUT / "newsreader.woff2", {"wght": (300, 500), "opsz": (24, 72)})
+    trim(serif_dir / "newsreader-latin-opsz-italic.woff2", OUT / "newsreader-italic.woff2", {"wght": (300, 500), "opsz": (24, 72)})
