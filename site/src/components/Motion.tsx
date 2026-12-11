@@ -1,126 +1,5 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { AppFrame, screens, type ScreenId } from '../screens/Screens';
-import { Icon, type IconName } from './Icon';
-import { Arrow } from './ui';
-
-/* ---------- Words that light up as the statement scrolls past ---------- */
-
-export function ScrollWords({ text, className = '', as: Tag = 'p' }: { text: string; className?: string; as?: 'p' | 'h2' }) {
-  const ref = useRef<HTMLElement>(null);
-  const words = text.split(' ');
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const spans = [...el.querySelectorAll<HTMLElement>('.sw')];
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { spans.forEach((s) => (s.style.opacity = '1')); return; }
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const rect = el.getBoundingClientRect();
-      const vh = window.innerHeight;
-      // 0 when the block enters at 85% of the viewport, 1 by 35%.
-      const progress = Math.min(1, Math.max(0, (vh * 0.85 - rect.top) / (vh * 0.5 + rect.height * 0.5)));
-      const lit = progress * spans.length;
-      spans.forEach((span, i) => { span.style.opacity = String(0.16 + 0.84 * Math.min(1, Math.max(0, lit - i))); });
-    };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(frame); };
-  }, []);
-
-  return (
-    <Tag ref={ref as never} className={`scroll-words ${className}`} aria-label={text}>
-      {words.map((word, i) => <span key={i} className="sw" aria-hidden="true">{word}{i < words.length - 1 ? ' ' : ''}</span>)}
-    </Tag>
-  );
-}
-
-/* ---------- The unlit rail: the same Friday without an owner ----------
-   The walkthrough's rail, switched off. A dim bead crosses the weekend;
-   at each moment the rail is broken, the bead falls through, and the
-   lamp above flickers once and dies. Scroll drives it directly. */
-
-export type Moment = { time: string; at: number; title: string; body: string };
-
-// Rail positions and the minute (from Friday 00:00) shown at each.
-const RAIL_START = 800;        // Fri 13:20
-const RAIL_END = 3 * 1440 + 450; // Mon 07:30
-const SPOTS = [1 / 6, 1 / 2, 5 / 6];
-const GAP = 0.035;
-const DAYS = ['Fri', 'Sat', 'Sun', 'Mon'];
-const stamp = (m: number) => { const r = Math.round(m); const d = Math.floor(r / 1440); const t = r % 1440; return `${DAYS[d]} ${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
-
-export function DarkRail({ moments }: { moments: Moment[] }) {
-  const root = useRef<HTMLDivElement>(null);
-  const time = useRef<HTMLSpanElement>(null);
-  const owner = useRef<HTMLElement>(null);
-  const [reached, setReached] = useState(0);
-
-  useEffect(() => {
-    const el = root.current;
-    if (!el) return;
-    const knots: [number, number][] = [[0, RAIL_START], ...SPOTS.map((x, i): [number, number] => [x, moments[i].at]), [1, RAIL_END]];
-    let frame = 0;
-    let last = -1;
-    const update = () => {
-      frame = 0;
-      const r = el.getBoundingClientRect();
-      const vh = window.innerHeight;
-      // 0 as the rail reaches 80% of the viewport, 1 as it reaches 30%.
-      const p = Math.min(1, Math.max(0, (vh * 0.8 - r.top) / (vh * 0.5)));
-      el.style.setProperty('--p', String(p));
-      const k = Math.max(0, knots.findIndex(([x], j) => p >= x && p <= (knots[j + 1]?.[0] ?? 1)));
-      const [x0, m0] = knots[k], [x1, m1] = knots[Math.min(k + 1, knots.length - 1)];
-      const m = x1 === x0 ? m1 : m0 + (m1 - m0) * ((p - x0) / (x1 - x0));
-      if (time.current) time.current.textContent = stamp(m);
-      const near = SPOTS.findIndex((x) => Math.abs(p - x) < GAP);
-      // Fall through a gap: drop and fade, then reappear past it.
-      const d = near >= 0 ? 1 - Math.abs(p - SPOTS[near]) / GAP : 0;
-      el.style.setProperty('--drop', String(d));
-      if (owner.current) { owner.current.textContent = near >= 0 ? 'nobody' : 'unclear'; owner.current.classList.toggle('is-none', near >= 0); }
-      const now = SPOTS.filter((x) => p >= x - GAP).length;
-      if (now !== last) { last = now; setReached(now); }
-    };
-    const onScroll = () => { if (!frame) frame = requestAnimationFrame(update); };
-    update();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    return () => { window.removeEventListener('scroll', onScroll); window.removeEventListener('resize', onScroll); cancelAnimationFrame(frame); };
-  }, [moments]);
-
-  return (
-    <div className="dark-rail" ref={root}>
-      <div className="dr-gantry" aria-hidden="true">
-        <p className="dr-clock">
-          <span className="dr-clock-time ref" ref={time}>{stamp(RAIL_START)}</span>
-          <span className="dr-owner">Owner: <strong ref={owner}>unclear</strong></span>
-        </p>
-        <div className="dr-rail">
-          {[0, 1, 2, 3].map((seg) => (
-            <span key={seg} className="dr-seg" style={{ '--a': seg === 0 ? 0 : SPOTS[seg - 1] + GAP, '--b': seg === 3 ? 1 : SPOTS[seg] - GAP } as CSSProperties} />
-          ))}
-          <span className="dr-bead" />
-          {SPOTS.map((x, i) => (
-            <span key={x} className={`dr-lamp ${i < reached ? 'is-dead' : ''}`} style={{ '--x': x } as CSSProperties} />
-          ))}
-          <span className="dr-end ref">Mon 07:30 · list starts</span>
-        </div>
-      </div>
-      <div className="moments">
-        {moments.map((m, i) => (
-          <article className={`moment ${i < reached ? 'is-reached' : ''}`} key={m.title}>
-            <p className="moment-time ref">{m.time}</p>
-            <h3 className="h3">{m.title}</h3>
-            <p className="body small">{m.body}</p>
-          </article>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /* ---------- Pinned walkthrough: the light follows the baton ----------
    Four owners hang above the screen like theatre lamps. As the page
@@ -237,65 +116,44 @@ export function Walkthrough({ steps }: { steps: Step[] }) {
   );
 }
 
-/* ---------- A fictional lost reply, timed to a named owner ----------
-   Runs once when it scrolls into view: the timer counts up and stops
-   when a duty owner is assigned. Reduced motion shows the end state. */
+/* ---------- The same Friday, twice ----------
+   One timeline with a switch. Without CaseBaton the lamps are dead and
+   each moment falls through; with it, every handoff has a lit lamp and
+   a named owner. Light means someone owns it. */
 
-const ASSIGNED_AT = 38;
+export type FridayEvent = { time: string; title: string; body: string; owner?: string };
 
-export function OwnerTimer() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [t, setT] = useState(0);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setT(ASSIGNED_AT); return; }
-    let timer = 0;
-    const io = new IntersectionObserver(([entry]) => {
-      if (!entry.isIntersecting) return;
-      io.disconnect();
-      const start = performance.now();
-      // Simulated seconds run at 12x, so 38 s takes about 3 s.
-      timer = window.setInterval(() => {
-        const s = Math.min(ASSIGNED_AT, Math.floor(((performance.now() - start) / 1000) * 12));
-        setT(s);
-        if (s >= ASSIGNED_AT) clearInterval(timer);
-      }, 60);
-    }, { threshold: 0.6 });
-    io.observe(el);
-    return () => { io.disconnect(); clearInterval(timer); };
-  }, []);
-
-  const done = t >= ASSIGNED_AT;
+export function SameFriday({ without, withIt, outcomes }: {
+  without: FridayEvent[];
+  withIt: FridayEvent[];
+  outcomes: { without: string; with: string };
+}) {
+  const [on, setOn] = useState(false);
+  const events = on ? withIt : without;
+  const board = useId();
   return (
-    <div className={`owner-timer ${done ? 'is-done' : ''}`} ref={ref}>
-      <span className="owner-timer-row"><span>Hospital reply lost</span><span className="ref">0:{String(t).padStart(2, '0')}</span></span>
-      <span className="owner-timer-bar" aria-hidden="true"><span style={{ width: `${(t / 60) * 100}%` }} /></span>
-      <span className="owner-timer-who" aria-live="polite">{done ? <>Duty owner <strong>Sipho K.</strong></> : 'Finding a duty owner…'}</span>
-      <span className="owner-timer-note">Simulation, fictional case</span>
+    <div className={`friday ${on ? 'is-on' : 'is-off'}`}>
+      <div className="friday-switch" role="group" aria-label="Show the Friday">
+        <button type="button" aria-pressed={!on} aria-controls={board} onClick={() => setOn(false)}>Without CaseBaton</button>
+        <button type="button" aria-pressed={on} aria-controls={board} onClick={() => setOn(true)}>With CaseBaton</button>
+      </div>
+      <div id={board} className="friday-board" aria-live="polite" style={{ '--n': events.length } as CSSProperties}>
+        <div className="friday-rail" aria-hidden="true">
+          {events.map((e, i) => <span key={`${on}-${e.time}`} className="friday-lamp" style={{ '--i': i } as CSSProperties} />)}
+        </div>
+        <ol className="friday-events">
+          {events.map((e, i) => (
+            <li key={`${on}-${e.time}`} className="friday-event" style={{ '--i': i } as CSSProperties}>
+              <span className="friday-beam" aria-hidden="true" />
+              <p className="friday-time ref">{e.time}</p>
+              <h3 className="friday-title">{e.title}</h3>
+              <p className="friday-body">{e.body}</p>
+              <p className="friday-owner">Owner <strong>{e.owner ?? 'nobody'}</strong></p>
+            </li>
+          ))}
+        </ol>
+        <p className="friday-outcome">{on ? outcomes.with : outcomes.without}</p>
+      </div>
     </div>
-  );
-}
-
-/* ---------- Tool grid: six tools, each closing a handoff ---------- */
-
-export type Feature = { icon: IconName; title: string; body: string; closes: string; owner: string; visual: ReactNode; href: string };
-
-export function ToolGrid({ items }: { items: Feature[] }) {
-  return (
-    <ul className="tools">
-      {items.map((item, i) => (
-        <li key={item.title} data-reveal style={{ '--delay': `${(i % 3) * 70}ms` } as CSSProperties}>
-          <a className="tool" href={item.href}>
-            <span className="tool-light" aria-hidden="true" />
-            <p className="tool-closes"><span className="ref">{item.closes}</span>{item.owner}</p>
-            <p className="tool-title"><Icon name={item.icon} size={15} />{item.title}<Arrow /></p>
-            <p className="tool-body">{item.body}</p>
-            <div className="tool-visual" aria-hidden="true">{item.visual}</div>
-          </a>
-        </li>
-      ))}
-    </ul>
   );
 }

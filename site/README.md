@@ -46,12 +46,14 @@ hero is an operating theatre: one overhead lamp lighting the product
 screen, drawn in SVG and CSS. See the notes at the top of
 `src/styles/base.css`.
 
-- **Type.** Inter (variable, with the optical-size axis) for everything
-  set in text; large sizes get Inter Display letterforms automatically.
-  Intel One Mono for figures and times. Both are the official releases,
-  trimmed by `tools/fonts.py` to the characters the site sets with every
-  OpenType feature kept, and self-hosted from `public/fonts/` under the
-  SIL Open Font License.
+- **Type.** Two options are on review, switched with the pill in the
+  bottom-right corner (or `?type=serif`, remembered in the browser):
+  A sets everything in Inter; B sets headings in Newsreader, with the
+  second phrase of a heading in italic, and keeps Inter for text. Every
+  figure, time and case reference uses Inter's tabular figures. The faces
+  are the official releases, trimmed by `tools/fonts.py`, self-hosted from
+  `public/fonts/` under the SIL Open Font License. Once an option is
+  chosen, delete `TypeSwitch` and the head script that applies it.
 - **Light.** The site has no photographs or paintings. One surgical
   lamp (`public/lamp.svg`) and CSS beams (`TheatreLight` in
   `src/components/Light.tsx`) light the hero, inner pages, note cards
@@ -61,6 +63,19 @@ screen, drawn in SVG and CSS. See the notes at the top of
 - **Product screens.** Built in HTML in `src/screens/Screens.tsx`. All
   cases, names and dates are fictional, and patients appear only as a
   case reference and initials.
+
+## Home page
+
+One story, told once: a Monday 08:00 cataract slot opens on Friday
+afternoon. The hero shows the opening screen with the one ready patient;
+then what unfilled openings cost, from the visitor's own figures
+(`components/Calculator.tsx`) beside one sourced published figure; then
+the same Friday twice, with a switch (`SameFriday` in
+`components/Motion.tsx`): without CaseBaton the lamps are dead and nobody
+owns each moment, with it every handoff has a lit lamp and a named
+owner. Light means someone owns it. The pinned walkthrough then shows
+each handoff on screen, followed by the three rules the software
+enforces, the pilot path and the questions.
 
 ## Content rules
 

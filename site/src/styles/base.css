@@ -10,7 +10,11 @@
   headings render with Inter Display letterforms and small text with
   the text cut, from one variable file.
 
-  Both faces are the official releases, trimmed by tools/fonts.py to
+  Two type options are on review (see TypeSwitch in components/Layout.tsx):
+  Inter for everything, or Newsreader for headings with Inter for text
+  (html[data-type='serif']). Newsreader loads only when it is shown.
+
+  The faces are the official releases, trimmed by tools/fonts.py to
   the characters the site sets, with every OpenType feature kept.
   The fallbacks are sized to Inter's metrics so nothing jumps when the
   real font arrives.
@@ -24,10 +28,17 @@
   font-display: swap;
 }
 @font-face {
-  font-family: 'Intel One Mono';
-  src: url('/fonts/intel-one-mono.woff2') format('woff2');
-  font-weight: 400;
+  font-family: 'Newsreader';
+  src: url('/fonts/newsreader.woff2') format('woff2-variations'), url('/fonts/newsreader.woff2') format('woff2');
+  font-weight: 300 500;
   font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Newsreader';
+  src: url('/fonts/newsreader-italic.woff2') format('woff2-variations'), url('/fonts/newsreader-italic.woff2') format('woff2');
+  font-weight: 300 500;
+  font-style: italic;
   font-display: swap;
 }
 @font-face {
@@ -74,7 +85,10 @@
 
   /* Type */
   --sans: 'Inter', 'Inter Fallback', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --mono: 'Intel One Mono', 'Inter', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Figures, times and case references use Inter's tabular figures, so
+     every number on the site is set in one face. */
+  --mono: var(--sans);
+  --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
 
   /* Scale: display / h1 / h2 / h3 / lead / body / small / micro */
   --t-display: clamp(2.6rem, 1.4rem + 4.6vw, 4.5rem);
@@ -187,6 +201,18 @@ h3, .h3 {
 /* Two-tone headings: the second phrase steps back */
 .dim { color: var(--ink-3); }
 
+/* Type option B: Newsreader headings. The second phrase steps back into
+   italic rather than only into grey. */
+html[data-type='serif'] :is(.display, h1, .h1, h2, .h2, .hero-title, .plan-title, .story-title) {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-optical-sizing: auto;
+  letter-spacing: -0.012em;
+  line-height: 1.06;
+}
+html[data-type='serif'] :is(.display, h1, .h1, h2, .h2, .hero-title, .plan-title, .story-title) .dim { font-style: italic; color: rgb(255 255 255 / 0.62); }
+html[data-type='serif'] .prose h2 { line-height: 1.2; }
+
 .lead {
   font-size: var(--t-lead);
   line-height: 1.5;
@@ -202,7 +228,9 @@ h3, .h3 {
 
 .mono, .num {
   font-family: var(--mono);
-  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum', 'cv05', 'cv08';
+  letter-spacing: -0.01em;
 }
 
 /* Case references and times: tabular figures, a tailed l and a serifed I
@@ -239,7 +267,7 @@ h3, .h3 {
 .wrap-wide { width: min(100% - 2 * var(--gutter), var(--wrap-wide)); margin-inline: auto; }
 .wrap-narrow { width: min(100% - 2 * var(--gutter), 720px); margin-inline: auto; }
 
-.section { padding-block: clamp(88px, 12vw, 160px); position: relative; }
+.section { padding-block: clamp(64px, 7vw, 104px); position: relative; }
 .section-tight { padding-block: clamp(64px, 8vw, 104px); position: relative; }
 
 .skip {
@@ -258,14 +286,13 @@ h3, .h3 {
 
 .js [data-reveal] {
   opacity: 0;
-  transform: translateY(18px);
-  filter: blur(8px);
-  transition: opacity 1s var(--ease-out), transform 1s var(--ease-out), filter 1s var(--ease-out);
+  transform: translateY(14px);
+  transition: opacity 0.8s var(--ease-out), transform 0.8s var(--ease-out);
   transition-delay: var(--delay, 0ms);
 }
-.js [data-reveal].is-in { opacity: 1; transform: none; filter: none; }
+.js [data-reveal].is-in { opacity: 1; transform: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .js [data-reveal] { opacity: 1; transform: none; filter: none; }
+  .js [data-reveal] { opacity: 1; transform: none; }
 }

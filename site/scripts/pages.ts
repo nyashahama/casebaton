@@ -53,6 +53,8 @@ for (const route of routes) {
     route.preload ? `<link rel="preload" as="image" href="${route.preload}" imagesrcset="${route.preload.replace('.webp', '-small.webp')} 1280w, ${route.preload} 2560w" imagesizes="100vw" fetchpriority="high" />` : '',
     indexable ? '' : `<meta name="robots" content="noindex" />`,
     route.page === 'home' ? `<script type="application/ld+json">${JSON.stringify(organization)}</script>` : '',
+    // Review only: apply the type option (?type=serif, remembered) before first paint.
+    `<script>try{var t=new URLSearchParams(location.search).get('type');if(t)localStorage.setItem('cb-type',t);t=localStorage.getItem('cb-type');if(t==='serif')document.documentElement.dataset.type='serif'}catch(e){}</script>`,
     `<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__casebaton)document.documentElement.classList.remove('js')},3000)</script>`,
   ].filter(Boolean).map((line) => `    ${line}`).join('\n');
 

@@ -133,6 +133,26 @@ function useReveal() {
   }, []);
 }
 
+/** Review only: switch between the two type options. Remove once one is chosen. */
+function TypeSwitch() {
+  const [type, setType] = useState('inter');
+  useEffect(() => { setType(document.documentElement.dataset.type === 'serif' ? 'serif' : 'inter'); }, []);
+  const choose = (next: string) => {
+    setType(next);
+    if (next === 'serif') document.documentElement.dataset.type = 'serif';
+    else delete document.documentElement.dataset.type;
+    try { localStorage.setItem('cb-type', next); } catch { /* private mode */ }
+  };
+  return (
+    <div className="type-switch" role="group" aria-label="Type option (review only)">
+      <span>Type</span>
+      {[['inter', 'A · Inter'], ['serif', 'B · Newsreader']].map(([id, label]) => (
+        <button key={id} type="button" aria-pressed={type === id} onClick={() => choose(id)}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
 export function Page({ current, children, final = true }: { current?: string; children: ReactNode; final?: boolean }) {
   useReveal();
   return (
@@ -144,6 +164,7 @@ export function Page({ current, children, final = true }: { current?: string; ch
         {final && <FinalCta />}
       </main>
       <Footer />
+      <TypeSwitch />
     </>
   );
 }

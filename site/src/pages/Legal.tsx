@@ -45,7 +45,7 @@ export function Terms() {
       <h2>No clinical advice</h2>
       <p>Nothing on this site is clinical, legal or financial advice. CaseBaton doesn’t make clinical decisions; clinicians attest their own decisions in the clinical record.</p>
       <h2>Use of content</h2>
-      <p>You may share links to this site and quote it with attribution. The artwork on this site was generated procedurally for CaseBaton. Inter and Intel One Mono are used under the SIL Open Font License.</p>
+      <p>You may share links to this site and quote it with attribution. The artwork on this site was generated procedurally for CaseBaton. Inter and Newsreader are used under the SIL Open Font License.</p>
       <h2>Changes</h2>
       <p>We may update these terms as CaseBaton moves from design to pilot. The date above shows the latest revision.</p>
     </LegalPage>
