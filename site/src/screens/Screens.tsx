@@ -64,7 +64,7 @@ export function WorklistScreen() {
       <div className="scr-head">
         <div>
           <p className="scr-title">Good afternoon, Thandi.</p>
-          <p className="scr-sub">Friday 13 March · Theatre 2 · 6 open tasks</p>
+          <p className="scr-sub">Friday 6 March · Theatre 2 · 6 open tasks</p>
         </div>
       </div>
       <div className="scr-stats">
@@ -109,7 +109,7 @@ export function ReserveScreen() {
     <div className="scr">
       <div className="scr-head">
         <div>
-          <p className="scr-title">Monday 16 March, 08:00</p>
+          <p className="scr-title">Monday 9 March, 08:00</p>
           <p className="scr-sub">Theatre 2 · 45 minutes released · room and team staffed</p>
         </div>
         <Pill tone="signal">Opening</Pill>
@@ -149,7 +149,7 @@ export function MoveScreen() {
       <div className="scr-head">
         <div>
           <p className="scr-title">Move CB-024 · N.D.</p>
-          <p className="scr-sub">Wednesday 18 March → Monday 16 March · booker: Sipho K.</p>
+          <p className="scr-sub">Wednesday 11 March → Monday 9 March · booker: Sipho K.</p>
         </div>
         <Pill tone="warn">Reply missing</Pill>
       </div>
@@ -161,12 +161,12 @@ export function MoveScreen() {
       <div className="scr-held">
         <div className="scr-slot">
           <span className="scr-slot-label">Original place</span>
-          <strong>Wed 18 Mar · 10:30</strong>
+          <strong>Wed 11 Mar · 10:30</strong>
           <span className="scr-slot-state"><Icon name="lock" size={12} />Held</span>
         </div>
         <div className="scr-slot">
           <span className="scr-slot-label">Offered place</span>
-          <strong>Mon 16 Mar · 08:00</strong>
+          <strong>Mon 9 Mar · 08:00</strong>
           <span className="scr-slot-state"><Icon name="lock" size={12} />Held</span>
         </div>
       </div>
@@ -200,7 +200,7 @@ export function CallScreen() {
       </div>
       <figure className="scr-script">
         <figcaption>Scripted wording · confirmed move</figcaption>
-        <blockquote>“The hospital has confirmed your operation on Monday 16 March. Please arrive at 07:00. Your Wednesday booking has been released.”</blockquote>
+        <blockquote>“The hospital has confirmed your operation on Monday 9 March. Please arrive at 07:00. Your Wednesday booking has been released.”</blockquote>
       </figure>
       <div className="scr-outcomes">
         {['Reached, accepted', 'Reached, needs time', 'No answer', 'Wrong number'].map((label, index) => (

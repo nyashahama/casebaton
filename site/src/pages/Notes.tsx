@@ -86,7 +86,7 @@ function NoteCard({ slug, title, description, feature }: { slug: Slug; title: st
         <span className={`note-card-object tone-${m.topic.toLowerCase()}`}><Icon name={icons[m.topic]} size={feature ? 34 : 24} /></span>
       </div>
       <div className="note-card-text">
-        <p className="eyebrow">{m.topic} · <time dateTime={m.iso}>{m.date}</time></p>
+        <p className="eyebrow"><span>{m.topic} · <time dateTime={m.iso}>{m.date}</time></span></p>
         <h2 className={feature ? 'h2' : 'h3'}>{title}</h2>
         <p className="body small">{description}</p>
         <span className="note-card-more small">Read note <Arrow size={12} /></span>
@@ -120,7 +120,7 @@ export function NotePage({ slug }: { slug: string }) {
       <article className="note">
         <header className="note-head wrap-narrow">
           <a className="note-back small" href="/notes/"><svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>Field notes</a>
-          <p className="eyebrow rise">{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</p>
+          <p className="eyebrow rise"><span>{m.topic} · <time dateTime={m.iso}>{m.date}</time> · {m.read}</span></p>
           <h1 className="h1 rise" style={delay(60)}>{note.title}</h1>
           <p className="lead rise" style={delay(120)}>{note.description}</p>
         </header>

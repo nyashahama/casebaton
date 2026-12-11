@@ -7,9 +7,9 @@ const controls: { icon: IconName; title: string; body: string }[] = [
   { icon: 'building', title: 'Facility-scoped access', body: 'Each facility is its own tenant and identity boundary. Facility, actor and assignment come from the signed-in session, never from what a browser claims.' },
   { icon: 'eye', title: 'Minimum necessary', body: 'Fields are restricted by role. Shared worklists mask identity where it isn’t needed, and practices see only their assigned cases.' },
   { icon: 'file', title: 'Append-only audit', body: 'Sensitive reads, exports, changes, denials and grants record actor, purpose, scope, outcome and time.' },
-  { icon: 'users', title: 'OIDC sign-in with MFA', body: 'Authorization-code flow bound to the facility’s approved issuer, audience, state and nonce.' },
+  { icon: 'users', title: 'OIDC sign-in with MFA', body: 'Staff sign in through the facility’s own approved identity provider, with multi-factor authentication. Nobody shares a login.' },
   { icon: 'lock', title: 'Encrypted throughout', body: 'Identity and contact details are encrypted in transit and at rest. No shared caching or browser storage of patient records.' },
-  { icon: 'search', title: 'Nothing leaks sideways', body: 'Search, counts and exports apply the same scope. Records outside it return a non-enumerating 404. No patient details in URLs, metrics or alerts.' },
+  { icon: 'search', title: 'Nothing leaks sideways', body: 'Search, counts and exports apply the same scope. A record outside your scope looks exactly like one that doesn’t exist. No patient details in links, metrics or alerts.' },
 ];
 
 const access = [
@@ -22,14 +22,14 @@ const access = [
 ];
 
 const recovery = [
-  { value: '<60s', label: 'To a named owner', note: 'Submitted moves without a response enter the duty queue by the next sweep' },
-  { value: '99.5%', label: 'Availability', note: 'During agreed staffed hours. Downtime and stale-source minutes reported separately' },
-  { value: '≤15m', label: 'Recovery point', note: 'Subject to restore rehearsal. A site may need a shorter objective' },
-  { value: '≤4h', label: 'Recovery time', note: 'Restore into isolation, reconcile the gap, verify scopes, then re-enable writes' },
+  { value: '<\u00a060', unit: 's', label: 'To a named owner', note: 'Submitted moves without a response enter the duty queue by the next sweep' },
+  { value: '99.5', unit: '%', label: 'Availability', note: 'During agreed staffed hours. Downtime and stale-source minutes reported separately' },
+  { value: '≤\u00a015', unit: 'min', label: 'Recovery point', note: 'Subject to restore rehearsal. A site may need a shorter objective' },
+  { value: '≤\u00a04', unit: 'h', label: 'Recovery time', note: 'Restore into isolation, reconcile the gap, verify scopes, then re-enable writes' },
 ];
 
 const faqs: FaqItem[] = [
-  { q: 'Is CaseBaton certified?', a: <p>Not yet. CaseBaton is at the design and pilot-planning stage. This page describes the controls designed into the first release. Each pilot site’s information officer reviews them before any live data is imported, and we don’t claim certifications we don’t hold.</p> },
+  { q: 'Is CaseBaton certified?', a: <p>Not yet. CaseBaton is at the design and pilot-planning stage. This page describes the controls designed into the first release. Each pilot site’s information officer reviews them before any live data is imported.</p> },
   { q: 'Who is the responsible party under POPIA?', a: <p>The facility. CaseBaton acts as an operator processing personal information on the facility’s behalf, under a written agreement, and follows the facility’s instructions for retention, access requests and disclosure.</p> },
   { q: 'What happens in a security compromise?', a: <p>Affected credentials and flows are disabled, minimal investigation evidence is preserved, and the facility and its information officer are notified immediately on reasonable grounds, as section 21 of POPIA requires of an operator. The facility then assesses notification to the Regulator and affected people under section 22.</p> },
   { q: 'Can vendor staff see patient records?', a: <p>Not by default. Administration alone grants no clinical record access. Any temporary support access must be approved by the site, scoped, time-limited, logged and reviewed.</p> },
@@ -130,16 +130,21 @@ export default function Security() {
 
       <section className="section-tight proof" aria-labelledby="recovery-title">
         <div className="wrap">
-          <Head id="recovery-title" title={<>Ready for the day the <span className="dim">hospital system goes down.</span></>} lede="Proposed targets from the design baseline, confirmed per site." />
-          <dl className="targets" data-reveal>
-            {recovery.map((t) => (
-              <div className="target" key={t.label}>
-                <dd className="target-value num">{t.value}</dd>
-                <dt className="target-label">{t.label}</dt>
-                <dd className="target-note">{t.note}</dd>
-              </div>
-            ))}
-          </dl>
+          <Head id="recovery-title" title={<>Ready for the day the <span className="dim">hospital system goes down.</span></>} lede="Proposed targets from the design baseline. Each site confirms them before go-live." />
+          <div className="readout" data-reveal>
+            <div className="readout-head">
+              <p><span className="readout-live" aria-hidden="true" />Recovery targets · confirmed with each site</p>
+            </div>
+            <dl className="readout-grid">
+              {recovery.map((t) => (
+                <div className="readout-cell" key={t.label}>
+                  <dt className="readout-label">{t.label}</dt>
+                  <dd className="readout-value ref">{t.value}<small>{t.unit}</small></dd>
+                  <dd className="readout-note">{t.note}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
       </section>
 

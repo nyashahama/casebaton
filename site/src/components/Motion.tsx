@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { AppFrame, screens, type ScreenId } from '../screens/Screens';
 import { Icon, type IconName } from './Icon';
+import { Arrow } from './ui';
 
 /* ---------- Words that light up as the statement scrolls past ---------- */
 
@@ -201,7 +202,7 @@ export function Walkthrough({ steps }: { steps: Step[] }) {
         <div className="walk-sticky">
           <div className="walk-gantry">
             <p className="walk-clock">
-              <span>Friday 13 March</span>
+              <span>Friday 6 March</span>
               <span className="walk-clock-time ref" ref={time}>{steps[0].time}</span>
               <span className="walk-holder">Baton with <strong>{steps[active].owner}</strong></span>
             </p>
@@ -289,28 +290,12 @@ export function ToolGrid({ items }: { items: Feature[] }) {
           <a className="tool" href={item.href}>
             <span className="tool-light" aria-hidden="true" />
             <p className="tool-closes"><span className="ref">{item.closes}</span>{item.owner}</p>
-            <p className="tool-title"><Icon name={item.icon} size={15} />{item.title}</p>
+            <p className="tool-title"><Icon name={item.icon} size={15} />{item.title}<Arrow /></p>
             <p className="tool-body">{item.body}</p>
             <div className="tool-visual" aria-hidden="true">{item.visual}</div>
           </a>
         </li>
       ))}
     </ul>
-  );
-}
-
-/* ---------- Marquee ---------- */
-
-export function Marquee({ items, label }: { items: string[]; label: string }) {
-  return (
-    <div className="marquee">
-      <p className="marquee-label micro">{label}</p>
-      <div className="marquee-mask" aria-hidden="true">
-        <div className="marquee-track">
-          {[...items, ...items].map((item, i) => <span key={i}>{item}</span>)}
-        </div>
-      </div>
-      <ul className="sr-only">{items.map((item) => <li key={item}>{item}</li>)}</ul>
-    </div>
   );
 }

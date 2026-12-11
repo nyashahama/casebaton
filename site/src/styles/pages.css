@@ -55,7 +55,7 @@
 .offer-state.is-on strong { color: #fff; }
 
 .states { display: grid; gap: 8px; }
-.state { display: grid; gap: 8px; padding: 18px; border-radius: var(--r); background: var(--surface); }
+.state { display: grid; gap: 8px; align-content: start; padding: 18px; border-radius: var(--r); background: var(--surface); }
 .state-label { display: flex; align-items: center; gap: 10px; font-weight: 500; font-size: 0.9375rem; letter-spacing: -0.014em; }
 .state-note { font-size: var(--t-small); color: var(--ink-3); line-height: 1.45; }
 .states-groups { display: grid; gap: 28px; }
@@ -203,3 +203,9 @@
 .lost-code { font-size: var(--t-small); color: var(--ink-3); letter-spacing: 0.1em; margin-top: 12px; }
 .lost .lead { max-width: 34rem; }
 .lost-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 12px; }
+.contact-email { margin-top: 8px; }
+
+/* Field notes share one column: the header, rule, body and footer start
+   on the same left edge, at a reading measure of about 68 characters. */
+.note .wrap-narrow { width: min(100% - 2 * var(--gutter), 680px); }
+.note .prose { max-width: none; }
