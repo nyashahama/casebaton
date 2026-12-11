@@ -40,8 +40,9 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
   if (role === 'admin' || role === 'finance') return state;
 
   const detailId = rest[0] === 'tasks' ? rest[1] : '';
-  const taskState = rest[0] === 'done' ? 'closed' : rest[0] === 'worklist' ? 'all' : 'open';
-  const [directory, tasks, detail] = await Promise.all([
+  const workCaseId = rest[0] === 'cases' && rest[2] === 'tasks' && (role === 'clerk' || role === 'booker') ? rest[1] : undefined;
+  const taskState = rest[0] === 'done' ? 'closed' : (rest[0] === 'worklist' || workCaseId) ? 'all' : 'open';
+  const [directory, tasks, detail, workCase] = await Promise.all([
     role !== 'pharmacy' && capabilities.includes('view_case')
       ? collect<DirectoryCase>(async (cursor) => {
         const page = await api.get('/workspace', { query: { after: cursor || undefined } });
@@ -53,7 +54,12 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       if (error instanceof ApiError && error.status === 404) return undefined;
       throw error;
     }) : undefined,
+    workCaseId ? api.get('/cases/{case}', { path: { case: workCaseId }, query: { includeWork: true } }).catch((error) => {
+      if (error instanceof ApiError && error.status === 404) return undefined;
+      throw error;
+    }) : undefined,
   ]);
+  state.caseWork = workCase?.work;
 
   const sessions = new Map<string, Session>();
   for (const row of directory) {
@@ -110,9 +116,12 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
       escalation: row.escalationOwnerName || (row.escalationOwnerId ? 'Escalation owner' : '—'), history: [], live: row,
     };
   });
-  if (rest[0] === 'worklist' && capabilities.includes('view_worklist')) {
+  if ((rest[0] === 'worklist' || workCaseId) && capabilities.includes('view_worklist')) {
     type FundingRow = ApiResult<'get', '/worklist'>['items'][number];
-    const pages = await Promise.all(state.sessions.map((session) =>
+    const sessions = workCaseId
+      ? state.sessions.filter((s) => s.id === state.cases[workCaseId]?.slot?.sessionId)
+      : state.sessions;
+    const pages = await Promise.all(sessions.map((session) =>
       collect<FundingRow>((cursor) => api.get('/worklist', { query: { sessionUuid: session.id, taskState: 'all', cursor: cursor || undefined } }))
         .catch((error) => {
           if (error instanceof ApiError && [403, 404].includes(error.status)) return [];
@@ -121,7 +130,7 @@ export async function loadWorkspace(api: WorkspaceAPI, role: Role, rest: string[
     ));
     const known = new Set(state.tasks.map((task) => task.id));
     for (const row of pages.flat()) {
-      if (known.has(row.taskId)) continue;
+      if (known.has(row.taskId) || (workCaseId && row.caseId !== workCaseId)) continue;
       known.add(row.taskId);
       state.tasks.push({
         id: row.taskId, caseId: row.caseId, kind: 'funding', title: 'Verify funding',

@@ -145,6 +145,48 @@ async function verifyOpeningEvidence(page, url, caseId, openingId, kind, issuer,
   await page.getByRole('button', { name: 'Record another check', exact: true }).waitFor();
 }
 
+async function registerCaseAndCheckReceipt(page, base, reference, priority = 'routine') {
+  const waitingRef = `W-${reference}`;
+  await page.getByLabel('Patient number issuer').fill('H1');
+  await page.getByLabel('Patient number', { exact: true }).fill(`P-${reference}-1`);
+  await page.getByLabel('Hospital episode reference').fill(`C-${reference}-1`);
+  await page.getByLabel('Side').selectOption('left');
+  await page.getByLabel('Funding plan reference').fill('A');
+  await page.getByLabel('Clinical priority').selectOption(priority);
+  await page.getByLabel('On the waiting list since').fill(localInput(new Date(Date.now() - 10 * 86400_000)));
+  await page.getByLabel('Waiting-list reference').fill(waitingRef);
+  await page.getByLabel('Clinical owner').selectOption({ label: 'supervisor' });
+  await page.getByLabel('Funding liaison').selectOption({ label: 'liaison' });
+  await page.getByLabel('Source record reference').fill(`INTAKE-CASE-${reference}`);
+  const caseReply = page.waitForResponse((res) => res.url().endsWith('/cases') && res.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Register patient and case' }).click();
+  const { caseId } = await (await caseReply).json();
+  const receipt = page.getByRole('status').filter({ hasText: 'Case registered.' });
+  const openCase = receipt.getByRole('link', { name: 'Open case', exact: true });
+  const assignedTasks = receipt.getByRole('link', { name: 'View assigned tasks', exact: true });
+  const casePath = await openCase.getAttribute('href');
+  assert.equal(casePath, `${base}/cases/${caseId}`);
+  assert.equal(await assignedTasks.getAttribute('href'), `${base}/cases/${caseId}/tasks`);
+  if (process.env.STAFF_SCREENSHOTS) {
+    await receipt.screenshot({ path: `${process.env.STAFF_SCREENSHOTS}/intake-receipt-${reference}.png` });
+  }
+  const casePage = await page.context().newPage();
+  await casePage.goto(origin + casePath);
+  await casePage.getByRole('heading', { name: waitingRef, exact: true }).waitFor();
+  await casePage.close();
+
+  await assignedTasks.click();
+  await page.getByRole('heading', { name: 'Assigned tasks', exact: true }).waitFor();
+  await page.getByText(waitingRef, { exact: true }).waitFor();
+  await page.getByText('No tasks have been created for this case yet.').waitFor();
+  await page.getByText('Lerato N.', { exact: true }).waitFor();
+  await page.getByText('Anele D.', { exact: true }).waitFor();
+  if (process.env.STAFF_SCREENSHOTS) {
+    await page.locator('main').screenshot({ path: `${process.env.STAFF_SCREENSHOTS}/intake-tasks-${reference}.png` });
+  }
+  return caseId;
+}
+
 try {
   // 1. Responsive layout, sessionStorage safety, access boundary, reserve permission & FR-01 list publish
   let w1Id = '';
@@ -244,19 +286,8 @@ try {
       await page.getByText('Session registered.', { exact: false }).waitFor();
 
       await page.getByRole('radio', { name: 'Patient and case' }).click();
-      await page.getByLabel('Patient number issuer').fill('H1');
-      await page.getByLabel('Patient number', { exact: true }).fill('P-URG-1');
-      await page.getByLabel('Hospital episode reference').fill('C-URG-1');
-      await page.getByLabel('Side').selectOption('left');
-      await page.getByLabel('Funding plan reference').fill('A');
-      await page.getByLabel('Clinical priority').selectOption('urgent');
-      await page.getByLabel('On the waiting list since').fill(localInput(new Date(Date.now() - 10 * 86400_000)));
-      await page.getByLabel('Waiting-list reference').fill('W-URG');
-      await page.getByLabel('Source record reference').fill('INTAKE-CASE-URG');
-      const caseReply = page.waitForResponse((res) => res.url().endsWith('/cases') && res.request().method() === 'POST');
-      await page.getByRole('button', { name: 'Register patient and case' }).click();
-      wUrgId = (await (await caseReply).json()).caseId;
-      await page.getByText('Case registered.', { exact: false }).waitFor();
+      wUrgId = await registerCaseAndCheckReceipt(page, '/clerk', 'URG', 'urgent');
+      await page.goto(origin + '/clerk/lists/intake');
 
       await page.getByRole('radio', { name: 'Waiting-list check' }).click();
       await page.locator('main').getByLabel('Case').selectOption(wUrgId);
@@ -285,6 +316,9 @@ try {
       await page.getByRole('link', { name: 'Open theatre lists' }).click();
       await page.getByText(/Version 7 · checked \w+ \d+ \w+ · \d{2}:\d{2}/).waitFor();
       await page.getByText('W1', { exact: true }).waitFor();
+      await page.goto(origin + `/clerk/cases/${w1Id}/tasks`);
+      await page.getByRole('button', { name: /Verify funding.*\bW1\b/ }).first().waitFor();
+      assert.equal(await page.getByRole('button', { name: /Verify funding.*\bW2\b/ }).count(), 0);
     }
     await closePage(page);
   }
@@ -789,6 +823,11 @@ try {
   await admin.goto(origin + `/admin/cases/${w1Id}`);
   await admin.getByText('Administration manages membership and grants.', { exact: false }).waitFor();
   await closePage(admin);
+
+  const bookerIntake = await signIn('booker', 390);
+  await bookerIntake.goto(origin + '/booker/lists/intake');
+  await registerCaseAndCheckReceipt(bookerIntake, '/booker', 'BOOKER');
+  await closePage(bookerIntake);
 
   console.log('PASS end-to-end browser verification covering FR-01 through FR-13 across all 10 roles');
 } catch (error) {

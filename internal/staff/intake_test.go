@@ -76,6 +76,18 @@ func TestOpeningVerifiedIntake(t *testing.T) {
 	}
 	bookedID := booked["caseId"].(string)
 	personID := booked["personId"].(string)
+	casePath := "/cases/" + bookedID
+	if detail := check(liaison("GET", casePath, "", "", "", ""), 200); detail["work"] != nil {
+		t.Fatalf("standard case detail disclosed assignment details: %v", detail)
+	}
+	check(liaison("GET", casePath+"?includeWork=true", "", "", "", ""), 403)
+	check(clerk("GET", casePath+"?includeWork=false", "", "", "", ""), 400)
+	work := check(clerk("GET", casePath+"?includeWork=true", "", "", "", ""), 200)["work"].(map[string]any)
+	assignments := work["assignments"].([]any)
+	if work["hasTasks"] != false || len(assignments) != 2 ||
+		assignments[0].(map[string]any)["duty"] != "clinical" || assignments[1].(map[string]any)["duty"] != "funding" {
+		t.Fatalf("intake did not expose the saved assignments separately from tasks: %v", work)
+	}
 	bookingPath := source + "/cases/" + bookedID + "/booking-identities"
 	check(clerk("POST", source+"/cases", bookedBody, "", "duplicate-case", ""), 409)
 	check(clerk("POST", source+"/cases", caseBody("WRONG-PATIENT", "NEW-BOOKED-CASE", "W-WRONG", ""), "", "wrong-case", ""), 409)
@@ -139,6 +151,10 @@ func TestOpeningVerifiedIntake(t *testing.T) {
 	publication := check(clerk("GET", "/imports/"+importID, "", "", "", ""), 200)
 	if publication["state"] != "published" {
 		t.Fatalf("new booked case did not publish: %v", publication)
+	}
+	work = check(clerk("GET", casePath+"?includeWork=true", "", "", "", ""), 200)["work"].(map[string]any)
+	if work["hasTasks"] != true {
+		t.Fatalf("published booking did not have tasks: %v", work)
 	}
 	worklist := check(liaison("GET", "/worklist?sessionId=S15", "", "", "", ""), 200)
 	items := worklist["items"].([]any)

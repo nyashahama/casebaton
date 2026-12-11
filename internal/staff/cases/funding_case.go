@@ -45,6 +45,19 @@ func CaseDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 	}
 	var booking any
 	query := r.URL.Query()
+	includeWork := query.Has("includeWork")
+	if includeWork {
+		if len(query["includeWork"]) != 1 || query.Get("includeWork") != "true" {
+			return core.Reply{}, core.Problem(http.StatusBadRequest, "invalid_case_work_request")
+		}
+		allowed, err := core.HasFacility(ctx, tx, a, "view_case")
+		if err != nil {
+			return core.Reply{}, err
+		}
+		if !allowed {
+			return core.Reply{}, core.Problem(http.StatusForbidden, "not_permitted")
+		}
+	}
 	opening := query.Get("openingId")
 	if query.Has("openingId") && (len(query["openingId"]) != 1 || !core.UUIDPattern.MatchString(opening) || query.Has("bookingId")) {
 		return core.Reply{}, core.Problem(400, "invalid_funding_target")
@@ -69,6 +82,13 @@ func CaseDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 	if err != nil {
 		return core.Reply{}, err
 	}
+	var work json.RawMessage
+	if includeWork {
+		work, err = readCaseWork(ctx, tx, a, caseID)
+		if err != nil {
+			return core.Reply{}, err
+		}
+	}
 	actions := []string{"view_case"}
 	if canVerify && (facts.BookingID != "" || facts.OpeningID != "") {
 		actions = append(actions, "verify_funding")
@@ -82,7 +102,26 @@ func CaseDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 		fundingCaseFacts
 		PermittedActions []string        `json:"permittedActions"`
 		Evidence         json.RawMessage `json:"evidence"`
-	}{facts, actions, evidence}}, nil
+		Work             json.RawMessage `json:"work,omitempty"`
+	}{facts, actions, evidence, work}}, nil
+}
+
+func readCaseWork(ctx context.Context, tx *sql.Tx, a core.Actor, caseID string) (json.RawMessage, error) {
+	var work []byte
+	err := tx.QueryRowContext(ctx, `
+		SELECT jsonb_build_object(
+			'hasTasks', EXISTS (SELECT FROM work_task WHERE (facility_id,case_id)=($1,$2)),
+			'assignments', coalesce((
+				SELECT jsonb_agg(jsonb_build_object('duty',ca.duty,'name',`+core.DisplayNameSQL("s")+`)
+				                 ORDER BY ca.duty,s.subject,s.id)
+				FROM case_assignment ca
+				JOIN staff s ON (s.facility_id,s.id)=(ca.facility_id,ca.staff_id)
+				WHERE (ca.facility_id,ca.case_id)=($1,$2) AND ca.ended_at IS NULL
+				  AND s.inactive_at IS NULL AND ca.duty IN ('clinical','funding')
+			),'[]'::jsonb)
+		)
+	`, a.FacilityID, caseID).Scan(&work)
+	return work, err
 }
 
 func readFundingTarget(ctx context.Context, tx *sql.Tx, a core.Actor, caseID string, bookingID any, openingID string, includeEvidence bool) (fundingCaseFacts, json.RawMessage, error) {

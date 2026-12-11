@@ -268,6 +268,31 @@ export function OpeningPill({ state }: { state: string }) {
 
 /* ---------- Case record ---------- */
 
+export function CaseAssignedTasks({ id }: { id: string }) {
+  const { state } = useStore();
+  const base = useBase();
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
+  const c = state.cases[id];
+  const work = state.caseWork;
+  if (!c || !work) return <Empty icon="search" title="Case unavailable">Check the reference and try again.</Empty>;
+
+  const tasks = state.tasks.filter((t) => t.caseId === id).sort(byDue);
+  const assignments = (['clinical', 'funding'] as const).map((duty) =>
+    work.assignments.filter((a) => a.duty === duty).map((a) => a.name).join(', ') || 'No active assignment');
+  return <>
+    <PageHead title="Assigned tasks" sub={c.label} back={{ to: `${base}/cases/${id}`, label: 'Open case' }} />
+    <Section title="Case assignments">
+      <Card><KV items={[['Clinical owner', assignments[0]], ['Funding liaison', assignments[1]]]} /></Card>
+    </Section>
+    <Section title="Tasks for this case">
+      {tasks.length > 0
+        ? <div className="rows">{tasks.map((task) => <TaskRow key={task.id} t={task} onOpen={() => setSelectedTask(task)} />)}</div>
+        : <Empty title={work.hasTasks ? 'No tasks are visible to you for this case.' : 'No tasks have been created for this case yet.'} />}
+    </Section>
+    <TaskSheet task={selectedTask} onClose={() => setSelectedTask(null)} canManage={false} />
+  </>;
+}
+
 export function CaseRecord({ id, role }: { id: string; role: Role }) {
   const { state, me, api } = useStore();
   const base = useBase();
