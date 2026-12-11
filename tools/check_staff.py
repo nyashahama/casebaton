@@ -220,7 +220,11 @@ def main():
                 raise SystemExit("Set CHROME_BIN to the local Chrome or Chromium executable.")
             facility_test(cluster,chrome)
             # The new and earlier staff UIs use separate fixture databases so each can publish its own list revisions.
-            cluster.psql("postgres", "-qc", f"CREATE DATABASE workspace_check TEMPLATE {DATABASE}")
+            cluster.psql("postgres", "-qc", f"CREATE DATABASE earlier_staff_check TEMPLATE {DATABASE}")
+            workspace_files = state / "workspace"
+            workspace_files.mkdir(mode=0o700)
+            workspace_accounts = workspace_files / "accounts.json"
+            write_accounts(workspace_accounts)
             with tempfile.TemporaryDirectory(dir="/tmp",prefix="cb-journal-") as journal_tmp:
                 journal = Path(journal_tmp)
                 os.chmod(journal, 0o700)
@@ -228,11 +232,15 @@ def main():
                 mail_dir = state / "mail"
                 mail_dir.mkdir(mode=0o700, exist_ok=True)
                 os.chmod(mail_dir, 0o700)
-                with staff_process(cluster, accounts, journal=journal, mail_dir=mail_dir) as origin:
-                    env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":tmp,"STAFF_MAIL":str(mail_dir),"CHROME_BIN":chrome}
+                # Only the workspace rehearsal needs S11 to start and end during the run.
+                cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
+                prepare(cluster, workspace_timing=True)
+                write_samples(cluster, workspace_files, 7)
+                with staff_process(cluster, workspace_accounts, journal=journal, mail_dir=mail_dir) as origin:
+                    env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":str(workspace_files),"STAFF_MAIL":str(mail_dir),"CHROME_BIN":chrome}
                     subprocess.run(["node","workspace/test/live.mjs"],cwd=ROOT,env=env,check=True)
             cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
-            cluster.psql("postgres", "-qc", f"ALTER DATABASE workspace_check RENAME TO {DATABASE}")
+            cluster.psql("postgres", "-qc", f"ALTER DATABASE earlier_staff_check RENAME TO {DATABASE}")
             with staff_process(cluster,accounts) as origin:
                 # An unauthenticated browser must never receive staff data.
                 try:

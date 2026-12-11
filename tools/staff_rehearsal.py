@@ -24,7 +24,7 @@ ACCOUNTS = ("clerk", "liaison", "booker", "supervisor", "manager", "surgeon", "a
 FACILITY = "00000000-0000-4000-8000-000000000001"
 
 
-def prepare(cluster):
+def prepare(cluster, *, workspace_timing=False):
     # Keep the sample records in a different database from an engineer's own work.
     found = cluster.psql("postgres", "-Atqc",
                          "SELECT 1 FROM pg_database WHERE datname='casebaton_rehearsal'",
@@ -36,8 +36,10 @@ def prepare(cluster):
     cluster.psql(DATABASE, "-q", "-v", f"runtime_role={APP_USER}", "-f", ROOT / "db/grant_runtime.sql",
                  user=MIGRATION_OWNER, stdout=subprocess.DEVNULL)
     # Seed the cases once. Add new fixture grants to older rehearsal databases too.
-    seed = """BEGIN;
-SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
+    seed = "BEGIN;\n"
+    if workspace_timing:
+        seed += "SET LOCAL fixture.workspace_timing = 'on';\n"
+    seed += """SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
 \\if :needs_seed
 """ + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\n"
     seed += (ROOT / "db/rehearsal_api_grants.sql").read_text() + "\n"
@@ -77,7 +79,7 @@ def write_samples(cluster, folder, first):
         writer = csv.writer(roster, lineterminator="\n")
         writer.writerow(["bookingId","caseId","patientIssuer","patientId","roomId","surgeonId",
                          "startsAt","endsAt","procedure","side","state"])
-        finish = start if step == 1 else start + timedelta(minutes=40)
+        finish = start if step == 1 else min(start + timedelta(minutes=40), end)
         writer.writerow(["B440","C731","H1","P4","R1","DR5" if step == 2 else "DR4",
                          start.isoformat(),finish.isoformat(),"CATARACT","left","booked"])
         raw = roster.getvalue().encode()

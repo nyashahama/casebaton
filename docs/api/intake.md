@@ -40,6 +40,10 @@ New cases receive `clinical` and `funding` case assignments. Choose active staff
 
 A `201` returns `caseId`, `personId`, `caseVersion`, `linkedExistingIdentity`, `sourceId`, `epochId`, `sourceObservationId` and `commandId`.
 
+The workspace receipt links to **Open case** and **View assigned tasks** in the current role. The task view lists the case's active clinical and funding owners. Registering the case does not create booking or opening tasks. Existing task grants determine which task details the reader can see.
+
+For this view, add `includeWork=true` to `GET /cases/{case}` with facility-wide `view_case`. The optional `work` object contains the active `assignments` as duty and display name pairs and a `hasTasks` flag. A malformed flag returns `400 invalid_case_work_request`. A reader with case access but without facility-wide `view_case` receives `403 not_permitted` when requesting this field.
+
 ## Verify the waiting-list entry
 
 Send `POST /sources/{source}/cases/{case}/waiting-observations` with `record_waiting_observation` for the source and current access to the case. Add `caseRef` and `waitingListRef` to the source evidence and send the current case version in `If-Match`. Use the version returned from intake, reserve permission detail or the current candidate review. Check the hospital’s waiting entry and absence of an existing booking before attesting. For refresh, check the source again and send a strictly later observation time with a fresh key. The service rejects an inconsistent waiting-list reference, a current booked arrangement or a check older than or equal to the most recent waiting or placement observation.

@@ -274,6 +274,7 @@ export type Duty = { id: string; duty: string; staff: string; until: string };
 export type Toast = { id: number; text: string; tone: Tone };
 
 export type State = {
+  caseWork?: ApiResult<'get', '/cases/{case}'>['work'];
   operations?: OperationsData;
   clock: number;
   meId: string;

@@ -65,6 +65,8 @@ The files contain fictional records. Each checkout generates its own credentials
 
 Run `make test-staff-browser` to test the workspace on desktop and mobile and try a lost save reply on the earlier funding screen. It opens both accounts in Chrome, drops the reply after PostgreSQL commits and uses **Recover funding receipt** to find the saved approval. It checks for one approval, one closure and one receipt. It then revokes the liaison’s funding grant and checks that the reference disappears and the receipt request is denied. Set `CHROME_BIN` to the Chrome or Chromium executable if it is outside your path.
 
+The workspace run follows a synthetic patient through a confirmed move, a completed operation, settlement and a revised report. Its private fixture starts a short theatre session three to four minutes after setup so the test can book before the session and report after it ends.
+
 ## Tools for this revision
 
 The reference host is Ubuntu 26.04.1 LTS on amd64 with Git, Make and fontconfig. A different installation of the same PostgreSQL version can set `THEATRE_PG_BIN` to its binary directory. To select another Python installation, run `make setup BOOTSTRAP_PYTHON=/path/to/python3`.
