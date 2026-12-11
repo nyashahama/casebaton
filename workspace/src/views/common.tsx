@@ -3,7 +3,7 @@ import { CaseVerificationPanel, LiveTaskActions } from './task-actions';
 import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
-import { dayLabel, dayTime, longDay, time, when, ago, count, DAY } from '../data/time';
+import { dayLabel, dayTime, longDay, time, when, ago, count, defaultSession, DAY } from '../data/time';
 import type { Case, Move, MoveState, Role, Session, Task, TaskKind } from '../data/types';
 import { canOpenCase, useBase } from '../roles';
 import { Link, navigate } from '../router';
@@ -168,8 +168,8 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 export function TheatreLists({ role }: { role: Role }) {
   const { state, me, act, api } = useStore();
   const sessions = api ? state.sessions : state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id);
-  const [id, setId] = useState(sessions[0]?.id);
-  const s = sessions.find((x) => x.id === id) ?? sessions[0];
+  const [id, setId] = useState<string>();
+  const s = sessions.find((x) => x.id === id) ?? defaultSession(sessions, state.clock);
   if (!s) return <>
     <PageHead title="Theatre lists" aside={role === 'clerk' && api?.session.canImport && <span className="actions">
       {api.session.capabilities.some((c) => c.startsWith('register_intake') || c === 'register_booking_identity' || c === 'record_waiting_observation') &&

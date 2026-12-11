@@ -42,3 +42,15 @@ test('procedure codes and list revisions read as words', async () => {
   equal(listLabel(0), 'no published list yet');
   equal(listLabel(11), 'list v11');
 });
+
+test('the default list follows the facility schedule', async () => {
+  const { defaultSession } = await import('../src/data/time.ts');
+  const yesterday = {start: at(3, '08:00'), end: at(3, '10:00')};
+  const morning = {start: at(4, '08:00'), end: at(4, '10:00')};
+  const afternoon = {start: at(4, '13:00'), end: at(4, '15:00')};
+  const sessions = [yesterday, morning, afternoon];
+  equal(defaultSession(sessions, now), morning);
+  equal(defaultSession(sessions, morning.end), afternoon);
+  equal(defaultSession(sessions, at(6, '09:00')), afternoon);
+  equal(defaultSession([], now), undefined);
+});

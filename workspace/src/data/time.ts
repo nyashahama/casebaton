@@ -73,3 +73,8 @@ export function greeting(now: number) {
 }
 
 export const rand = (amount: number) => `R ${amount.toLocaleString('en-ZA').replace(/,/g, ' ')}`;
+
+/** Sessions are in start-time order. Keep the latest session accessible after the list ends. */
+export function defaultSession<T extends { end: number }>(sessions: T[], now: number) {
+  return sessions.find((session) => session.end > now) ?? sessions.at(-1);
+}

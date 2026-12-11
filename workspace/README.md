@@ -70,3 +70,5 @@ npm --prefix workspace run generate:api
 npm --prefix workspace run check:api
 npm --prefix workspace run build
 ```
+
+Theatre lists open on the first current or upcoming visible session. When every session has ended, the most recent one opens. Select another session tab to review its bookings.
