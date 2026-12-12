@@ -81,6 +81,7 @@ const messages: Record<string, string> = {
   session_conflict: 'That session overlaps another session in the same room or with the same surgeon.',
   identity_conflict: 'That identity is already linked to another record.',
   intake_self_assignment: 'Choose someone else as the clinical owner or funding liaison.',
+  contact_proof_does_not_match: 'Contact was not authorised. Check the recipient, their authority and the channel against the current hospital record. Keep contact on hold until they match.',
   contact_proof_required: 'Record the contact evidence first.',
   upload_too_large: 'The file is too large.',
   invalid_login: 'The username or password is not correct.',
@@ -112,6 +113,10 @@ export class ApiError extends Error {
     this.status = status;
     this.problem = problem;
   }
+}
+
+export function isUncertainReply(error: unknown) {
+  return error instanceof TypeError || error instanceof SyntaxError || (error instanceof ApiError && error.status >= 500);
 }
 
 type Method = 'get' | 'post';
@@ -148,6 +153,12 @@ export type ApiBody<Path extends FacilityPath<'post'>> = ReadBody<Contract<'post
   : ReadBody<Contract<'post', Path>> extends { 'application/json': infer Body } ? Body : never;
 
 type WorkspaceReadPath = Exclude<FacilityPath<'get'>, '/command-receipt'>;
+type ReceiptPaths = {
+  import_list: '/imports';
+  record_case_evidence: '/cases/{case}/evidence';
+  record_readiness_evidence: '/cases/{case}/evidence';
+  save_handover: '/handover';
+};
 type GetOptions<Path extends WorkspaceReadPath> = Options<Contract<'get', Path>>;
 type PostOptions<Path extends FacilityPath<'post'>> = Options<Contract<'post', Path>>
   & ([ApiBody<Path>] extends [never] ? { body?: never } : { body: ApiBody<Path> })
@@ -199,6 +210,9 @@ export function workspaceTransport(session: { facilityId: string; csrfToken: str
       throw error;
     });
 
+  const savedReply = <Result>(operation: string, key: string) =>
+    send<Result>('/command-receipt', undefined, { headers: { 'Command-Operation': operation, 'Idempotency-Key': key } });
+
   return {
     get<Path extends WorkspaceReadPath>(
       template: Path,
@@ -206,20 +220,31 @@ export function workspaceTransport(session: { facilityId: string; csrfToken: str
     ): Promise<ApiResult<'get', Path>> {
       return send(template, args[0] as RequestOptions | undefined);
     },
-    receipt(operation: 'import_list', key: string): Promise<ApiResult<'post', '/imports'>> {
-      return send('/command-receipt', undefined, { headers: { 'Command-Operation': operation, 'Idempotency-Key': key } });
+    receipt<Operation extends keyof ReceiptPaths>(operation: Operation, key: string): Promise<ApiResult<'post', ReceiptPaths[Operation]>> {
+      return savedReply(operation, key);
     },
     async post<Path extends FacilityPath<'post'>>(template: Path, options: PostOptions<NoInfer<Path>>): Promise<ApiResult<'post', Path>> {
-      const { body, version, key } = options;
+      const { body, version, key = crypto.randomUUID() } = options;
       const multipart = body instanceof FormData;
-      const headers = new Headers({ 'X-CSRF-Token': session.csrfToken, 'Idempotency-Key': key ?? crypto.randomUUID() });
+      const headers = new Headers({ 'X-CSRF-Token': session.csrfToken, 'Idempotency-Key': key });
       if (body !== undefined && !multipart) headers.set('Content-Type', 'application/json');
       if (version !== undefined) headers.set('If-Match', `"${version}"`);
       const init = { method: 'POST', headers, body: multipart ? body : JSON.stringify(body) };
       try {
         return await send(template, options as RequestOptions, init);
       } catch (error) {
-        // The server may already have committed. Retry the exact command with its original key.
+        // A lost one-time instruction can only be recovered as a readback request.
+        // A missing receipt is still uncertain. Do not turn it into a correctable refusal.
+        const operation = template === '/moves/{move}/execution-instructions' ? 'issue_booking_instruction'
+          : template === '/moves/{move}/patient-contact' ? 'authorise_patient_contact' : undefined;
+        if (operation && isUncertainReply(error)) {
+          try {
+            return await savedReply<ApiResult<'post', Path>>(operation, key);
+          } catch {
+            throw error;
+          }
+        }
+        // Ordinary commands can replay the exact payload with the original key.
         if (!(error instanceof TypeError)) throw error;
         return send(template, options as RequestOptions, init);
       }

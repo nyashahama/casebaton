@@ -86,7 +86,8 @@ test-docs: ## Check the API reference against the routes and the handbook agains
 handbook: ## Rebuild docs/handbook.html and the diagrams after editing a chapter
 	$(PYTHON) tools/render_handbook.py
 
-test-staff-browser: build ## Recover a lost save reply in Chrome
+test-staff-browser: build ## Exercise the shift, facility and staff workflows in Chrome
+	CHROME_BIN="$${CHROME_BIN:-$$(command -v google-chrome || command -v chromium)}" node workspace/test/shift.mjs
 	$(PYTHON) tools/check_staff.py --browser
 
 test-api: build ## Check every staff API route and observed response against OpenAPI

@@ -23,9 +23,11 @@ export function ZonedTime({ label, name, hint, now = false, defaultValue, requir
 }) {
   const zone = useStore().api!.session.timeZone;
   const [local, setLocal] = useState(() => defaultValue ? zonedLocal(defaultValue, zone, precision) : now ? zonedLocal(Date.now(), zone, precision) : '');
-  return <Field label={label} hint={hint ?? `Facility time (${zone}).`}>
+  const instant = zonedInstant(local, zone);
+  const echo = instant ? dateTime(instant, zone) : local ? 'Check this time' : '';
+  return <Field label={label} hint={<>{hint && <>{hint} </>}{echo && <strong>{echo} · </strong>}{zone === 'Africa/Johannesburg' ? 'SAST' : zone}</>}>
     <input type="datetime-local" step={{ minutes: 60, seconds: 1, milliseconds: 0.001 }[precision]} required={required} value={local} onChange={(event) => setLocal(event.target.value)} />
-    <input type="hidden" name={name} value={zonedInstant(local, zone)} />
+    <input type="hidden" name={name} value={instant} />
   </Field>;
 }
 
@@ -71,17 +73,23 @@ export function useOperation() {
   return { busy, error, run };
 }
 
-export function OperationForm({ children, label, onSubmit, onCancel }: {
-  children: ReactNode; label: string; onSubmit: (values: FormData) => Promise<void>; onCancel?: () => void;
+export function OperationForm({ children, label, onSubmit, onCancel, onBusy }: {
+  children: ReactNode; label: string; onSubmit: (values: FormData) => Promise<void>; onCancel?: () => void; onBusy?: (busy: boolean) => void;
 }) {
   const { busy, error, run } = useOperation();
+  const failure = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (error) failure.current?.focus(); }, [error]);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
-    void run(() => onSubmit(values));
+    void run(async () => {
+      onBusy?.(true);
+      try { await onSubmit(values); }
+      finally { onBusy?.(false); }
+    });
   };
-  return <form className="form" onSubmit={submit}>
-    {error && <Notice tone="risk">{error}</Notice>}
+  return <form className="form" onSubmit={submit} aria-busy={busy}>
+    {error && <div ref={failure} tabIndex={-1}><Notice tone="risk">{error}</Notice></div>}
     {children}
     <div className="actions">
       {onCancel && <Btn variant="ghost" onClick={onCancel} disabled={busy}>Cancel</Btn>}

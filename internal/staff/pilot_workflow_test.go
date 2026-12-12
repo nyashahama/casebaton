@@ -375,8 +375,17 @@ func (p *pilotWorkflow) publish(s pilotSession, revision int, rows ...pilotRoste
 		p.t.Fatalf("publish %s: worked=%t err=%v", key, worked, err)
 	}
 	status := p.get("booker", "/imports/"+accepted["importId"].(string))
-	if status["state"] != "published" {
-		p.t.Fatalf("publication %s: %v", key, status)
+	if status["state"] != "published" || status["sessionId"] != s.reference || status["sessionUuid"] != s.id {
+		p.t.Fatalf("publication %s did not identify the exact list: %v", key, status)
+	}
+	releases := 0
+	for _, row := range rows {
+		if row.Disposition == "cancelled" || row.Disposition == "deferred" {
+			releases++
+		}
+	}
+	if status["visibleRows"] != float64(len(rows)) || status["releasedRows"] != float64(releases) {
+		p.t.Fatalf("the publication receipt needs visible row and release counts: %v", status)
 	}
 }
 
@@ -401,8 +410,12 @@ func (p *pilotWorkflow) releaseAndApprove(b pilotBooking, s pilotSession) pilotF
 		"followUpTaskId": confirmed["taskId"], "bookingObservationId": release["bookingObservationId"],
 		"resourceCheckRef": "hospital/resources/" + s.reference, "observedAt": p.now(), "usableUntil": s.start,
 	})
-	if queued := p.row("booker", "/released-bookings", "items", "bookingId", b.id); queued["openingState"] != "staffed" {
+	if queued := p.row("booker", "/released-bookings", "items", "bookingId", b.id); queued["openingState"] != "staffed" || queued["openingId"] != opening["openingId"] {
 		p.t.Fatalf("the release queue does not show the approved opening: %v", queued)
+	}
+	row := p.row("clerk", "/openings", "items", "openingId", opening["openingId"].(string))
+	if row["sessionRef"] != s.reference || row["roomRef"] != "R1" {
+		p.t.Fatalf("an opening needs its hospital session and theatre: %v", row)
 	}
 	return opening
 }
@@ -440,6 +453,30 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 			p.t.Fatalf("evidence request has no owner: %v", request)
 		}
 	}
+	queuedChecks := func() int {
+		row := p.row("clerk", "/openings", "items", "openingId", openingID)
+		checks, ok := row["waitingChecks"].([]any)
+		if !ok {
+			p.t.Fatalf("the clerk needs a scoped summary of outstanding checks: %v", row)
+		}
+		count := 0
+		for _, raw := range checks {
+			check := raw.(map[string]any)
+			if check["caseId"] == c.id {
+				count++
+				if check["ownerName"] == "" || check["kind"] == nil || check["requestedAt"] == nil || check["dueAt"] == nil {
+					p.t.Fatalf("incomplete waiting check: %v", check)
+				}
+			}
+		}
+		return count
+	}
+	if queuedChecks() != 4 {
+		p.t.Fatal("the opening queue lost outstanding checks")
+	}
+	if row := p.row("liaison", "/openings", "items", "openingId", openingID); row["waitingChecks"] != nil || row["sessionRef"] != nil || row["roomRef"] != nil {
+		p.t.Fatalf("a verifier must not see other teams' requests: %v", row)
+	}
 	if pending := p.row("clerk", path+"/candidates", "items", "caseId", c.id)["requests"].([]any); len(pending) != 4 {
 		p.t.Fatalf("candidate screen does not show the open requests: %v", pending)
 	}
@@ -458,6 +495,9 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 		version = pilotVersion(e["caseVersion"])
 	}
 	candidate := p.row("clerk", path+"/candidates", "items", "caseId", c.id)
+	if queuedChecks() != 0 {
+		p.t.Fatal("the opening queue still shows settled checks")
+	}
 	if requests := candidate["requests"].([]any); len(requests) != 0 {
 		p.t.Fatalf("recorded evidence did not close the requests: %v", requests)
 	}

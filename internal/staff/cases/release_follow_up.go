@@ -163,6 +163,7 @@ type ReleasedBookingRow struct {
 	TaskID        *string   `json:"followUpTaskId"`
 	TaskState     *string   `json:"followUpState"`
 	TaskOwner     *string   `json:"followUpOwnerName"`
+	OpeningID     *string   `json:"openingId"`
 	OpeningState  *string   `json:"openingState"`
 }
 
@@ -180,7 +181,7 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 		SELECT b.id,o.id,c.id,c.waiting_list_ref,o.disposition,s.session_ref,lower(o.slot),upper(o.slot),obs.observed_at,
 		       t.id,CASE WHEN t.id IS NOT NULL THEN effective_task_state(t) END,
 		       CASE WHEN t.id IS NOT NULL THEN coalesce(`+core.DisplayNameSQL("owner")+`,initcap(replace(t.owner_role,'_',' '))) END,
-		       opening.state
+		       CASE WHEN staff_allowed($2,'approve_opening','facility',$1) THEN opening.id END,opening.state
 		FROM booking b
 		JOIN booking_observation o ON (o.facility_id,o.id)=(b.facility_id,b.current_observation_id)
 		JOIN operative_case c ON (c.facility_id,c.id)=(b.facility_id,b.case_id)
@@ -194,11 +195,11 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 		) t ON true
 		LEFT JOIN staff owner ON (owner.facility_id,owner.id)=(t.facility_id,t.owner_staff_id)
 		LEFT JOIN LATERAL (
-			SELECT n.state FROM capacity_release rel
+			SELECT n.id,n.state FROM capacity_release rel
 			JOIN booking_endpoint e ON (e.facility_id,e.id)=(rel.facility_id,rel.endpoint_id)
 			JOIN opening n ON (n.facility_id,n.release_id)=(rel.facility_id,rel.id)
 			WHERE (e.facility_id,e.session_id)=(o.facility_id,o.session_id) AND e.slot && o.slot
-			ORDER BY n.approved_at DESC LIMIT 1
+			ORDER BY n.approved_at DESC,n.id DESC LIMIT 1
 		) opening ON true
 		WHERE b.facility_id=$1 AND o.disposition IN ('cancelled','deferred') AND upper(o.slot)>statement_timestamp()
 		  AND staff_allowed($2,'view_case','case',c.id)
@@ -213,7 +214,7 @@ func ListReleasedBookings(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply
 	for rows.Next() {
 		var row ReleasedBookingRow
 		if err := rows.Scan(&row.BookingID, &row.ObservationID, &row.CaseID, &row.CaseLabel, &row.Disposition, &row.SessionRef,
-			&row.StartsAt, &row.EndsAt, &row.ObservedAt, &row.TaskID, &row.TaskState, &row.TaskOwner, &row.OpeningState); err != nil {
+			&row.StartsAt, &row.EndsAt, &row.ObservedAt, &row.TaskID, &row.TaskState, &row.TaskOwner, &row.OpeningID, &row.OpeningState); err != nil {
 			return core.Reply{}, err
 		}
 		items = append(items, row)

@@ -17,20 +17,21 @@ const SubmitMoveOperation = "submit_booking_move"
 const ReconcileMoveOperation = "reconcile_booking_move"
 
 type MoveRecord struct {
-	ID                  string          `json:"moveId"`
-	CaseID              string          `json:"caseId"`
-	OfferID             string          `json:"offerId"`
-	State               string          `json:"state"`
-	Version             int64           `json:"version"`
-	CreatedAt           time.Time       `json:"createdAt"`
-	SubmittedAt         *time.Time      `json:"submittedAt,omitempty"`
-	OperationKey        string          `json:"operationKey"`
-	ReconciliationID    *string         `json:"reconciliationId,omitempty"`
-	FollowUpTaskID      *string         `json:"followUpTaskId,omitempty"`
-	NextReviewAt        *time.Time      `json:"nextReviewAt,omitempty"`
-	BookingObservations json.RawMessage `json:"bookingObservations,omitempty"`
-	// Origin and Destination say where the patient is now and where the move takes them, so the
-	// booker can check both in the hospital system before submitting. They carry no instruction.
+	ID                              string          `json:"moveId"`
+	CaseID                          string          `json:"caseId"`
+	OfferID                         string          `json:"offerId"`
+	State                           string          `json:"state"`
+	Version                         int64           `json:"version"`
+	CreatedAt                       time.Time       `json:"createdAt"`
+	SubmittedAt                     *time.Time      `json:"submittedAt,omitempty"`
+	OperationKey                    string          `json:"operationKey"`
+	ReconciliationID                *string         `json:"reconciliationId,omitempty"`
+	FollowUpTaskID                  *string         `json:"followUpTaskId,omitempty"`
+	NextReviewAt                    *time.Time      `json:"nextReviewAt,omitempty"`
+	BookingObservations             json.RawMessage `json:"bookingObservations,omitempty"`
+	InstructionVerificationRequired bool            `json:"instructionVerificationRequired"`
+	Reconciliation                  json.RawMessage `json:"reconciliation,omitempty"`
+	// Origin and Destination describe the observations from before the move.
 	Origin      json.RawMessage `json:"origin,omitempty"`
 	Destination json.RawMessage `json:"destination,omitempty"`
 
@@ -92,19 +93,24 @@ func MoveDetail(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error) {
 	if err := loadMoveEnds(ctx, tx, a, &m); err != nil {
 		return core.Reply{}, err
 	}
+	if err := loadMoveReadback(ctx, tx, a, &m); err != nil {
+		return core.Reply{}, err
+	}
 	if err := core.AuditAccess(r, tx, a, "booking_move", "allowed"); err != nil {
 		return core.Reply{}, err
 	}
 	return core.Reply{Body: m, Header: http.Header{"ETag": {strconv.Quote(strconv.FormatInt(m.Version, 10))}}}, nil
 }
 
+const moveEndpointSummarySQL = `jsonb_strip_nulls(jsonb_build_object(
+    'disposition',e.disposition,'observedAt',e.observed_at,'sessionRef',s.session_ref,
+    'start',lower(e.slot),'end',upper(e.slot),'waitingListRef',e.waiting_list_ref))`
+
 // loadMoveEnds summarises the endpoints the move was checked against, or the offer's before submission.
 func loadMoveEnds(ctx context.Context, tx *sql.Tx, a core.Actor, m *MoveRecord) error {
 	var data []byte
 	err := tx.QueryRowContext(ctx, `
-		SELECT jsonb_object_agg(side.name,jsonb_strip_nulls(jsonb_build_object(
-		           'disposition',e.disposition,'sessionRef',s.session_ref,'start',lower(e.slot),'end',upper(e.slot),
-		           'waitingListRef',e.waiting_list_ref)))
+		SELECT jsonb_object_agg(side.name,`+moveEndpointSummarySQL+`)
 		FROM booking_move m JOIN offer o ON (o.facility_id,o.id)=(m.facility_id,m.offer_id)
 		CROSS JOIN LATERAL (VALUES ('origin',coalesce(m.expected_origin_endpoint_id,o.origin_endpoint_id)),
 		                           ('destination',coalesce(m.expected_destination_endpoint_id,o.destination_endpoint_id))) side(name,id)
@@ -124,6 +130,42 @@ func loadMoveEnds(ctx context.Context, tx *sql.Tx, a core.Actor, m *MoveRecord) 
 	}
 	m.Origin, m.Destination = ends.Origin, ends.Destination
 	return nil
+}
+
+// A verify-only reply may have a receipt without a handoff. Recovery can also
+// discover a possible handoff without either row.
+const moveVerificationRequiredSQL = `
+	EXISTS (
+		SELECT FROM command_receipt c
+		WHERE (c.facility_id,c.principal_id,c.operation,c.target_ref)=
+		      (m.facility_id,m.executor_staff_id,'` + IssueMoveOperation + `',m.id::text)
+	) OR EXISTS (
+		SELECT FROM move_attempt a
+		JOIN move_handoff h ON (h.facility_id,h.attempt_id)=(a.facility_id,a.id)
+		WHERE (a.facility_id,a.move_id)=(m.facility_id,m.id)
+	) OR EXISTS (
+		SELECT FROM recovery_review r
+		WHERE r.facility_id=m.facility_id AND r.effect_kind='booking' AND r.possible_effect_key=m.operation_key::text
+	)
+`
+
+func loadMoveReadback(ctx context.Context, tx *sql.Tx, a core.Actor, m *MoveRecord) error {
+	var reconciliation []byte
+	err := tx.QueryRowContext(ctx, `
+		SELECT (`+moveVerificationRequiredSQL+`), (
+			SELECT jsonb_build_object('verifiedAt',r.verified_at) || coalesce((
+				SELECT jsonb_object_agg(side.name,jsonb_strip_nulls(jsonb_build_object(
+				    'disposition',e.disposition,'observedAt',e.observed_at,'noDuplicateBooking',e.no_duplicate_booking)))
+				FROM (VALUES ('origin',r.origin_endpoint_id),('destination',r.destination_endpoint_id)) side(name,id)
+				JOIN booking_endpoint e ON (e.facility_id,e.id)=(r.facility_id,side.id)
+			),'{}'::jsonb)
+			FROM move_reconciliation r WHERE (r.facility_id,r.move_id,r.id)=(m.facility_id,m.id,$3)
+		)
+		FROM booking_move m WHERE (m.facility_id,m.id)=($1,$2)
+	`, a.FacilityID, m.ID, m.ReconciliationID).
+		Scan(&m.InstructionVerificationRequired, &reconciliation)
+	m.Reconciliation = reconciliation
+	return err
 }
 
 func RunMoveCommand(r *http.Request, tx *sql.Tx, a core.Actor, operation string, input any,

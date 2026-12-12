@@ -3,6 +3,9 @@
 import { Icon as SiteIcon, type IconName as SiteName } from '@site/components/Icon';
 
 const extra = {
+  sun: 'M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3',
+  moon: 'M14.25 9.5A6.4 6.4 0 0 1 6.5 1.75 6.35 6.35 0 1 0 14.25 9.5Z',
+  menu: 'M2 3.5h12M2 8h12M2 12.5h12',
   plus: 'M8 3v10M3 8h10',
   x: 'M4 4l8 8M12 4l-8 8',
   upload: 'M8 10.5V2.5M5 5.5l3-3 3 3M2.75 10v2.25a1 1 0 0 0 1 1h8.5a1 1 0 0 0 1-1V10',

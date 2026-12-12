@@ -24,7 +24,7 @@ ACCOUNTS = ("clerk", "liaison", "booker", "supervisor", "manager", "surgeon", "a
 FACILITY = "00000000-0000-4000-8000-000000000001"
 
 
-def prepare(cluster, *, workspace_timing=False):
+def prepare(cluster, *, workspace_minutes=None):
     # Keep the sample records in a different database from an engineer's own work.
     found = cluster.psql("postgres", "-Atqc",
                          "SELECT 1 FROM pg_database WHERE datname='casebaton_rehearsal'",
@@ -37,8 +37,8 @@ def prepare(cluster, *, workspace_timing=False):
                  user=MIGRATION_OWNER, stdout=subprocess.DEVNULL)
     # Seed the cases once. Add new fixture grants to older rehearsal databases too.
     seed = "BEGIN;\n"
-    if workspace_timing:
-        seed += "SET LOCAL fixture.workspace_timing = 'on';\n"
+    if workspace_minutes is not None:
+        seed += f"SET LOCAL fixture.workspace_minutes = '{int(workspace_minutes)}';\n"
     seed += """SELECT to_regnamespace('fixture') IS NULL AS needs_seed \\gset
 \\if :needs_seed
 """ + (ROOT / "db/tests/fixture.sql").read_text() + (ROOT / "db/rehearsal.sql").read_text() + "\n\\endif\n"

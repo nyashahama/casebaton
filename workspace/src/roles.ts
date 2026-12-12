@@ -1,7 +1,7 @@
-import { needsOpeningApproval } from './data/operations';
+import { needsOpeningApproval, openingQueue } from './data/operations';
 // What each role's workspace holds. Access follows docs/design/10-security.md:
 // a role sees the cases its duty needs and nothing wider.
-import { usePath } from './router';
+import { returnLink, usePath } from './router';
 import { person } from './data/seed';
 import type { Case, Role, Staff, State } from './data/types';
 import type { IconName } from './ui/Icon';
@@ -22,8 +22,8 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
     nav: [
       { to: '', label: 'Today', icon: 'home' },
       { to: '/worklist', label: 'Worklist', icon: 'inbox', count: (s) => open(s).length },
-      { to: '/openings', label: 'Openings', icon: 'calendar', count: (s) => s.operations?.openings?.length ?? s.openings.filter((o) => o.state === 'approved').length, needs: ['review_opening_candidates', 'create_offer', 'record_offer_response'] },
-      { to: '/moves', label: 'Moves', icon: 'handoff', count: (s) => s.operations?.moves?.length ?? s.moves.filter((m) => m.state !== 'confirmed' && m.state !== 'rejected').length, needs: moveWork },
+      { to: '/openings', label: 'Openings', icon: 'calendar', count: (s) => s.operations ? openingQueue(s.operations).size : s.openings.filter((o) => o.state === 'approved').length, needs: ['review_opening_candidates', 'create_offer', 'record_offer_response'] },
+      { to: '/moves', label: 'Moves', icon: 'handoff', count: (s) => s.operations?.moves?.filter(m => m.work === 'booking').length ?? s.moves.filter((m) => m.state !== 'confirmed' && m.state !== 'rejected').length, needs: moveWork },
       { to: '/calls', label: 'Calls', icon: 'phone', count: (s) => s.operations?.moves?.filter((m) => m.work === 'patient_contact').length ?? s.calls.filter((c) => c.state !== 'done').length, needs: ['authorise_patient_contact', 'record_patient_contact'] },
       { to: '/lists', label: 'Theatre lists', icon: 'list', group: 'more' },
       { to: '/exceptions', label: 'Import exceptions', icon: 'alert', group: 'more', count: (s) => s.operations?.sourceIssues?.reduce((n, q) => n + q.issues.length, 0) ?? s.exceptions.filter((e) => e.state === 'open').length, needs: ['review_source_identity'] },
@@ -35,13 +35,13 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
     label: 'Theatre manager', staffId: 'lerato',
     blurb: 'Releases staffed time, assigns duty and reviews departures from priority order.',
     nav: [
-      { to: '', label: 'Today', icon: 'home' },
+      { to: '', label: 'Decisions', icon: 'home' },
       { to: '/releases', label: 'Releases', icon: 'calendar', count: (s) => s.operations?.releases?.filter(needsOpeningApproval).length ?? s.openings.filter((o) => o.state === 'reported').length, needs: ['approve_opening', 'withdraw_opening', 'record_release_follow_up'] },
       { to: '/duty', label: 'Duty and handover', icon: 'users' },
-      { to: '/reviews', label: 'Priority reviews', icon: 'flag', count: (s) => s.overrides.filter((o) => o.state === 'open').length, needs: ['review_priority_departure'] },
+      { to: '/reviews', label: 'Priority reviews', icon: 'flag', count: (s) => s.operations?.departures?.filter(d => !d.decision).length ?? s.overrides.filter((o) => o.state === 'open').length, needs: ['review_priority_departure'] },
       { to: '/reports', label: 'Reports', icon: 'chart', needs: reporting },
       ...(__LIVE_WORKSPACE__ ? [{ to: '/register', label: 'Theatre register', icon: 'check' as const, needs: ['record_register_outcome'] }] : []),
-      { to: '/worklist', label: 'Worklist', icon: 'inbox', group: 'more', count: (s) => open(s).filter((t) => t.due < s.clock).length },
+      { to: '/worklist', label: 'Worklist', icon: 'inbox', group: 'more', count: (s) => open(s).length },
       { to: '/lists', label: 'Theatre lists', icon: 'list', group: 'more' },
       ...(__LIVE_WORKSPACE__ ? [{ to: '/exceptions', label: 'Import exceptions', icon: 'alert' as const, group: 'more' as const, needs: ['review_source_identity'] }] : []),
       { to: '/moves', label: 'Moves', icon: 'handoff', group: 'more', count: (s) => s.operations?.moves?.length ?? 0, needs: moveWork },
@@ -96,8 +96,8 @@ export const roles: Record<Role, { label: string; staffId: string; blurb: string
     label: 'Finance reviewer', staffId: 'marike',
     blurb: 'Links register outcomes to ledger entries. No access to clinical readiness.',
     nav: [
-      { to: '', label: 'Reconciliation', icon: 'layers', count: (s) => s.register.filter((r) => r.finance === 'pending' || r.finance === 'query').length },
-      { to: '/slots', label: 'Former slots', icon: 'calendar', count: (s) => s.dispositions.filter((d) => d.state === 'pending').length },
+      { to: '', label: 'Reconciliation', icon: 'layers', count: (s) => s.register.filter(r => r.finance !== 'reconciled').length },
+      { to: '/slots', label: 'Slot outcomes', icon: 'calendar', count: (s) => s.dispositions.filter((d) => d.state === 'pending').length },
       { to: '/reports', label: 'Reports', icon: 'chart', needs: reporting },
     ],
   },
@@ -128,6 +128,16 @@ export function useRoute() {
 export function useBase() {
   const { role } = useRoute();
   return role ? `/${role}` : '';
+}
+
+export function shiftReturn(base: string) {
+  if (base !== '/clerk' && base !== '/manager') return;
+  const link = returnLink({ [base]: base === '/manager' ? 'Back to decisions' : 'Back to today' });
+  if (!link) return;
+  const tab = new URLSearchParams(link.to.split('?')[1]).get('view');
+  if (tab === 'waiting') return { ...link, label: 'Back to waiting' };
+  if (tab === 'team') return { ...link, label: 'Back to team' };
+  return link;
 }
 
 /** Which cases a role may open. */

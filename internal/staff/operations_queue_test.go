@@ -40,6 +40,9 @@ func TestOpeningOperationalQueuesHandOffBetweenSignedInStaff(t *testing.T) {
 	clerk("GET", "/openings?cursor=bogus", "", "", "", 400)
 	openingPath := "/openings/" + opening["openingId"].(string)
 	candidates := clerk("GET", openingPath+"/candidates", "", "", "", 200)
+	if candidates["offerWindowMinutes"] != float64(30) || candidates["requiredChecks"] == nil {
+		t.Errorf("the screen needs the active offer policy: %v", candidates)
+	}
 	candidate := items(candidates)[0].(map[string]any)
 	offerBody := fmt.Sprintf(`{"caseId":%q,"caseVersion":%.0f,"policyId":%q,"permissionVersion":%.0f,
 		"originObservationId":%q,"destinationObservationId":%q}`, candidate["caseId"], candidate["caseVersion"], candidates["policyId"],
@@ -62,6 +65,24 @@ func TestOpeningOperationalQueuesHandOffBetweenSignedInStaff(t *testing.T) {
 	if rows := items(respond("GET", "/offers", "", "", "", 200)); len(rows) != 0 {
 		t.Fatalf("accepted offer still in queue: %v", rows)
 	}
+	// The recorded response belongs to the offer. It carries no private move details.
+	for _, query := range []string{"state=handoff", "state=history&openingId=" + opening["openingId"].(string)} {
+		receipts := items(respond("GET", "/offers?"+query, "", "", "", 200))
+		if len(receipts) != 1 {
+			t.Fatalf("accepted offer receipt for %s: %v", query, receipts)
+		}
+		receipt := receipts[0].(map[string]any)
+		if receipt["state"] != "accepted" || receipt["respondedAt"] == nil || receipt["offerId"] != offer["offerId"] ||
+			receipt["moveId"] != nil || receipt["respondentRef"] != nil || receipt["authorityRef"] != nil {
+			t.Errorf("unexpected response fields: %v", receipt)
+		}
+	}
+	respond("GET", "/offers?state=history", "", "", "", 400)
+	respond("GET", "/offers?state=invalid", "", "", "", 400)
+	fundingTestExec(t, admin, "UPDATE case_assignment SET ended_at=clock_timestamp() WHERE staff_id=id(13) AND duty='offer_response'")
+	if rows := items(respond("GET", "/offers?state=handoff", "", "", "", 200)); len(rows) != 0 {
+		t.Errorf("ended case assignment still saw an offer handoff: %v", rows)
+	}
 	respond("GET", "/moves", "", "", "", 403)
 	moves := items(booker("GET", "/moves", "", "", "", 200))
 	if len(moves) != 1 {
@@ -70,6 +91,12 @@ func TestOpeningOperationalQueuesHandOffBetweenSignedInStaff(t *testing.T) {
 	move := moves[0].(map[string]any)
 	if move["work"] != "booking" || move["state"] != "prepared" || move["operationKey"] != nil || move["bookingObservations"] != nil {
 		t.Fatalf("prepared move summary: %v", move)
+	}
+	origin, _ := move["origin"].(map[string]any)
+	destination, _ := move["destination"].(map[string]any)
+	if origin["sessionRef"] != "S13" || origin["start"] == nil || destination["sessionRef"] == nil || destination["start"] == nil ||
+		move["ownerStaffId"] == nil || move["instructionVerificationRequired"] != false {
+		t.Errorf("booking queue should show prior places and the current owner: %v", move)
 	}
 	path := "/moves/" + move["moveId"].(string)
 	detail := booker("GET", path, "", "", "", 200)
@@ -92,22 +119,26 @@ func TestOpeningOperationalQueueFindsUnsettledPatientContact(t *testing.T) {
 	move := items[0].(map[string]any)
 	path := "/moves/" + move["moveId"].(string) + "/patient-contact"
 	if path != contactPath || move["work"] != "patient_contact" || move["state"] != "confirmed" ||
-		move["instruction"] != nil || move["operationKey"] != nil || move["bookingObservations"] != nil {
+		move["instruction"] != nil || move["operationKey"] != nil || move["bookingObservations"] != nil ||
+		move["origin"] != nil || move["destination"] != nil || move["instructionVerificationRequired"] != nil || move["nextReviewAt"] != nil {
 		t.Fatalf("contact summary: %v", move)
 	}
 	view := patientContactTestResult(t, clerk("GET", path, "", "", "", ""), 200)
 	version := fmt.Sprintf(`"%.0f"`, view["version"])
 	first := patientContactTestResult(t, clerk("POST", path, patientContactBody(), version, "authorised", ""), 201)
 	attempts := path + "/" + first["attemptId"].(string) + "/outcomes"
-	patientContactTestResult(t, clerk("POST", attempts, `{"outcome":"ambiguous","resultRef":"needs-readback"}`, version, "ambiguous", ""), 201)
-	if len(list()) != 1 {
-		t.Fatal("an ambiguous result needs further contact review")
+	ambiguous := patientContactTestResult(t, clerk("POST", attempts, `{"outcome":"ambiguous","resultRef":"needs-readback"}`, version, "ambiguous", ""), 201)
+	if rows := list(); len(rows) != 1 || rows[0].(map[string]any)["nextReviewAt"] != ambiguous["nextReviewAt"] || ambiguous["nextReviewAt"] == nil {
+		t.Errorf("the attempt owner should see the open callback time: %v", rows)
+	}
+	booker := openingTestCall(t, runtime, "booker")
+	if rows := booker("GET", "/moves", "", "", "", 200)["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["nextReviewAt"] != nil {
+		t.Errorf("other contact staff should receive no callback time for this attempt: %v", rows)
 	}
 	patientContactTestResult(t, clerk("POST", attempts, `{"outcome":"delivered","resultRef":"verified-readback"}`, version, "delivered", ""), 201)
 	if rows := list(); len(rows) != 0 {
 		t.Fatalf("settled contact remained in the queue: %v", rows)
 	}
-	booker := openingTestCall(t, runtime, "booker")
 	history := booker("GET", "/moves?state=closed", "", "", "", 200)["items"].([]any)
 	if len(history) != 1 || history[0].(map[string]any)["moveId"] != move["moveId"] {
 		t.Fatalf("confirmed move missing from booking history after contact settled: %v", history)

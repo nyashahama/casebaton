@@ -116,6 +116,22 @@ func TestOpeningIntakeOptionsRespectSourceAndAssignmentScope(t *testing.T) {
 	if current := clerk("GET", path, "", "", "", 200); len(current["practices"].([]any)) != 0 {
 		t.Fatalf("revoked assignee remains visible: %v", current)
 	}
+	fundingTestExec(t, admin, `
+		UPDATE staff_grant SET revoked_at=clock_timestamp(),revoked_by=id(13)
+		WHERE staff_id=id(10) AND capability='register_intake_case';
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,source_id,granted_by,valid_from)
+		VALUES (id(1),id(10),'record_waiting_observation','intake-test','source',id(22),id(13),now()),
+		       (id(1),id(10),'register_booking_identity','intake-test','source',id(24),id(13),now());
+	`)
+	waiting := clerk("GET", path, "", "", "", 200)
+	if waiting["canRecordWaiting"] != true || waiting["canRegisterBooking"] != false ||
+		len(waiting["roomRefs"].([]any))+len(waiting["practices"].([]any))+len(waiting["surgeonRefs"].([]any)) != 0 {
+		t.Fatalf("waiting-only staff received unrelated intake options: %v", waiting)
+	}
+	booking := clerk("GET", strings.Replace(path, fundingTestID(22), fundingTestID(24), 1), "", "", "", 200)
+	if booking["canRegisterBooking"] != true || booking["canRecordWaiting"] != false {
+		t.Fatalf("booking-only source is not scoped to its own grant: %v", booking)
+	}
 	fundingTestExec(t, admin, `UPDATE site_control SET imports_enabled=false WHERE facility_id=id(1)`)
 	clerk("GET", path, "", "", "", 409)
 }

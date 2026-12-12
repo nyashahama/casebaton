@@ -18,7 +18,7 @@ Expect `412 version_changed` if the observation has been replaced, `422 booking_
 
 ### List released bookings
 
-`GET /released-bookings` is the release queue, with the same `record_release_follow_up` grant. Use `limit` (1–100) and pass `nextCursor` back as `cursor` until it is null. Each page lists future bookings whose current list row is cancelled or deferred, within the caller's case access, in slot order. Each item has `bookingId`, `bookingObservationId`, `caseId`, `caseLabel`, `disposition`, `sessionRef`, `startsAt`, `endsAt` and `observedAt`. It also has the follow-up's `followUpTaskId`, `followUpState` and `followUpOwnerName`, and `openingState` once a staffed opening covers the released time. Fields without a value are null.
+`GET /released-bookings` is the release queue, with the same `record_release_follow_up` grant. Use `limit` (1–100) and pass `nextCursor` back as `cursor` until it is null. Each page lists future bookings whose current list row is cancelled or deferred, within the caller's case access, in slot order. Each item has `bookingId`, `bookingObservationId`, `caseId`, `caseLabel`, `disposition`, `sessionRef`, `startsAt`, `endsAt` and `observedAt`. It also has the follow-up's `followUpTaskId`, `followUpState` and `followUpOwnerName`, and `openingState` once a staffed opening covers the released time. Callers with `approve_opening` also receive the corresponding `openingId` so they can review only that opening. Fields without a value are null.
 
 ## Approve a staffed opening
 
@@ -68,7 +68,11 @@ To record a withdrawal, send `decision: "withdrawn"`, `respondentRef` and `autho
 
 ## Review reserve candidates for an opening
 
+`GET /openings` lists current staffed times in cutoff order. Only staff with `review_opening_candidates` receive `sessionRef`, `roomRef` (where recorded) and `waitingChecks` on each opening. Use the hospital session and room to distinguish openings at the same time. Each outstanding check includes `caseId`, `kind`, `ownerName`, `requestedAt` (when the task most recently opened) and `dueAt`. The case must be visible to the caller and have current reserve permission. This summary does not rank candidates or establish eligibility. Open the candidate screen to check eligibility before acting.
+
 `GET /openings/{openingId}/candidates?limit=50` requires the facility's `review_opening_candidates` grant. Case access still applies to each row. The response includes `openingId`, `openingVersion`, `policyId`, `serviceDate`, `usableUntil`, `holdReason`, `offersEnabled`, `items` and `nextCursor`. Pass `nextCursor` as `cursor` until it is null. The limit is 1 to 100. A changed policy or opening version returns `409 candidate_context_changed` for an older page cursor.
+
+The screen lists the policy’s required checks in `requiredChecks`. When configured, `offerWindowMinutes` is the maximum time to reply. The saved offer determines the exact expiry.
 
 Each item carries the case ID and waiting-list label, current booking ID if one exists, priority, waiting time, permission version, `eligible` and `blockers`. Current and withdrawn reserve choices are visible within the caller's case grants. A withdrawn choice is blocked. Results are ordered by site priority, waiting time and case ID. Use `offersEnabled` to distinguish a readiness review from a site allowed to make offers.
 
@@ -123,6 +127,8 @@ The command requires `create_offer`, case access, and a site with offers enabled
 A `201` returns `offerId`, `caseId`, `openingId`, `state`, `version`, `expiresAt` and `commandId`. Recover it with `Command-Operation: create_offer`. Refresh on `412 version_changed`, `409 higher_priority_candidate` or `409 resource_claimed`. A same-key retry replays the receipt. The offer is a local reservation and the hospital booking stays in place.
 
 ## Record an offer response
+
+The default `GET /offers` queue shows open offers. Use `GET /offers?state=handoff` for accepted offers that still hold a patient reservation. Use `GET /offers?state=history&openingId={openingId}` for closed offers on one opening. These reads use the same grants, case access, pagination and expiry ordering as the open queue. The response includes `respondedAt` when an answer was recorded. A receipt confirms the offer decision only. It carries no contact proof, booking instruction or booking outcome.
 
 Use `GET /offers/{offerId}` for its saved state, expiry and version. Send the returned `ETag` as `If-Match` with `POST /offers/{offerId}/responses` and an `Idempotency-Key`. Reading requires either `create_offer` or `record_offer_response` at facility scope. Recording requires `record_offer_response`. Both also require current case access.
 

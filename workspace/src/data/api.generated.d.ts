@@ -578,7 +578,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List open offers ordered by earliest expiry first (UC11) */
+        /** List open offers, accepted handoffs or responses for one opening (UC11) */
         get: operations["listOffers"];
         put?: never;
         post?: never;
@@ -1282,7 +1282,14 @@ export interface components {
                 record?: number;
             } | null;
             publishedRevision: number | null;
+            /** @description Hospital session reference from the manifest */
             sessionId: string;
+            /** Format: uuid */
+            sessionUuid: string;
+            /** Format: uuid */
+            sourceId: string;
+            visibleRows?: number;
+            releasedRows?: number;
             /** @enum {string} */
             state: "received" | "published" | "rejected";
             submittedRevision: number;
@@ -1355,6 +1362,8 @@ export interface components {
         GetIntakeOptionsResponse: {
             activeEpochId: string | null;
             canRegisterCase: boolean;
+            canRecordWaiting: boolean;
+            canRegisterBooking: boolean;
             canRegisterSession: boolean;
             practices: {
                 clinicalOwners: {
@@ -1590,6 +1599,7 @@ export interface components {
                 followUpState: string | null;
                 followUpTaskId: string | null;
                 observedAt: string;
+                openingId: string | null;
                 openingState: string | null;
                 sessionRef: string;
                 startsAt: string;
@@ -1617,6 +1627,21 @@ export interface components {
         };
         ListOpeningsResponse: {
             items: {
+                /** @description Hospital session reference for candidate reviewers */
+                sessionRef?: string;
+                /** @description Hospital theatre reference for candidate reviewers */
+                roomRef?: string;
+                /** @description Open requests for visible, opted-in cases. Only included for candidate reviewers. */
+                waitingChecks?: {
+                    caseId: string;
+                    /** @enum {string} */
+                    kind: "funding" | "clinical" | "anaesthesia" | "resources";
+                    ownerName: string;
+                    /** Format: date-time */
+                    requestedAt: string;
+                    /** Format: date-time */
+                    dueAt: string;
+                }[];
                 openingId: string;
                 sessionId: string;
                 startsAt: string;
@@ -1653,6 +1678,8 @@ export interface components {
             version: number;
         };
         ListOpeningCandidatesResponse: {
+            offerWindowMinutes?: number;
+            requiredChecks: string[];
             destinationObservationId: string;
             holdReason: string | null;
             items: {
@@ -1727,6 +1754,8 @@ export interface components {
             items: {
                 caseId: string;
                 expiresAt: string;
+                /** Format: date-time */
+                respondedAt?: string;
                 offerId: string;
                 openingId: string;
                 state: string;
@@ -1794,6 +1823,11 @@ export interface components {
                 state: string;
                 version: number;
                 work: string;
+                origin?: components["schemas"]["MovePriorEndpoint"];
+                destination?: components["schemas"]["MovePriorDestination"];
+                ownerStaffId?: components["schemas"]["UUID"];
+                instructionVerificationRequired?: boolean;
+                nextReviewAt?: components["schemas"]["Instant"];
             }[];
             nextCursor: string | null;
         };
@@ -1809,28 +1843,46 @@ export interface components {
             }[];
             caseId: string;
             createdAt: string;
-            destination: {
-                disposition: string;
-                end: string;
-                sessionRef: string;
-                start: string;
-            };
+            destination: components["schemas"]["MovePriorDestination"];
             followUpTaskId?: string;
+            /** @description An issue request or possible handoff was recorded. Check the hospital record for the result. */
+            instructionVerificationRequired: boolean;
             moveId: string;
             nextReviewAt?: string;
             offerId: string;
             operationKey: string;
-            origin: {
-                disposition: string;
-                end?: string;
-                sessionRef?: string;
-                start?: string;
-                waitingListRef?: string;
-            };
+            origin: components["schemas"]["MovePriorEndpoint"];
             reconciliationId?: string;
+            /** @description The current saved readback. Each endpoint is present only if the reviewer recorded it. */
+            reconciliation?: {
+                verifiedAt: components["schemas"]["Instant"];
+                origin?: components["schemas"]["SavedMoveReadbackEndpoint"];
+                destination?: components["schemas"]["SavedMoveReadbackEndpoint"];
+            };
             state: string;
             submittedAt?: string;
             version: number;
+        };
+        MovePriorEndpoint: {
+            disposition: string;
+            observedAt: components["schemas"]["Instant"];
+            end?: components["schemas"]["Instant"];
+            sessionRef?: string;
+            start?: components["schemas"]["Instant"];
+            waitingListRef?: string;
+        };
+        MovePriorDestination: {
+            disposition: string;
+            end: components["schemas"]["Instant"];
+            observedAt: components["schemas"]["Instant"];
+            sessionRef: string;
+            start: components["schemas"]["Instant"];
+        };
+        SavedMoveReadbackEndpoint: {
+            /** @enum {string} */
+            disposition: "booked" | "vacant" | "unavailable" | "released" | "waiting" | "placed";
+            observedAt: components["schemas"]["Instant"];
+            noDuplicateBooking?: boolean;
         };
         SubmitBookingMoveResponse: {
             caseId: string;
@@ -1991,6 +2043,14 @@ export interface components {
             caseVersion: number;
             /** @description Present when the caller can review register outcomes for this case. */
             register?: components["schemas"]["OperativeRegisterRevision"][];
+            /** @description Confirmed destination sessions for this case. Present when the caller can record register outcomes for the case. */
+            confirmedMoves?: {
+                moveId: components["schemas"]["UUID"];
+                sessionId: components["schemas"]["UUID"];
+                sessionRef: string;
+                startsAt: components["schemas"]["Instant"];
+                confirmedAt: components["schemas"]["Instant"];
+            }[];
             /** @description Present when the caller can review finance postings for this case. */
             finance?: components["schemas"]["FinancePosting"][];
         };
@@ -4055,6 +4115,10 @@ export interface operations {
     listOffers: {
         parameters: {
             query?: {
+                /** @description Omit for open offers. Handoff lists accepted offers still held. History requires openingId. */
+                state?: "handoff" | "history";
+                /** @description Only for history. */
+                openingId?: components["schemas"]["UUID"];
                 /** @description Page size (handler default 25–100; capped at 200). */
                 limit?: components["parameters"]["Limit"];
                 /** @description Opaque base64url pagination cursor from a previous `nextCursor`. */

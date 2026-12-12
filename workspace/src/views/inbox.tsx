@@ -1,42 +1,35 @@
 import { useState } from 'react';
-import { useStore, sessionOf } from '../data/store';
+import { useStore } from '../data/store';
+import { needsRecheck, visibleSessions } from '../data/session-status';
+import { pendingChange } from '../data/operations';
 import { person } from '../data/seed';
-import { dayLabel, dayTime, greeting, longDay, time, when } from '../data/time';
+import { dayLabel, dayTime, inputDate, longDay, sessionTime, when } from '../data/time';
 import type { Role, Task } from '../data/types';
 import { canOpenCase, useBase } from '../roles';
 import { LiveTaskActions } from './task-actions';
-import { navigate } from '../router';
-import { Btn, Card, CaseRef, Check, Choice, Empty, Field, Icon, KV, Notice, PageHead, Readiness, Section, Stats, Timeline, TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot, TableWrap } from '../ui/ui';
+import { Schedule } from './SessionPicker';
+import { CaseDirectory } from './CaseDirectory';
+import { AssignedRequests } from './AssignedRequests';
+import { navigate, returnLink } from '../router';
+import { Btn, Card, CaseRef, Check, Choice, Empty, UnavailablePage, Field, Icon, KV, Notice, PageHead, Readiness, Section, Timeline, TaskStatePill, reqName, reqStateTone, reqStateWord, Due, Dot } from '../ui/ui';
 import { TaskRow, byDue, isOpen, kindLabel, ownerText, SessionRows, Restricted } from './common';
+import { dateTime } from './operation-ui';
 import { procedureName, listLabel } from '../data/words';
 
 const inboxCopy: Partial<Record<Role, string>> = {
-  practice: 'Requests for your practice’s patients at Kestrel Park. You see only patients assigned to your practice.',
-  surgeon: 'Attestations and reviews for your own patients. Each is recorded against one booking.',
-  anaesthetist: 'Anaesthesia reviews for Theatre 2. A date change asks for a recheck.',
+  practice: 'Funding and arrangements for your practice’s patients.',
+  surgeon: 'Procedure checks and priority reviews for your patients.',
+  anaesthetist: 'Anaesthesia reviews for Theatre 2. Recheck any changed booking date.',
 };
 
 export function Inbox({ role }: { role: Role }) {
   const { state, me, api } = useStore();
-  const base = useBase();
   const mine = state.tasks.filter((t) => t.ownerId === me.id);
   const open = mine.filter(isOpen).sort(byDue);
-  const overdue = open.filter((t) => t.due < state.clock).length;
-  const today = open.filter((t) => Math.floor(t.due / 1440) === Math.floor(state.clock / 1440)).length;
-  const resolved = mine.filter((t) => t.state === 'resolved').length;
   return (
     <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.startsWith('Dr') ? `Dr ${me.name.split(' ').at(-1)}` : me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · {me.team ?? me.title} · {api ? "Requests assigned to you." : inboxCopy[role]}</>} />
-      <Stats items={[
-        { label: 'Open requests', value: open.length, note: role === 'practice' ? 'For your practice' : 'For your patients' },
-        { label: 'Due today', value: today, tone: today ? 'warn' : undefined, note: today ? 'Before the end of the day' : 'Nothing else due today' },
-        { label: 'Overdue', value: overdue, tone: overdue ? 'risk' : undefined, note: overdue ? `Escalates to ${open[0]?.escalation.split(' · ')[0]}` : 'Nothing overdue' },
-        ...(!api ? [{ label: 'Resolved', value: resolved, tone: resolved ? 'ok' as const : undefined, note: 'Closed with evidence' }] : []),
-      ]} />
-      <Section title="Waiting for you" note="earliest due first">
-        {open.length === 0 ? <Empty title="Your inbox is clear">New requests for your {role === 'practice' ? 'practice' : 'patients'} will appear here with a due time.</Empty>
-          : <div className="rows">{open.map((t) => <TaskRow key={t.id} t={t} showOwner={false} onOpen={() => navigate(`${base}/tasks/${t.id}`)} />)}</div>}
-      </Section>
+      <PageHead title="Inbox" sub={api ? `${me.title} · Assigned work by deadline` : inboxCopy[role]} />
+      <AssignedRequests tasks={open} />
     </>
   );
 }
@@ -48,7 +41,7 @@ export function Resolved() {
   return (
     <>
       <PageHead title="Resolved" sub="Requests you have closed. Evidence revisions are kept with each case." />
-      {done.length === 0 ? <Empty title="Nothing resolved yet" /> : <div className="rows">{done.map((t) => <TaskRow key={t.id} t={t} showOwner={false} onOpen={() => navigate(`${base}/tasks/${t.id}`)} />)}</div>}
+      {done.length === 0 ? <Empty title="Nothing resolved yet" /> : <div className="rows">{done.map((t) => <TaskRow key={t.id} t={t} showOwner={false} onOpen={() => navigate(`${base}/tasks/${t.id}`, true)} />)}</div>}
     </>
   );
 }
@@ -57,24 +50,36 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
   const { state, me, api } = useStore();
   const base = useBase();
   const t = state.tasks.find((x) => x.id === id);
-  if (!t) return <Empty icon="search" title={`No request ${id}`} />;
+  if (!t) return <UnavailablePage title="Request unavailable" />;
   const c = t.caseId ? state.cases[t.caseId] : undefined;
   if (c && !canOpenCase(role, me.id, c)) return <Restricted role={role} />;
   const done = !isOpen(t);
-  const req = c?.requirements.find((r) => r.kind === (t.kind === 'followup' || t.kind === 'priority' ? 'patient' : t.kind));
+  const permittedRef = role === 'pharmacy' ? state.operations?.pharmacyCases?.find(item => item.id === t.caseId)?.label : undefined;
+  const target = state.operations?.openings?.find(item => item.openingId === t.live?.openingId);
+  const req = c?.requirements.find((r) => r.kind === (t.kind === 'followup' ? 'patient' : t.kind));
+  const others = c?.requirements.filter(r => r.kind !== req?.kind) ?? [];
+  const held = c && (c.contactHold || pendingChange(state, c.id));
+  const reference = permittedRef ?? c?.label ?? c?.id;
+  const context = <>{kindLabel[t.kind]}
+    {!api && <> · <span className="num">{t.id}</span></>}
+    {reference && <> · <span className="ref num">{reference}</span>{c?.initials && ` · ${c.initials}`}</>}
+  </>;
   return (
     <>
-      <PageHead back={{ to: base, label: 'Inbox' }} title={t.title}
-        sub={<>{kindLabel[t.kind]}{!api && <> · <span className="num">{t.id}</span></>}{c && <> · <span className="ref num">{c.label ?? c.id}</span>{c.initials && ` · ${c.initials}`}</>}</>}
+      <PageHead back={returnLink({ [base]: role === 'pharmacy' ? 'Back to requests' : 'Back to inbox', [base + '/done']: 'Back to resolved', [base + '/schedule']: 'Back to lens schedule' })
+        ?? { to: base, label: role === 'pharmacy' ? 'Requests' : 'Inbox' }} title={t.title}
+        sub={api ? <span className="request-context">
+          <span>{context}</span>
+          <span>Owner <strong>{ownerText(t)}</strong></span>
+          {t.escalation !== '—' && <span>Escalates to <strong>{t.escalation}</strong></span>}
+          {t.live?.openingId && <span>Proposed opening <strong>
+            {target ? dateTime(target.startsAt, api.session.timeZone) : 'Check the current opening on the source record'}
+          </strong></span>}
+        </span> : context}
         aside={<>{isOpen(t) && <Due due={t.due} />}<TaskStatePill state={t.state} /></>} />
       <div className="split">
         <div className="split-main">
           {!api && <Card><p className="body">{t.detail}</p></Card>}
-          {api && <Card><KV items={[
-            ['Owner', ownerText(t)],
-            ['Escalates to', t.escalation],
-            ...(t.live?.openingId ? [['Needed for', 'An earlier staffed opening this patient may be offered'] as [string, string]] : []),
-          ]} /></Card>}
           {api && done && <Notice tone="ok">{t.state === 'resolved' ? 'Done. The evidence or follow-up is recorded with the case.' : 'This task was withdrawn.'}</Notice>}
           {api ? <LiveTaskActions task={t} /> : done ? (
             <Notice tone="ok" icon="check">{t.history.at(-1)?.what} · {t.history.at(-1)?.who} · {when(t.history.at(-1)!.at, state.clock)}</Notice>
@@ -93,9 +98,9 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
             <Card>
               <p className="side-case"><CaseRef c={c} /> <span className="muted">· {c.eye} eye</span></p>
               <KV items={[
-                ['Booking', c.slot ? <span className="num">{dayTime(c.slot.start)}</span> : 'Waiting for a first date'],
+                ['Current booking', c.slot ? <span className="num">{dayTime(c.slot.start)}</span> : 'Waiting for a first date'],
                 ['Procedure', procedureName(c.procedure)],
-                ['Surgeon', person(c.surgeonId).name],
+                ['Current provider', c.surgeonId ? person(c.surgeonId).name : 'No booked provider'],
                 ...(role === 'practice' ? [['Funding route', c.scheme] as [string, string]] : []),
                 ['Clinical priority', c.priority ?? `${c.tier}`],
               ]} />
@@ -107,7 +112,12 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
                 <p className="muted small">{req.summary}{req.source && <> · <span className="num">{req.source}</span></>}</p>
               </Card>
             )}
-            <Section title="Other readiness"><Readiness c={c} /></Section>
+            {held && <Notice tone="warn" icon="lock">{c.contactHold ?? 'Move pending.'} Do not call to confirm.</Notice>}
+            {!!others.length && (!held || !!req) && <Section title={req ? 'Other readiness' : 'Readiness'}>
+              {!req ? <Readiness c={c} /> : others.every(r => r.state === 'verified')
+                ? <span className="ready-all"><Icon name="check" size={14} />{others.length} other {others.length === 1 ? 'check' : 'checks'} verified</span>
+                : <Readiness c={c} only={others.map(r => r.kind)} />}
+            </Section>}
           </aside>
         )}
       </div>
@@ -118,35 +128,48 @@ export function TaskDetail({ id, role }: { id: string; role: Role }) {
 function FundingForm({ t }: { t: Task }) {
   const { state, act } = useStore();
   const c = state.cases[t.caseId!];
-  const [route, setRoute] = useState<'scheme' | 'facility' | ''>('scheme');
+  const [route, setRoute] = useState<'scheme' | 'facility'>('scheme');
   const [ref, setRef] = useState('');
   const date = c.slot ? dayLabel(c.slot.start) : '';
-  const [from, setFrom] = useState(date);
-  const [to, setTo] = useState('Fri 27 Mar');
+  const booked = c.slot ? inputDate(c.slot.start) : '';
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [scope, setScope] = useState({ procedure: false, provider: false, facility: false });
-  const ok = route && ref.trim().length >= 6 && from && to && Object.values(scope).every(Boolean);
+  const dateError = !from || !to ? '' : to < from ? 'The end date cannot be before the start date.'
+    : booked && (booked < from || booked > to) ? `The dates must include the booking on ${date}.` : '';
+  const ok = ref.trim().length >= 6 && from && to && !dateError && Object.values(scope).every(Boolean);
+  function changeRoute(next: 'scheme' | 'facility') {
+    setRoute(next);
+    setRef('');
+    setFrom('');
+    setTo('');
+    setScope({ procedure: false, provider: false, facility: false });
+  }
   return (
     <Section title="Record the funding evidence" note={`checked against case version ${c.version}`}>
       <Card>
         <div className="form">
-          <Choice name="route" value={route} onChange={setRoute} options={[
+          <Choice name="route" label="Funding evidence" value={route} onChange={changeRoute} options={[
             { value: 'scheme', label: 'Scheme approval', note: `${c.scheme} · reference from the scheme’s own record` },
             { value: 'facility', label: 'Authorised facility decision', note: 'For a different funding route, such as a facility quote' },
           ]} />
           <div className="form-row">
-            <Field label={route === 'facility' ? 'Decision reference' : 'Approval reference'}><input className="num" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="AUTH-88…" /></Field>
-            <Field label="Covers from"><input value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
-            <Field label="Covers to"><input value={to} onChange={(e) => setTo(e.target.value)} /></Field>
+            <Field label={route === 'facility' ? 'Decision reference' : 'Approval reference'} hint="At least 6 characters">
+              <input className="num" value={ref} onChange={e => setRef(e.target.value)} />
+            </Field>
+            <Field label="Covers from"><input type="date" required aria-invalid={!!dateError} value={from} onChange={e => setFrom(e.target.value)} /></Field>
+            <Field label="Covers to"><input type="date" required aria-invalid={!!dateError} value={to} onChange={e => setTo(e.target.value)} /></Field>
           </div>
+          {dateError && <p className="small risk-text" role="alert">{dateError}</p>}
           <div className="verify">
             <Check checked={scope.procedure} onChange={() => setScope({ ...scope, procedure: !scope.procedure })}>Covers {procedureName(c.procedure).toLowerCase()}, {c.eye.toLowerCase()} eye</Check>
             <Check checked={scope.provider} onChange={() => setScope({ ...scope, provider: !scope.provider })}>Names {person(c.surgeonId).name} as the treating provider</Check>
             <Check checked={scope.facility} onChange={() => setScope({ ...scope, facility: !scope.facility })}>Applies at Kestrel Park Day Hospital{date && ` on ${date}`}</Check>
           </div>
-          <p className="foot"><Icon name="shield" size={12} />Cover and collection are separate facts. This records cover only. The clerk sees the status, not the documents.</p>
-          <div className="actions"><Btn variant="primary" icon="check" disabled={!ok} onClick={() => act.verifyFunding(t.id, { ref: ref.trim(), route, from, to, plan: c.scheme })}>Save verification</Btn>
+          <p className="foot"><Icon name="shield" size={12} />This records cover only. The clerk sees the status. The documents stay with the practice.</p>
+          <div className="actions"><Btn variant="primary" icon="check" disabled={!ok} onClick={() => act.verifyFunding(t.id, { ref: ref.trim(), route, from, to, plan: route === 'scheme' ? c.scheme : 'Facility decision' })}>Save verification</Btn>
             {t.state === 'open' && <Btn variant="ghost" onClick={() => act.setTaskState(t.id, 'in_progress')}>Accept the task</Btn>}
-            <Btn variant="ghost" onClick={() => act.setTaskState(t.id, 'awaiting_evidence')}>Waiting on the scheme</Btn></div>
+            {t.state !== 'awaiting_evidence' && <Btn variant="ghost" onClick={() => act.setTaskState(t.id, 'awaiting_evidence')}>{route === 'scheme' ? 'Waiting on the scheme' : 'Waiting on the facility'}</Btn>}</div>
         </div>
       </Card>
     </Section>
@@ -159,12 +182,26 @@ function AttestForm({ t }: { t: Task }) {
   const kind = t.kind as 'clinical' | 'anaesthesia';
   const [decision, setDecision] = useState<'attest' | 'route' | ''>('');
   const [ref, setRef] = useState('');
-  const [plan, setPlan] = useState('Topical with sedation');
+  const [plan, setPlan] = useState('');
   const [note, setNote] = useState('');
   const [sideOk, setSideOk] = useState(false);
-  const ok = decision === 'attest' ? ref.trim().length >= 4 && (kind === 'anaesthesia' || sideOk) : decision === 'route' ? note.trim().length >= 6 : false;
+  const ok = decision === 'attest' ? ref.trim().length >= 4 && (kind === 'anaesthesia' ? !!plan : sideOk)
+    : decision === 'route' && note.trim().length >= 6;
+  function choose(next: 'attest' | 'route' | '') {
+    setDecision(next);
+    setPlan('');
+    setNote('');
+    setSideOk(false);
+    setRef('');
+  }
+  function save() {
+    if (!decision || !ok) return;
+    const reference = kind === 'anaesthesia' ? `${ref.trim()} · ${plan}` : ref.trim();
+    act.attest(t.id, kind, { decision, ref: decision === 'attest' ? reference : '', note: note.trim() });
+    choose('');
+  }
   return (
-    <Section title={kind === 'clinical' ? 'Attest procedure and side' : 'Record the anaesthesia review'} note={c.slot ? `for ${dayTime(c.slot.start)}` : undefined}>
+    <Section title={c.slot ? dayTime(c.slot.start) : 'Review'} note={kind === 'clinical' ? 'Procedure and side' : 'Anaesthesia review'}>
       <Card>
         <div className="form">
           {kind === 'clinical' && (
@@ -173,7 +210,7 @@ function AttestForm({ t }: { t: Task }) {
               <span className="muted">{procedureName(c.procedure)} · {c.lens}</span>
             </div>
           )}
-          <Choice name="dec" value={decision} onChange={setDecision} options={[
+          <Choice name="dec" label="Review decision" value={decision} onChange={choose} options={[
             { value: 'attest', label: kind === 'clinical' ? 'I attest this procedure and side' : 'Fit for day-case anaesthesia on this date', note: 'Recorded in your name against this booking' },
             { value: 'route', label: 'I can’t attest yet', note: 'The coordinator sees the reason. Readiness stays blocked.' },
           ]} />
@@ -181,15 +218,18 @@ function AttestForm({ t }: { t: Task }) {
             <div className="form-row">
               {kind === 'anaesthesia' && (
                 <Field label="Anaesthetic plan">
-                  <select value={plan} onChange={(e) => setPlan(e.target.value)}><option>Topical with sedation</option><option>Sub-Tenon block</option><option>Peribulbar block</option><option>General anaesthesia</option></select>
+                  <select value={plan} onChange={(e) => setPlan(e.target.value)}>
+                    <option value="" disabled>Choose the recorded plan</option>
+                    <option>Topical with sedation</option><option>Sub-Tenon block</option><option>Peribulbar block</option><option>General anaesthesia</option>
+                  </select>
                 </Field>
               )}
-              <Field label="Clinical record reference" hint="CaseBaton keeps the reference, not the record."><input className="num" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={kind === 'clinical' ? 'CR-…' : 'AN-…'} /></Field>
+              <Field label="Clinical record reference" hint="Enter at least 4 characters. Only the reference is stored."><input className="num" value={ref} onChange={(e) => setRef(e.target.value)} placeholder={kind === 'clinical' ? 'CR-…' : 'AN-…'} /></Field>
             </div>
           )}
           {decision === 'attest' && kind === 'clinical' && <Check checked={sideOk} onChange={() => setSideOk((v) => !v)}>The clinical record states the {c.eye.toLowerCase()} eye</Check>}
-          {decision === 'route' && <Field label="What’s needed first"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: needs an ECG before I can review" /></Field>}
-          <div className="actions"><Btn variant="primary" disabled={!ok} onClick={() => act.attest(t.id, kind, { decision: decision as 'attest', ref: kind === 'anaesthesia' && decision === 'attest' ? `${ref.trim()} · ${plan}` : ref.trim(), note })}>Save</Btn></div>
+          {decision === 'route' && <Field label="What’s needed first" hint="At least 6 characters"><textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} /></Field>}
+          <div className="actions"><Btn variant="primary" disabled={!ok} onClick={save}>Save</Btn></div>
         </div>
       </Card>
     </Section>
@@ -199,20 +239,23 @@ function AttestForm({ t }: { t: Task }) {
 function PriorityForm({ t }: { t: Task }) {
   const { state, act } = useStore();
   const c = state.cases[t.caseId!];
-  const [tier, setTier] = useState<'1' | '2' | '3' | ''>(String(c.tier) as '1');
+  const tiers = { '1': 1, '2': 2, '3': 3 } as const;
+  const [tier, setTier] = useState<keyof typeof tiers | ''>('');
   const [ref, setRef] = useState('');
   return (
-    <Section title="Clinical priority">
+    <Section title="Clinical priority" note={`Current tier ${c.tier}`}>
       <Card>
         <div className="form">
-          <Choice name="tier" value={tier} onChange={setTier} options={[
+          <Choice name="tier" label="Clinical priority" value={tier} onChange={setTier} options={[
             { value: '1', label: 'Tier 1', note: 'Vision loss affecting safety or independence' },
             { value: '2', label: 'Tier 2', note: 'Significant impairment of daily activities' },
             { value: '3', label: 'Tier 3', note: 'Routine' },
           ]} />
-          <Field label="Clinical record reference"><input className="num" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="CR-…" /></Field>
+          <Field label="Clinical record reference" hint="At least 4 characters"><input className="num" value={ref} onChange={(e) => setRef(e.target.value)} placeholder="CR-…" /></Field>
           <p className="foot"><Icon name="flag" size={12} />The priority is dated. The reserve list reorders the next time an opening is screened.</p>
-          <div className="actions"><Btn variant="primary" disabled={!tier || ref.trim().length < 4} onClick={() => act.attest(t.id, 'clinical', { decision: 'attest', ref: ref.trim(), note: '', tier: Number(tier) as 1 })}>Save priority</Btn></div>
+          <div className="actions"><Btn variant="primary" disabled={!tier || ref.trim().length < 4} onClick={() => {
+            if (tier) act.attest(t.id, 'clinical', { decision: 'attest', ref: ref.trim(), note: '', tier: tiers[tier] });
+          }}>Save priority</Btn></div>
         </div>
       </Card>
     </Section>
@@ -231,8 +274,8 @@ function ArrangementForm({ t }: { t: Task }) {
     <Section title={t.kind === 'followup' ? 'Record the follow-up' : 'Record the arrangement'}>
       <Card>
         <div className="form">
-          <Choice name="arr" value={pick} onChange={setPick} options={[...options.map((o) => ({ value: o, label: o })), { value: 'other', label: 'Something else' }]} />
-          {pick === 'other' && <Field label="What was agreed"><textarea rows={2} value={other} onChange={(e) => setOther(e.target.value)} /></Field>}
+          <Choice name="arr" label="What was agreed" value={pick} onChange={setPick} options={[...options.map((o) => ({ value: o, label: o })), { value: 'other', label: 'Something else' }]} />
+          {pick === 'other' && <Field label="What was agreed" hint="At least 6 characters"><textarea rows={2} value={other} onChange={(e) => setOther(e.target.value)} /></Field>}
           <div className="actions"><Btn variant="primary" disabled={text.trim().length < 6} onClick={() => act.recordArrangement(t.id, text.trim())}>Save</Btn></div>
         </div>
       </Card>
@@ -244,45 +287,29 @@ function ArrangementForm({ t }: { t: Task }) {
 
 export function Patients({ role }: { role: Role }) {
   const { state, me, api } = useStore();
-  const base = useBase();
   const list = Object.values(state.cases).filter((c) => canOpenCase(role, me.id, c)).sort((a, b) => (a.slot?.start ?? 1e9) - (b.slot?.start ?? 1e9));
   return (
     <>
       <PageHead title={role === 'practice' ? 'Our patients' : 'My patients'} sub={api ? "Cases available to you under your current assignment and grants." : role === 'practice' ? `${me.team} patients with a case at Kestrel Park. List-wide patient details stay restricted.` : 'Patients clinically assigned to you at Kestrel Park.'} />
-      <TableWrap>
-        <table className="table">
-          <thead><tr><th>Case</th><th>Booking</th><th>Tier</th>{!api && <th>Earlier dates</th>}<th>Readiness</th></tr></thead>
-          <tbody>
-            {list.map((c) => (
-              <tr key={c.id} className="is-link" onClick={() => navigate(`${base}/cases/${c.id}`)}>
-                <td className="nowrap"><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
-                <td className="num">{c.slot ? dayTime(c.slot.start) : <span className="muted">Waiting since {c.waitingSince}</span>}</td>
-                <td className="num">{c.priority ?? c.tier}</td>
-                {!api && <td>{c.optIn ? 'Opted in' : <span className="muted">No</span>}</td>}
-                <td><Readiness c={c} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableWrap>
+      <CaseDirectory cases={list} />
     </>
   );
 }
 
 export function ClinicalLists({ role }: { role: Role }) {
   const { state, me, api } = useStore();
-  const sessions = api ? state.sessions : state.sessions.filter((s) => role !== 'surgeon' || s.surgeonId === me.id).filter((s) => s.day >= 3 && s.day <= 5 || role === 'surgeon');
+  const sessions = visibleSessions(state.sessions, role, me.id, !!api);
   return (
     <>
       <PageHead title={role === 'surgeon' ? 'My lists' : 'Theatre lists'} sub={api ? "Current booked rows within your case access." : role === 'surgeon' ? 'Your coming sessions in Theatre 2, with what is still to verify.' : 'Coming sessions in Theatre 2, filtered to anaesthesia readiness.'} />
-      <div className="stack">
-        {sessions.length === 0 && <Empty title="No lists assigned to you" />}
-        {sessions.map((s) => (
-          <Section key={s.id} title={<span className="num">{longDay(s.start)} · {time(s.start)}–{time(s.end)}</span>} note={`${s.theatre} · ${person(s.surgeonId).name} · ${listLabel(s.version)}`}>
-            <SessionRows s={sessionOf(state, s.id)} role={role} meId={me.id} />
+      <Schedule sessions={sessions}>
+        {s => (
+          <Section key={s.id} title={<span className="num">{longDay(s.start)} · {sessionTime(s)}</span>} note={`${s.theatre} · ${person(s.surgeonId).name} · ${listLabel(s.version)}`}>
+            {needsRecheck(s, state.clock) && <Notice tone="warn">Last checked {dayTime(s.checkedAt)}. Treat these rows as unconfirmed until the list is rechecked.</Notice>}
+            <SessionRows s={s} role={role} meId={me.id} />
           </Section>
-        ))}
-      </div>
+        )}
+      </Schedule>
     </>
   );
 }

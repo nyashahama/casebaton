@@ -31,7 +31,15 @@ func IntakeOptions(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error
 			return core.Reply{}, err
 		}
 	}
-	if !sessionAllowed && !caseAllowed {
+	waitingAllowed, err := core.Allowed(ctx, tx, a, RecordWaitingObservationOperation, "source", source)
+	if err != nil {
+		return core.Reply{}, err
+	}
+	bookingAllowed, err := core.Allowed(ctx, tx, a, RegisterBookingIdentityOperation, "source", source)
+	if err != nil {
+		return core.Reply{}, err
+	}
+	if !sessionAllowed && !caseAllowed && !waitingAllowed && !bookingAllowed {
 		return core.Reply{}, core.Problem(http.StatusForbidden, "not_permitted")
 	}
 
@@ -51,7 +59,7 @@ func IntakeOptions(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error
 
 	var result json.RawMessage
 	var importsEnabled, sourceReady bool
-	err = tx.QueryRowContext(ctx, intakeOptionsSQL, a.FacilityID, source, a.StaffID, sessionAllowed, caseAllowed, startsAt, endsAt).
+	err = tx.QueryRowContext(ctx, intakeOptionsSQL, a.FacilityID, source, a.StaffID, sessionAllowed, caseAllowed, startsAt, endsAt, waitingAllowed, bookingAllowed).
 		Scan(&importsEnabled, &sourceReady, &result)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -106,6 +114,7 @@ const intakeOptionsSQL = `
 	SELECT control.imports_enabled,epoch.id IS NOT NULL AND source.list_max_age IS NOT NULL,
 	       jsonb_build_object(
 	           'sourceId',source.id,'activeEpochId',epoch.id,'canRegisterSession',$4,'canRegisterCase',$5,
+	           'canRecordWaiting',$8::boolean,'canRegisterBooking',$9::boolean,
 	           'roomRefs',coalesce((SELECT jsonb_agg(source_ref ORDER BY source_ref) FROM configured WHERE resource_kind='room'),'[]'::jsonb),
 	           'surgeonRefs',coalesce((SELECT jsonb_agg(source_ref ORDER BY source_ref) FROM configured WHERE resource_kind='surgeon'),'[]'::jsonb),
 	           'practices',coalesce((SELECT jsonb_agg(jsonb_build_object('practiceId',practice_id,'practiceRef',reference,

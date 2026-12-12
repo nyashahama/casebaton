@@ -15,6 +15,7 @@ async function signIn(name, width) {
   const page = await browser.newPage({viewport: {width, height: 900}})
   await page.goto(origin + '/staff')
   await page.getByLabel('Username').waitFor()
+  await capture(page, 'staff-signin-' + width)
   await page.keyboard.press('Tab')
   assert.equal(await page.locator(':focus').innerText(), 'Skip to content')
   await page.keyboard.press('Enter')
@@ -33,11 +34,15 @@ async function upload(page, revision, outcome) {
   await page.getByLabel('Manifest (JSON)').setInputFiles(path.join(dir,'manifest.json'))
   await page.getByLabel('Roster (CSV)').setInputFiles(path.join(dir,'roster.csv'))
   await page.getByRole('button',{name:'Upload list'}).click()
-  await page.getByText('Revision ' + revision + ' was ' + outcome + '.', {exact:false}).waitFor()
+  const receipt = page.getByText('Revision ' + revision + ' was ' + outcome + '.', {exact:false})
+  await receipt.waitFor()
+  assert.ok(await receipt.evaluate(el => el.getBoundingClientRect().bottom <= innerHeight),
+    'The upload result must be visible after submission')
   return page.url()
 }
 
 async function capture(page, name) {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' must fit the viewport')
   if (process.env.STAFF_SCREENSHOTS) {
     await page.screenshot({path: path.join(process.env.STAFF_SCREENSHOTS, name + '.png')})
   }
@@ -83,12 +88,25 @@ try {
     practice.clinicalOwners.some(staff => staff.subject === 'supervisor') &&
     practice.fundingLiaisons.some(staff => staff.subject === 'liaison')))
   await clerk.getByText('No list published', {exact:true}).first().waitFor()
+  await capture(clerk, 'staff-empty')
   assert.equal(await liaison.getByRole('link',{name:'Upload list'}).count(),0)
+  await clerk.setViewportSize({width:320, height:660})
   await upload(clerk,7,'published')
+  await capture(clerk, 'staff-published-320')
+  await clerk.setViewportSize({width:1440, height:900})
+  await capture(clerk, 'staff-published')
   await liaison.reload()
+  await liaison.getByRole('link',{name:'Open case W1'}).waitFor()
+  await capture(liaison, 'staff-work-390')
   await liaison.getByRole('link',{name:'Open case W1'}).click()
   await liaison.getByLabel('Provider',{exact:true}).waitFor()
   assert.equal(await liaison.getByLabel('Provider',{exact:true}).inputValue(), 'DR4')
+  await capture(liaison, 'staff-form-390')
+  const jump = liaison.getByRole('link',{name:'Go to verification form'})
+  assert.ok(await jump.isVisible(), 'The form must be reachable without scrolling past the entire history')
+  await jump.click()
+  assert.equal(await liaison.locator(':focus').innerText(), 'Record funding verification')
+  await capture(liaison, 'staff-entry-390')
   const caseURL = liaison.url()
   const day = JSON.parse(await readFile(path.join(files,'revision-7/manifest.json'),'utf8')).windowStart.slice(0,10)
   const recent = new Date(Date.now()-60_000).toISOString()
@@ -155,11 +173,19 @@ try {
   await clerk.goto(origin+'/staff')
   await clerk.getByText('No outstanding tasks in this view.').waitFor()
   await clerk.getByRole('button',{name:'All tasks'}).click()
+  await clerk.getByRole('link',{name:'Open case W1'}).waitFor()
+  await capture(clerk,'staff-work-1440')
   await clerk.getByRole('link',{name:'Open case W1'}).click()
   await clerk.getByText('Funding verified for',{exact:false}).waitFor()
   assert(!((await clerk.locator('main').innerText()).includes('APP-91')))
   assert.equal(await clerk.getByLabel('Source reference').count(),0)
   await capture(clerk,'clerk-verified')
+  await clerk.getByRole('main').getByRole('link',{name:/Worklist/}).click()
+  await clerk.getByRole('heading',{name:'Theatre worklist'}).waitFor()
+  await clerk.getByRole('button',{name:'All tasks'}).waitFor()
+  assert.equal(await clerk.getByRole('button',{name:'All tasks'}).getAttribute('aria-pressed'), 'true',
+    'Returning from a case should preserve the selected worklist view')
+  await clerk.getByRole('link',{name:'Open case W1'}).waitFor()
   // Also check the API response. Hiding the reference in HTML would not protect it.
   const id = new URL(caseURL).pathname.split('/').pop()
   const caseAPI = origin+'/v1/facilities/F1/cases/'+id

@@ -33,7 +33,7 @@ function BookingDetails({ data, stale }: { data: BookingCase; stale: boolean }) 
       <h2 id="booking-heading">{stale ? 'Previously reviewed booking' : 'Current booking'}</h2>
       <span className="tag">Version {data.caseVersion}</span>
     </div>
-    <p role="status" className="funding-summary">{funding}</p>
+    <p role="status" className={`funding-summary ${!stale && !data.holdReason && data.fundingStatus === 'verified' ? 'is-good' : 'is-pending'}`}>{funding}</p>
     <dl className="facts">
       <div><dt>Booking date</dt><dd>{dateTime(data.bookingDate, session.timeZone)}</dd></div>
       <div><dt>Start time</dt><dd>{dateTime(data.startsAt, session.timeZone)}</dd></div>
@@ -62,7 +62,7 @@ function EvidenceHistory({ evidence }: { evidence: BookingCase['evidence'] }) {
   </section>
 }
 
-export function FundingPage({ caseId, bookingId }: { caseId: string; bookingId?: string }) {
+export function FundingPage({ caseId, bookingId, showAll }: { caseId: string; bookingId?: string; showAll: boolean }) {
   const { session, recheck } = useSession()
   const [view, setView] = useState<ViewedCase | null>(null)
   const [loading, setLoading] = useState(true)
@@ -214,9 +214,10 @@ export function FundingPage({ caseId, bookingId }: { caseId: string; bookingId?:
   const data = view?.data
   const canRecord = canVerify && data?.permittedActions.includes('verify_funding')
   return <>
-    <Link to="/staff" className="inline-link breadcrumb">‹ Worklist</Link>
-    <PageHeading title="Case funding" />
-    {data && <p className="case-reference"><span className="meta">Waiting-list reference</span>{data.caseLabel || data.caseId}</p>}
+    <Link to="/staff" search={showAll ? { tasks: 'all' } : {}} className="inline-link breadcrumb">‹ Worklist</Link>
+    <PageHeading title="Case funding">
+      {data && <p className="case-reference"><span className="meta">Waiting-list reference</span>{data.caseLabel || data.caseId}</p>}
+    </PageHeading>
     {(error || notice) && <div ref={feedback} tabIndex={-1} className="save-feedback stack">
       <Notice tone={error ? 'error' : 'status'}>{error || notice}</Notice>
       {stale && <button type="button" className="primary" onClick={reviewBooking}>Review updated booking</button>}
@@ -228,15 +229,15 @@ export function FundingPage({ caseId, bookingId }: { caseId: string; bookingId?:
     {loading && !data && <p role="status">Loading case…</p>}
     {!data && !loading && <button type="button" onClick={reviewBooking}>Reload case</button>}
     {data && <>
-      <div className="two-column">
+      <div className={canRecord && !stale ? 'two-column' : 'booking-view'}>
         <div className="stack">
           <BookingDetails data={data} stale={stale} />
+          {canRecord && !stale && <a className="inline-link form-jump" href="#verification-form">Go to verification form</a>}
           {canRecord && <EvidenceHistory evidence={data.evidence ?? []} />}
         </div>
         {canRecord && !stale && <form className="panel stack" key={view.etag} autoComplete="off" onSubmit={onSubmit}>
-          <h2>Record funding verification</h2>
+          <h2 tabIndex={-1} id="verification-form">Record funding verification</h2>
           <p>Check the scheme record and enter the dates and scope it covers.</p>
-          {data.holdReason && <p>The booking hold must be resolved before saving.</p>}
           {!view.etag && <Notice tone="error">The case version is unavailable. Reload the case before saving.</Notice>}
           <fieldset className="stack" disabled={busy || loading || pending !== null || !view.etag || Boolean(data.holdReason)}>
             <div className="paired">
@@ -245,8 +246,10 @@ export function FundingPage({ caseId, bookingId }: { caseId: string; bookingId?:
             </div>
             <label>Observed at (with UTC offset)
               <input name="observedAt" required placeholder="YYYY-MM-DDTHH:MM:SS+02:00" autoComplete="off"
+                aria-describedby="observation-help"
                 pattern={String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+\-]\d{2}:\d{2})`} />
             </label>
+            <small id="observation-help">Include the date, time and offset shown on the scheme record.</small>
             <div className="paired">
               <label>Valid from<input name="validFrom" type="date" required /></label>
               <label>Valid through<input name="validThrough" type="date" required /></label>

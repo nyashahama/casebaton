@@ -2,10 +2,13 @@ import type { ApiBody, ApiResult } from '../data/api';
 import { useEffect, useState } from 'react';
 import { canOperate, type BookingObservation, type MoveSummary } from '../data/operations';
 import { useStore } from '../data/store';
-import { useBase } from '../roles';
-import { Link } from '../router';
-import { Btn, Card, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Stats } from '../ui/ui';
+import { shiftReturn, useBase } from '../roles';
+import { Link, returnLink } from '../router';
+import { Btn, Card, Empty, UnavailablePage, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { ContactPanel } from './operation-contact';
+import { BookingBoard, MoveProgress } from './booking-board';
+import { localMinute } from '../data/live';
+import { when } from '../data/time';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, useOperation, words } from './operation-ui';
 import { procedureName } from '../data/words';
 
@@ -19,12 +22,25 @@ function moveText(state: string) {
 }
 
 export function LiveMoveRow({ move }: { move: MoveSummary }) {
-  const { state } = useStore();
+  const { state, api } = useStore();
   const base = useBase();
-  return <Link to={`${base}/moves/${move.moveId}`} className="row row-btn">
+  const zone = api!.session.timeZone;
+  const owner = move.ownerStaffId === api!.session.staffId ? 'You' : move.ownerStaffId ? 'Assigned booker' : '';
+  const held = move.state === 'unknown' || move.state === 'conflict';
+  return <Link rememberOrigin to={`${base}/moves/${move.moveId}`} className="row row-btn">
     <span className="row-icon"><Icon name="handoff" size={14} /></span>
     <span className="row-main">
-      <strong className="ref num">{state.cases[move.caseId]?.label ?? move.caseId}</strong>
+      <strong className="ref num">{state.cases[move.caseId]?.label ?? 'Assigned case'}</strong>
+      {move.origin && move.destination && <small className="move-places">
+        <span>Original · {move.origin.start ? `${move.origin.sessionRef} · ${dateTime(move.origin.start, zone)}` : 'Waiting list'}</span>
+        <span>{move.state === 'confirmed' ? 'Confirmed' : 'Proposed'} · {move.destination.sessionRef} · {dateTime(move.destination.start, zone)}</span>
+      </small>}
+      {move.work === 'booking' && <small className={held || move.instructionVerificationRequired ? 'move-caution' : undefined}>{owner && owner + ' · '}
+        {held ? 'Keep both places held. Check the hospital record. Do not call to confirm.' :
+          move.instructionVerificationRequired ? 'Verify the hospital record before any further action. Do not call to confirm.' :
+            move.state === 'prepared' ? 'Check both places before submission' : 'Review the submitted change'}
+      </small>}
+      {move.nextReviewAt && <small>Next review {dateTime(move.nextReviewAt, zone)}</small>}
       {move.work === 'patient_contact' && <small>Confirmed · awaiting patient contact</small>}
     </span>
     <Pill tone={move.state === 'confirmed' ? 'ok' : move.state === 'unknown' || move.state === 'conflict' ? 'warn' : 'info'}>{moveText(move.state)}</Pill>
@@ -35,7 +51,10 @@ export function LiveMoveRow({ move }: { move: MoveSummary }) {
 export function LiveMovesList({ title = 'Moves', filter = 'active' }: { title?: string; filter?: 'active' | 'done' | 'all' }) {
   const { state } = useStore();
   const queue = state.operations?.moves;
-  const show = filter === 'all' ? queue : queue?.filter((move) => filter === 'active' ? move.work !== 'history' : move.work === 'history');
+  const needsCheck = (move: MoveSummary) => move.work === 'booking' &&
+    (move.state === 'unknown' || move.state === 'conflict' || move.instructionVerificationRequired);
+  const show = filter === 'all' ? queue : queue?.filter((move) => filter === 'active' ? move.work !== 'history' : move.work === 'history')
+    .sort((a, b) => Number(!!needsCheck(b)) - Number(!!needsCheck(a)));
   return <>
     <PageHead title={title} sub={filter === 'done' ? 'Outcomes for booking changes within your case access.' : 'Track booking changes against the official hospital record.'} />
     {show === undefined ? <Empty title="The move queue is unavailable for this account" /> :
@@ -45,20 +64,23 @@ export function LiveMovesList({ title = 'Moves', filter = 'active' }: { title?: 
 }
 
 export function LiveBookingQueue() {
-  const { state } = useStore();
-  const queue = state.operations?.moves?.filter((move) => move.work === 'booking');
-  const groups = [
-    { title: 'Reply missing or conflicting', moves: queue?.filter((move) => ['unknown', 'conflict'].includes(move.state)) },
-    { title: 'Ready for booker', moves: queue?.filter((move) => move.state === 'prepared') },
-    { title: 'Checking both ends', moves: queue?.filter((move) => move.state === 'submitted') },
-  ];
-  return <>
-    <PageHead title="Booking queue" sub="Record hospital checks before requesting a booking instruction. Verify both ends before confirming a move." />
-    {queue && <Stats items={groups.map(({ title, moves }) => ({ label: title, value: moves?.length ?? 0 }))} />}
-    {queue === undefined ? <Empty title="The booking queue is unavailable for this account" /> :
-      queue.length === 0 ? <Empty title="No moves in progress" /> : groups.map(({ title, moves }) => !!moves?.length &&
-        <Section key={title} title={title}><div className="rows">{moves.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div></Section>)}
-  </>;
+  const { state, api } = useStore();
+  const { timeZone, staffId } = api!.session;
+  const entries = state.operations?.moves?.filter(move => move.work === 'booking').map(move => ({
+    id: move.moveId,
+    reference: state.cases[move.caseId]?.label ?? 'Assigned case',
+    state: move.state,
+    owner: move.ownerStaffId === staffId ? 'You' : move.ownerStaffId ? 'Assigned booker' : undefined,
+    verificationRequired: move.instructionVerificationRequired,
+    origin: move.origin && {
+      time: move.origin.start ? dateTime(move.origin.start, timeZone)
+        : move.origin.disposition === 'waiting' ? 'Waiting list' : sentence(move.origin.disposition),
+      source: move.origin.sessionRef ?? move.origin.waitingListRef,
+    },
+    destination: move.destination && { time: dateTime(move.destination.start, timeZone), source: move.destination.sessionRef },
+    timing: move.nextReviewAt ? 'Next review ' + when(localMinute(move.nextReviewAt, timeZone), state.clock) : undefined,
+  }));
+  return <BookingBoard entries={entries} />;
 }
 
 export function LiveMoveDetail({ id }: { id: string }) {
@@ -68,7 +90,7 @@ export function LiveMoveDetail({ id }: { id: string }) {
   const record = move?.moveId === id ? move : contact?.moveId === id ? contact : undefined;
   const [withdraw, setWithdraw] = useState(false);
   const [instruction, setInstruction] = useState<Instruction>();
-  const [instructionStatus, setInstructionStatus] = useState('');
+  const [attempted, setAttempted] = useState(false);
   const issue = useOperation();
   const zone = api!.session.timeZone;
   useEffect(() => {
@@ -76,41 +98,59 @@ export function LiveMoveDetail({ id }: { id: string }) {
     const timer = window.setTimeout(() => setInstruction(undefined), Math.max(0, Date.parse(instruction.usableUntil) - Date.now()));
     return () => window.clearTimeout(timer);
   }, [instruction]);
-  if (!record) return <Empty title="This move is unavailable for this account" />;
+  if (!record) return <UnavailablePage title="This move is unavailable for this account" />;
   const current = ['submitted', 'unknown', 'conflict'].includes(record.state);
   const observations = move?.bookingObservations ?? [];
+  const proof = move?.reconciliation;
+  const verify = move?.instructionVerificationRequired || attempted;
+  const needsVerification = record.state === 'submitted' && verify && !instruction && !issue.busy;
+  const confirmed = record.state === 'confirmed';
   const readback = canOperate(api!, 'reconcile_booking_move') && current;
-  const steps: { label: string; state: 'done' | 'warn' | 'next' | 'risk' }[] = [
-    { label: 'Prepared', state: 'done' },
-    ...(record.state === 'withdrawn'
-      ? [{ label: 'Withdrawn', state: 'risk' as const }]
-      : [
-        { label: 'Submitted', state: record.state === 'prepared' ? 'next' as const : 'done' as const },
-        ...(record.state === 'unknown' ? [{ label: 'Reply missing', state: 'warn' as const }] : []),
-        ...(record.state === 'conflict' ? [{ label: 'Conflict', state: 'warn' as const }] : []),
-        record.state === 'not_applied' ? { label: 'Not applied', state: 'risk' as const }
-          : record.state === 'superseded' ? { label: 'Superseded', state: 'warn' as const }
-          : { label: 'Confirmed', state: record.state === 'confirmed' ? 'done' as const : 'next' as const },
-      ]),
-  ];
+  const stamp = (iso: string) => when(localMinute(iso, zone), state.clock);
   return <>
-    <PageHead title={<>Move <span className="ref">{state.cases[record.caseId]?.label ?? record.caseId}</span></>}
-      back={{ to: base === '/booker' ? base : `${base}/moves`, label: base === '/booker' ? 'Booking queue' : 'Moves' }}
-      sub={move?.submittedAt && `Submitted ${dateTime(move.submittedAt, zone)}`}
+    <PageHead title={<>Move <span className="ref">{state.cases[record.caseId]?.label ?? 'Assigned case'}</span></>}
+      back={shiftReturn(base) ?? returnLink({
+        [`${base}/cases/${record.caseId}`]: 'Back to case',
+        [`${base}/moves`]: 'Back to moves',
+        [`${base}/history`]: 'Back to completed moves',
+      }) ??
+        { to: base === '/booker' ? base : `${base}/moves`, label: base === '/booker' ? 'Booking queue' : 'Moves' }}
+      sub={proof ? `Verified ${dateTime(proof.verifiedAt, zone)}` : move?.submittedAt && `Submitted ${dateTime(move.submittedAt, zone)}`}
       aside={<Pill tone={record.state === 'confirmed' ? 'ok' : ['unknown', 'conflict', 'superseded'].includes(record.state) ? 'warn' : ['not_applied', 'withdrawn'].includes(record.state) ? 'risk' : 'info'}>{moveText(record.state)}</Pill>} />
-    <ol className="track">{steps.map((s) => <li key={s.label} className={`is-${s.state}`}><span className="track-dot" />{s.label}</li>)}</ol>
-    <div className="split">
+    {needsVerification && <Notice tone="warn">Verify the hospital record before any further action. A one-time instruction may already have been used. Do not repeat the booking change or call to confirm.</Notice>}
+    <MoveProgress state={record.state} start={move && { label: 'Prepared', at: stamp(move.createdAt) }}
+      submitted={move?.submittedAt && stamp(move.submittedAt)} outcome={proof && stamp(proof.verifiedAt)} />
+    {!move && !confirmed && <Notice tone="warn">The hospital booker must verify this move. Do not call to confirm. Check Calls for authorised contact work.</Notice>}
+    <div className={move ? 'split' : 'stack'}>
       <div className="split-main">
         {(record.state === 'unknown' || record.state === 'conflict') && <Notice tone="warn">
-          {record.state === 'unknown' ? 'The hospital reply is missing. Both places stay held until verified.' : 'The hospital observations conflict. Both places stay held until reconciled.'}
+          {record.state === 'unknown' ? 'The hospital reply is missing. Both places stay held until verified.' : 'The hospital observations conflict. Both places stay held until reconciled.'} Do not call to confirm.
           {record.nextReviewAt && ` Next review ${dateTime(record.nextReviewAt, zone)}.`}
         </Notice>}
-        {move?.moveId === id && move.origin && move.destination && <Section title="The change">
-          <div className="held">{([['Original place', move.origin], ['New place', move.destination]] as const).map(([label, end]) =>
+        {confirmed && <Notice tone="ok">The hospital booking has been confirmed.</Notice>}
+        {proof && move && <Section title={confirmed ? 'Verified hospital result' : 'Hospital readback'} note={dateTime(proof.verifiedAt, zone)}>
+          <div className="held">{(['origin', 'destination'] as const).map(key => {
+            const end = proof[key];
+            const place = move[key];
+            return <div className="held-slot" key={key}>
+              <span className="held-label">{key === 'origin' ? 'Original arrangement' : 'Destination'}</span>
+              {end ? <>
+                <strong>{place.sessionRef ?? 'Waiting list'} · {words(end.disposition)}</strong>
+                {place.start && <span className="held-sub">{dateTime(place.start, zone)}</span>}
+                {end.noDuplicateBooking && <span className="ok-text">No duplicate booking</span>}
+                <small className="muted">Observed {dateTime(end.observedAt, zone)}</small>
+              </> : <strong>No result recorded</strong>}
+            </div>;
+          })}</div>
+          {confirmed && <p className="body-sm">Patient contact requires a separate authorisation. The contact team checks the permitted channel in Calls.</p>}
+        </Section>}
+        {move?.moveId === id && move.origin && move.destination && <Section title={proof ? 'Before the move' : needsVerification ? 'Original instruction' : 'Proposed change'}>
+          <div className="held">{([['Original place', move.origin], [proof ? 'Destination before the move' : 'Proposed place', move.destination]] as const).map(([label, end]) =>
             <div className="held-slot" key={label}>
               <span className="held-label">{label}</span>
               <strong>{end.start ? dateTime(end.start, zone) : end.disposition === 'waiting' ? 'On the waiting list' : sentence(end.disposition)}</strong>
               <span className="held-sub">{end.sessionRef ?? ('waitingListRef' in end ? end.waitingListRef : undefined)}{end.start && ` · ${words(end.disposition)}`}</span>
+              <small className="muted">Observed {dateTime(end.observedAt, zone)}</small>
             </div>)}</div>
         </Section>}
         {record.state === 'prepared' && canOperate(api!, 'submit_booking_move') && <Section title="Hospital preflight checks">
@@ -121,17 +161,19 @@ export function LiveMoveDetail({ id }: { id: string }) {
         </Section>}
         {record.state === 'prepared' && canOperate(api!, 'withdraw_prepared_move') &&
           <div className="actions"><Btn onClick={() => setWithdraw(true)}>Withdraw prepared move</Btn></div>}
-        {record.state === 'submitted' && canOperate(api!, 'issue_booking_instruction') && <Section title="Booking instruction">
-          {issue.error && <Notice tone="risk">{issue.error}</Notice>}
-          {!!instructionStatus && !instruction && <Notice tone="warn">Verify the hospital record before any further action.</Notice>}
-          {!instructionStatus && <Btn variant="primary" disabled={issue.busy} onClick={() => {
+        {record.state === 'submitted' && issue.error && <Notice tone="risk">{issue.error}</Notice>}
+        {record.state === 'submitted' && !needsVerification && canOperate(api!, 'issue_booking_instruction') && <Section title="Booking instruction">
+          {!verify && <Btn variant="primary" disabled={issue.busy} onClick={() => {
             void issue.run(async () => {
+              // A lost response may mean the instruction already left the service.
+              setAttempted(true);
               const reply = await api!.post('/moves/{move}/execution-instructions', { path: { move: id }, body: {}, version: record.version });
-              setInstructionStatus(reply.instructionStatus);
               setInstruction(reply.instruction);
             });
           }}>{issue.busy ? 'Requesting…' : 'Request booking instruction'}</Btn>}
+          {issue.busy && <p role="status">Requesting one-time instruction…</p>}
           {instruction && <Card>
+            <Notice tone="warn">One-time instruction. Check both places before changing the hospital record. If the reply is missing, verify the result before trying anything else.</Notice>
             <KV items={[
               ['Case', instruction.endpoints.caseRef],
               ['Procedure', `${procedureName(instruction.endpoints.procedure)} · ${instruction.endpoints.side}`],
@@ -154,7 +196,6 @@ export function LiveMoveDetail({ id }: { id: string }) {
               api!.refresh();
             }} />
         </Section>}
-        {record.state === 'confirmed' && <Notice tone="ok">The hospital booking has been confirmed.</Notice>}
         {record.state === 'confirmed' && contact && <>
           {api!.session.roles.includes('clerk') && <div className="actions"><Link to={`/clerk/calls?c=${id}`} className="link">Open in Calls queue</Link></div>}
           <Section title="Patient contact"><ContactPanel id={id} /></Section>
@@ -163,13 +204,13 @@ export function LiveMoveDetail({ id }: { id: string }) {
         {record.state === 'superseded' && <Notice tone="warn">This move was superseded by another hospital arrangement.</Notice>}
         {record.state === 'withdrawn' && <Notice>This prepared move was withdrawn before submission.</Notice>}
       </div>
-      <aside className="split-side">
-        <Section title="Published observations">{observations.length ? <div className="rows">{observations.map((observation) =>
+      {move && <aside className="split-side">
+        <Section title="Published observations" note="Hospital list">{observations.length ? <div className="rows">{observations.map((observation) =>
           <div className="row" key={observation.bookingObservationId}>
-            <span className="row-main"><strong>{observation.sessionRef} · {words(observation.disposition)}</strong><small>{dateTime(observation.startsAt, zone)}</small></span>
+            <span className="row-main"><strong>{observation.sessionRef} · {words(observation.disposition)}</strong><small>{dateTime(observation.startsAt, zone)}</small><small>Observed {dateTime(observation.observedAt, zone)}</small></span>
           </div>,
         )}</div> : <Empty title="No published observations shown" />}</Section>
-      </aside>
+      </aside>}
     </div>
     <Modal open={withdraw} onClose={() => setWithdraw(false)} title="Withdraw prepared move">
       {withdraw && <OperationForm label="Withdraw move" onCancel={() => setWithdraw(false)} onSubmit={async (values) => {
@@ -212,7 +253,7 @@ function EndpointReadback({ label, name, dispositions, observations, zone }: {
       </select>
     </Field>
     {['booked', 'released'].includes(disposition) && <Field label="Published booking observation">
-      <select name={`${name}-observation`} required defaultValue={matching.length === 1 ? matching[0].bookingObservationId : ''}>
+      <select name={`${name}-observation`} required defaultValue="">
         <option value="" disabled>{matching.length ? 'Choose an observation' : 'No matching observations published'}</option>
         {matching.map((item) => <option key={item.bookingObservationId} value={item.bookingObservationId}>
           {item.sessionRef} · {dateTime(item.startsAt, zone)} · {item.disposition}

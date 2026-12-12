@@ -145,6 +145,44 @@ func TestOpeningFinanceReversalPostsOnce(t *testing.T) {
 	}
 }
 
+func TestOpeningRegisterShowsConfirmedMoveChoicesForSelectedCase(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	seedOutcomeCases(t, admin)
+	reconciliation := submittedMoveForReadback(t, admin, runtime)
+	register := openingTestCall(t, runtime, "clerk")
+	booker := openingTestCall(t, runtime, "booker")
+	path := "/cases/" + fundingTestID(41) + "/outcomes"
+	t.Run("pending move is excluded", func(t *testing.T) {
+		before := register("GET", path, "", "", "", 200)
+		moves, ok := before["confirmedMoves"].([]any)
+		if !ok || len(moves) != 0 {
+			t.Errorf("pending moves must not be offered: %v", before)
+		}
+	})
+	publishMoveDestination(t, admin, 50)
+	confirmed := booker("POST", reconciliation, readbackBody(t, admin, "confirmed", "released", "booked", 862, 863), `"2"`, "confirmed", 201)
+	t.Run("booking is scoped to case and role", func(t *testing.T) {
+		other := register("GET", "/cases/"+fundingTestID(40)+"/outcomes", "", "", "", 200)
+		if moves, ok := other["confirmedMoves"].([]any); !ok || len(moves) != 0 {
+			t.Errorf("register returned a move for another case: %v", other)
+		}
+		finance := openingTestCall(t, runtime, "liaison")("GET", path, "", "", "", 200)
+		if _, present := finance["confirmedMoves"]; present {
+			t.Errorf("a finance reviewer received booking choices: %v", finance)
+		}
+	})
+	current := register("GET", path, "", "", "", 200)
+	moves, ok := current["confirmedMoves"].([]any)
+	if !ok || len(moves) != 1 {
+		t.Fatalf("register writer should see one confirmed choice: %v", current)
+	}
+	move := moves[0].(map[string]any)
+	if move["moveId"] != confirmed["moveId"] || move["sessionId"] != fundingTestID(50) || move["sessionRef"] != "S11" ||
+		move["startsAt"] == nil || move["confirmedAt"] == nil {
+		t.Fatalf("confirmed choice should identify the actual destination session and confirmation: %v", move)
+	}
+}
+
 func TestOpeningSlotDispositionDoesNotRecordAnOperation(t *testing.T) {
 	admin, runtime := fundingTestDatabase(t)
 	seedOutcomeCases(t, admin)

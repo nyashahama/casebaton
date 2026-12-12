@@ -75,22 +75,26 @@ function currencyDigits(currency: string) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
 
-function postingAmountParts({ currency, amountMinor }: Pick<Posting, 'currency' | 'amountMinor'>) {
+function currencyAmountParts(amount: bigint, currency: string) {
   const precision = currencyDigits(currency);
-  const amount = BigInt(Math.abs(amountMinor));
   const scale = 10n ** BigInt(precision);
-  const fraction = precision ? `.${(amount % scale).toString().padStart(precision, '0')}` : '';
-  return { units: amount / scale, fraction };
+  const absolute = amount < 0n ? -amount : amount;
+  const fraction = precision ? `.${(absolute % scale).toString().padStart(precision, '0')}` : '';
+  return { units: absolute / scale, fraction, sign: amount < 0n ? '−' : '' };
 }
 
-export function formatPostingAmount(posting: Pick<Posting, 'currency' | 'amountMinor'>) {
-  if (!Number.isSafeInteger(posting.amountMinor)) return 'Amount unavailable';
-  const { units, fraction } = postingAmountParts(posting);
-  return `${posting.currency} ${posting.amountMinor < 0 ? '−' : ''}${units.toLocaleString('en-US')}${fraction}`;
+function formatCurrencyAmount(amount: bigint, currency: string) {
+  const { units, fraction, sign } = currencyAmountParts(amount, currency);
+  return `${sign}${units.toLocaleString('en-US')}${fraction}`;
 }
 
-export function postingAmountInput(posting: Pick<Posting, 'currency' | 'amountMinor'>) {
-  const { units, fraction } = postingAmountParts(posting);
+export function formatPostingAmount({ amountMinor, currency }: Pick<Posting, 'currency' | 'amountMinor'>) {
+  if (!Number.isSafeInteger(amountMinor)) return 'Amount unavailable';
+  return `${currency} ${formatCurrencyAmount(BigInt(amountMinor), currency)}`;
+}
+
+export function postingAmountInput({ amountMinor, currency }: Pick<Posting, 'currency' | 'amountMinor'>) {
+  const { units, fraction } = currencyAmountParts(BigInt(amountMinor), currency);
   return `${units}${fraction}`;
 }
 
@@ -102,7 +106,7 @@ type CollectionInput = {
   postedOn: string;
 };
 
-function minorUnits(amount: string, currency: string) {
+export function minorUnits(amount: string, currency: string) {
   const precision = currencyDigits(currency);
   const [whole, fraction = ''] = amount.split('.');
   if (!/^\d+(\.\d+)?$/.test(amount) || fraction.length > precision) {
@@ -191,14 +195,46 @@ export async function readCohorts(api: WorkspaceAPI) {
   return cohorts;
 }
 
+const currencyMinorUnit = /^([A-Z]{3}) minor$/;
+
+const measureUnits: Record<string, string> = {
+  source_records: 'Source records',
+  move_endpoints: 'Move endpoints',
+  'operations/session': 'Operations per staffed session',
+  'operations/hour': 'Operations per staffed hour',
+  'days/case': 'Days per case',
+  cases: 'Cases',
+  chains: 'Slot chains',
+};
+
+export function reportMeasureUnit(unit: string) {
+  const currency = currencyMinorUnit.exec(unit)?.[1];
+  if (currency === 'ZAR') return 'South African rand';
+  if (currency) return new Intl.DisplayNames('en', { type: 'currency' }).of(currency) ?? currency;
+  return measureUnits[unit] ?? unit.replaceAll('_', ' ');
+}
+
 export function formatReportMeasure(measure: ReportMeasure) {
   if (measure.suppressed) return 'Suppressed';
-  if (measure.numerator == null) return '—';
+  if (measure.numerator == null) return 'Unavailable';
+  const currency = currencyMinorUnit.exec(measure.unit)?.[1];
+  const integer = /^-?\d+$/.test(measure.numerator);
+  if (currency) return integer ? formatCurrencyAmount(BigInt(measure.numerator), currency) : 'Unavailable';
+
   const format = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
-  if (!measure.unit.includes('/')) {
-    const amount = /^-?\d+$/.test(measure.numerator) ? BigInt(measure.numerator) : Number(measure.numerator);
-    return format.format(amount);
+  const numerator = Number(measure.numerator);
+  if (measure.unit.includes('/')) {
+    const denominator = Number(measure.denominator);
+    return denominator > 0 && Number.isFinite(numerator) ? format.format(numerator / denominator) : 'Unavailable';
   }
-  const denominator = Number(measure.denominator);
-  return denominator ? format.format(Number(measure.numerator) / denominator) : '—';
+  if (integer) return format.format(BigInt(measure.numerator));
+  return Number.isFinite(numerator) ? format.format(numerator) : 'Unavailable';
+}
+
+type FinanceSlot = ApiResult<'get', '/finance/queue'>['slots'][number];
+
+export function operationSlotOutcomes(caseId: string, register: RegisterOutcomeEntry[] | undefined, slots: FinanceSlot[]) {
+  // Finance-only users see the confirmed moves for the case, without the register's clinical details.
+  const linkedMoves = register?.map((entry) => entry.moveId);
+  return slots.filter((slot) => slot.caseId === caseId && (!linkedMoves || linkedMoves.includes(slot.moveId)));
 }

@@ -32,12 +32,31 @@ test('correcting a former slot references the current origin revision and move v
   deepEqual(calls, [['/moves/{move}/slot-dispositions', { path: { move: id }, body: { disposition: 'idle', sourceObservationId: evidence, endpointKind: 'origin', previousRevisionId: id }, version: 6 }]]);
 });
 
-test('report formatting honours suppression and distinguishes rates from totals', () => {
+test('report values preserve suppression, missing data and actual zero', () => {
   equal(formatReportMeasure({ suppressed: true, unit: 'operations/session', numerator: '123', denominator: '4' }), 'Suppressed');
   equal(formatReportMeasure({ suppressed: false, unit: 'operations/session', numerator: '23', denominator: '4' }), '5.75');
-  equal(formatReportMeasure({ suppressed: false, unit: 'ZAR minor', numerator: '12345', denominator: '4' }), '12,345');
-  equal(formatReportMeasure({ suppressed: false, unit: 'ZAR minor', numerator: '9007199254740993', denominator: '4' }), '9,007,199,254,740,993');
-  equal(formatReportMeasure({ suppressed: false, unit: 'operations/hour', numerator: '0', denominator: '0' }), '—');
+  equal(formatReportMeasure({ suppressed: false, unit: 'operations/hour', numerator: '0', denominator: '0' }), 'Unavailable');
+  equal(formatReportMeasure({ suppressed: false, unit: 'cases', numerator: null }), 'Unavailable');
+  equal(formatReportMeasure({ suppressed: false, unit: 'cases', numerator: '0' }), '0');
+});
+
+test('report money converts exact minor units to the named currency', () => {
+  equal(formatReportMeasure({ suppressed: false, unit: 'ZAR minor', numerator: '230125', denominator: '4' }), '2,301.25');
+  equal(formatReportMeasure({ suppressed: false, unit: 'ZAR minor', numerator: '-9007199254740993', denominator: '4' }), '−90,071,992,547,409.93');
+  equal(formatReportMeasure({ suppressed: false, unit: 'JPY minor', numerator: '125' }), '125');
+  equal(finance.reportMeasureUnit('ZAR minor'), 'South African rand');
+  equal(finance.reportMeasureUnit('source_records'), 'Source records');
+  equal(finance.reportMeasureUnit('move_endpoints'), 'Move endpoints');
+});
+
+test('ledger handoff lists only slot outcomes linked to the selected case and operation', () => {
+  const first = { moveId: id, caseId: id };
+  const second = { moveId: evidence, caseId: id };
+  const unrelated = { moveId: 'other', caseId: 'other' };
+  const selected = [{ operationRef: 'OP-1', moveId: evidence }];
+  deepEqual(finance.operationSlotOutcomes(id, selected, [first, unrelated, second]), [second]);
+  deepEqual(finance.operationSlotOutcomes(id, [{ operationRef: 'OP-2', moveId: null }], [first, unrelated, second]), []);
+  deepEqual(finance.operationSlotOutcomes(id, undefined, [first, unrelated, second]), [first, second]);
 });
 
 test('cohort pagination follows the API cursor', async () => {

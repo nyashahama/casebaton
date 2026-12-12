@@ -14,6 +14,7 @@ const kinds: Record<string, [TaskKind, string]> = {
   displacement_follow_up: ['followup', 'Follow up with released patient'],
   move_follow_up: ['followup', 'Follow up on move'],
   move_withdrawal_follow_up: ['followup', 'Follow up on withdrawn move'],
+  patient_contact_follow_up: ['followup', 'Review patient contact'],
   patient_follow_up: ['followup', 'Follow up with patient'],
   identity: ['identity', 'Resolve source identity'],
 };

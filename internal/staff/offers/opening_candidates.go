@@ -21,8 +21,9 @@ const reviewCandidates = "review_opening_candidates"
 var requirementName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 type candidatePolicy struct {
-	PriorityOrder []string               `json:"priorityOrder"`
-	Requirements  []candidateRequirement `json:"requirements"`
+	OfferWindowMinutes int                    `json:"-"`
+	PriorityOrder      []string               `json:"priorityOrder"`
+	Requirements       []candidateRequirement `json:"requirements"`
 }
 
 type candidateRequirement struct {
@@ -78,6 +79,8 @@ type openingCandidate struct {
 }
 
 type openingCandidates struct {
+	OfferWindowMinutes       int                `json:"offerWindowMinutes,omitempty"`
+	RequiredChecks           []string           `json:"requiredChecks"`
 	OpeningID                string             `json:"openingId"`
 	OpeningVersion           int64              `json:"openingVersion"`
 	PolicyID                 string             `json:"policyId"`
@@ -129,6 +132,13 @@ func ListOpeningCandidates(r *http.Request, tx *sql.Tx, a core.Actor) (core.Repl
 		return core.Reply{}, err
 	}
 	result.PolicyID = policyID
+	result.OfferWindowMinutes = policy.OfferWindowMinutes
+	result.RequiredChecks = []string{"funding"}
+	for _, check := range policy.Requirements {
+		if check.Kind != "funding" {
+			result.RequiredChecks = append(result.RequiredChecks, check.Kind)
+		}
+	}
 	if cursor.PolicyID != "" && cursor.PolicyID != result.PolicyID {
 		return core.Reply{}, core.Problem(http.StatusConflict, "candidate_context_changed")
 	}
@@ -178,13 +188,13 @@ func ListOpeningCandidates(r *http.Request, tx *sql.Tx, a core.Actor) (core.Repl
 
 func readCandidatePolicy(ctx context.Context, tx *sql.Tx, facilityID, id string) (string, candidatePolicy, error) {
 	var policyID string
-	var rules []byte
+	var rules, window []byte
 	err := tx.QueryRowContext(ctx, `
-		SELECT coalesce(p.id::text,''),coalesce(p.rules->'candidateReview','null'::jsonb)
+		SELECT coalesce(p.id::text,''),coalesce(p.rules->'candidateReview','null'::jsonb),p.rules->'offerWindowMinutes'
 		FROM opening o LEFT JOIN site_control sc ON sc.facility_id=o.facility_id
 		LEFT JOIN site_policy p ON (p.facility_id,p.id)=(sc.facility_id,sc.policy_id)
 		WHERE (o.facility_id,o.id)=($1,$2)
-	`, facilityID, id).Scan(&policyID, &rules)
+	`, facilityID, id).Scan(&policyID, &rules, &window)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", candidatePolicy{}, core.Problem(http.StatusNotFound, "not_found")
 	}
@@ -196,6 +206,11 @@ func readCandidatePolicy(ctx context.Context, tx *sql.Tx, facilityID, id string)
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&policy) != nil || !policy.valid() {
 		return "", candidatePolicy{}, core.Problem(http.StatusUnprocessableEntity, "candidate_policy_required")
+	}
+	// A missing offer window still permits screening. Creation requires a valid window.
+	var minutes int
+	if json.Unmarshal(window, &minutes) == nil && minutes >= 1 && minutes <= 1440 {
+		policy.OfferWindowMinutes = minutes
 	}
 	return policyID, policy, nil
 }

@@ -5,7 +5,7 @@
 // storage: see docs/design/10-security.md.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiError, readSession, signInRequest, signOutRequest, workspaceAPI, type LiveSession, type WorkspaceAPI } from './api';
-import { emptyState, loadWorkspace } from './live';
+import { emptyState, loadWorkspace, localMinute } from './live';
 import { loadOperations } from './operations';
 import { roleOf, roles, useRoute } from '../roles';
 import { deferPages, navigate, showPage, useAddress } from '../router';
@@ -18,6 +18,7 @@ import type {
 type Recipe = (draft: State, me: ReturnType<typeof person>) => void;
 
 const KEY = 'casebaton-workspace-v1';
+const wrongNumberHold = 'Wrong number reported. Check the contact details against the hospital record.';
 const clone = <T,>(value: T): T => structuredClone(value);
 
 export function findSlot(state: State, sessionId: string, start: number) {
@@ -42,7 +43,21 @@ function useDemoStore() {
   const [state, setState] = useState<State>(() => {
     try {
       const saved = sessionStorage.getItem(KEY);
-      if (saved) return JSON.parse(saved) as State;
+      if (saved) {
+        const state = JSON.parse(saved) as State;
+        // Preserve ledger amounts in older demo tabs, stored in whole rand.
+        for (const entry of state.register) {
+          if ('amount' in entry && typeof entry.amount === 'number') {
+            entry.amountMinor = entry.amount * 100;
+            delete entry.amount;
+          }
+        }
+        // Earlier demo sessions kept the attempt but omitted the contact hold.
+        for (const call of state.calls) {
+          if (call.attempts.at(-1)?.outcome === 'wrong_number') state.cases[call.caseId].contactHold ??= wrongNumberHold;
+        }
+        return state;
+      }
     } catch { /* fall through to the starting records */ }
     return initialState();
   });
@@ -96,6 +111,7 @@ function useDemoStore() {
 
       reset: () => {
         setState((prev) => initialState(prev.meId));
+        setToasts([]);
         toast('Records restored to Friday 14:08', 'info');
       },
 
@@ -127,7 +143,7 @@ function useDemoStore() {
           c.version += 1;
           resolve(d, t, me.name, `Verified ${form.ref} for ${form.from} – ${form.to}`);
           note(c, d.clock, me.name, `Funding verified · ${form.ref} · ${form.plan}`);
-        }, 'Funding verified. The task is closed and both evidence revisions are kept.'),
+        }, 'Funding verified. The task is closed.'),
 
       attest: (taskId: string, kind: ReqKind, form: { decision: 'attest' | 'route'; ref: string; note: string; tier?: 1 | 2 | 3 }) =>
         mutate(form.decision === 'attest' ? 'Recorded attestation' : 'Routed clinical question', taskId, (d, me) => {
@@ -159,9 +175,10 @@ function useDemoStore() {
             setReq(c, 'lens', { state: 'verified', summary: 'Specified lens in stock and reserved', verifier: me.name, at: d.clock, source: ref, validFor: c.slot ? dayLabel(c.slot.start) : '' });
             resolve(d, t, me.name, `Reserved · ${ref}`);
           } else if (outcome === 'arriving') {
-            setReq(c, 'lens', { state: 'blocked', summary: `On order · ETA ${eta}`, source: ref });
+            const arrival = eta ? `ETA ${eta}` : 'ETA pending';
+            setReq(c, 'lens', { state: 'blocked', summary: `On order · ${arrival}`, source: ref });
             t.state = 'awaiting_evidence';
-            t.history.push({ at: d.clock, who: me.name, what: `On order · ${ref} · ETA ${eta}` });
+            t.history.push({ at: d.clock, who: me.name, what: `On order · ${ref} · ${arrival}` });
           } else {
             setReq(c, 'lens', { state: 'blocked', summary: 'Specified lens unavailable for this date', source: ref });
             t.state = 'awaiting_evidence';
@@ -327,21 +344,23 @@ function useDemoStore() {
         mutate('Recorded patient contact', callId, (d, me) => {
           const call = d.calls.find((x) => x.id === callId)! as Call;
           call.attempts.push({ at: d.clock, by: me.name, outcome });
+          if (outcome === 'wrong_number') d.cases[call.caseId].contactHold = wrongNumberHold;
           if (outcome === 'no_answer') { call.state = 'retry'; call.due = d.clock + 60; }
           else if (outcome === 'reached_time') { call.state = 'retry'; call.due = d.clock + 120; }
           else call.state = 'done';
           note(d.cases[call.caseId], d.clock, me.name, `Call: ${outcomeText[outcome]}`);
         }, outcome === 'no_answer' ? 'No answer. Another attempt is due in an hour.' : outcome === 'wrong_number' ? 'Recorded. A contact hold now applies until the number is verified.' : 'Call recorded.', outcome === 'reached_accepted' ? 'ok' : 'info'),
 
-      resolveException: (id: string, how: 'matched' | 'rejected') =>
+      resolveException: (id: string, how: 'matched' | 'rejected', confirmation?: string) =>
         mutate(how === 'matched' ? 'Matched import row' : 'Rejected import row', id, (d, me) => {
           const e = d.exceptions.find((x) => x.id === id)!;
           e.state = how;
+          if (how === 'matched') e.confirmation = confirmation?.trim();
           if (d.exceptions.every((x) => x.state !== 'open')) {
             const t = d.tasks.find((x) => x.kind === 'identity' && x.state !== 'resolved');
             if (t) resolve(d, t, me.name, 'All rows resolved');
           }
-        }, how === 'matched' ? 'Row matched to the case. The reason is in the audit log.' : 'Row rejected. It won’t appear on the published list.'),
+        }, how === 'matched' ? 'Row matched. Your confirmation is in Resolved today.' : 'Row rejected. It won’t appear on the published list.'),
 
       publishList: (sessionId: string, rows: number) =>
         mutate('Published hospital list', sessionId, (d) => {
@@ -360,22 +379,22 @@ function useDemoStore() {
         mutate(decision === 'accepted' ? 'Accepted priority override' : 'Queried priority override', id, (d, me) => {
           const o = d.overrides.find((x) => x.id === id)!;
           o.state = decision;
-          o.reviewNote = `${text} — ${me.name}`;
-        }, decision === 'accepted' ? 'Override accepted.' : 'Query sent to the clerk who made the offer.', decision === 'accepted' ? 'ok' : 'info'),
+          o.reviewNote = text ? `${text} — ${me.name}` : `Accepted by ${me.name}`;
+        }, decision === 'accepted' ? 'Override accepted.' : 'Query recorded for the clerk who made the offer.', decision === 'accepted' ? 'ok' : 'info'),
 
       setDuty: (id: string, staffId: string) =>
         mutate('Assigned duty', id, (d) => {
           const row = d.duty.find((x) => x.id === id)!;
           row.staff = staffId;
-        }, `Duty assigned to ${person(staffId).name}. They accept it on sign-in.`),
+        }, `Duty assigned to ${person(staffId).name}.`),
 
       setHandover: (text: string) =>
         mutate('Updated handover note', 'Theatre 2', (d) => { d.handover = text; }, 'Handover note saved for the next shift.'),
 
-      linkLedger: (id: string, ref: string, amount: number) =>
+      linkLedger: (id: string, ref: string, amountMinor: number) =>
         mutate('Linked ledger entry', id, (d) => {
           const r = d.register.find((x) => x.id === id)!;
-          r.ledgerRef = ref; r.amount = amount; r.finance = 'linked';
+          r.ledgerRef = ref; r.amountMinor = amountMinor; r.finance = 'linked';
         }, 'Ledger entry linked to the episode.'),
 
       reconcile: (id: string) =>
@@ -388,7 +407,7 @@ function useDemoStore() {
         mutate('Raised finance query', id, (d) => {
           const r = d.register.find((x) => x.id === id)!;
           r.finance = 'query'; r.note = text;
-        }, 'Query raised with the facility’s accounts team.', 'info'),
+        }, 'Query recorded for follow-up.', 'info'),
 
       setDisposition: (id: string, state: 'refilled' | 'returned' | 'unused', text: string) =>
         mutate('Recorded slot disposition', id, (d) => {
@@ -404,12 +423,12 @@ function useDemoStore() {
       setMemberStatus: (staffId: string, status: Member['status']) =>
         mutate(status === 'suspended' ? 'Suspended member' : 'Restored member', staffId, (d) => {
           d.members.find((m) => m.staffId === staffId)!.status = status;
-        }, status === 'suspended' ? 'Suspended. Their sessions end now.' : 'Access restored.', status === 'suspended' ? 'warn' : 'ok'),
+        }, status === 'suspended' ? 'Member marked as suspended.' : 'Member marked as active.', status === 'suspended' ? 'warn' : 'ok'),
 
       invite: (name: string, role: Role, title: string) =>
         mutate('Invited member', name, (d) => {
-          d.members.push({ staffId: `inv-${d.members.length}`, name, title, role, grants: ['view_case'], mfa: false, status: 'invited', lastActive: `Invite sent ${time(d.clock)}` });
-        }, `Invitation sent to ${name}. Access starts after identity and MFA are verified.`),
+          d.members.push({ staffId: `inv-${d.members.length}`, name, title, role, grants: ['view_case'], mfa: false, status: 'invited', lastActive: `Invited ${time(d.clock)}` });
+        }, `Demo invitation created for ${name}.`),
     };
   }, [mutate, toast]);
 
@@ -429,6 +448,8 @@ type Store = ReturnType<typeof useDemoStore> & {
     loadError?: string;
     /** The next page is loading while the current one stays on screen. */
     navigating: boolean;
+    refreshedAt?: number;
+    refreshing: boolean;
     retry(): void;
     signIn(username: string, password: string): Promise<void>;
     signOut(): Promise<void>;
@@ -437,6 +458,8 @@ type Store = ReturnType<typeof useDemoStore> & {
 
 // Keep the current page on screen until the next address has loaded. Called once, before render.
 if (__LIVE_WORKSPACE__) deferPages();
+
+type Snapshot = { path: string; session: LiveSession; state: State; checked: number; revision: number };
 
 function useLiveStore(): Store {
   // Load the address in the browser bar. The page on screen moves to it once its records arrive.
@@ -449,7 +472,26 @@ function useLiveStore(): Store {
   const [ended, setEnded] = useState(false);
   const [error, setError] = useState<string>();
   const [loadError, setLoadError] = useState<string>();
-  const [loaded, setLoaded] = useState<{ path: string; state: State }>();
+  const [loaded, setLoaded] = useState<Snapshot>();
+  // Keep the facility clock moving independently of network or session checks.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!session) return;
+    let timer: number;
+    const tick = () => {
+      const current = Date.now();
+      setNow(current);
+      let delay = 60_000 - current % 60_000;
+      const queue = loaded?.state.operations;
+      for (const item of [...queue?.offers ?? [], ...queue?.openings ?? []]) {
+        const remaining = Date.parse('expiresAt' in item ? item.expiresAt : item.usableUntil) - current;
+        if (remaining > 0) delay = Math.min(delay, remaining);
+      }
+      timer = window.setTimeout(tick, delay);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [session, loaded]);
   const [revision, setRevision] = useState(0);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(0);
@@ -460,7 +502,10 @@ function useLiveStore(): Store {
     window.setTimeout(() => setToasts((items) => items.filter((item) => item.id !== id)), 6000);
   }, []);
   const refresh = useCallback(() => setRevision((current) => current + 1), []);
+  const sessionRead = useRef(0);
   const clear = useCallback(() => {
+    sessionRead.current++;
+    setLoadError(undefined);
     setSession(undefined);
     setLoaded(undefined);
     setToasts([]);
@@ -468,8 +513,10 @@ function useLiveStore(): Store {
   // Whether this tab had a session, so a later 401 reads as an ended session, not a first visit.
   const hadSession = useRef(false);
   const recoverSession = useCallback(async () => {
+    const attempt = ++sessionRead.current;
     try {
       const next = await readSession();
+      if (sessionRead.current !== attempt) return;
       setSignInUrl(next.signInUrl);
       setSession((previous) => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
       hadSession.current = true;
@@ -477,6 +524,7 @@ function useLiveStore(): Store {
       setError(undefined);
       return next;
     } catch (failure) {
+      if (sessionRead.current !== attempt) return;
       clear();
       if (failure instanceof ApiError && failure.status === 401) {
         if (hadSession.current) setEnded(true);
@@ -495,10 +543,34 @@ function useLiveStore(): Store {
 
   useEffect(() => {
     void recoverSession();
-    const onFocus = () => { void recoverSession().then((next) => { if (next) refresh(); }); };
+    const onFocus = () => {
+      if (!document.hidden) void recoverSession().then((next) => { if (next) refresh(); });
+    };
+    const onRestore = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      // An intervening tab may have ended or replaced the cached session.
+      clear();
+      setPending(true);
+      void recoverSession();
+    };
     window.addEventListener('focus', onFocus);
-    return () => window.removeEventListener('focus', onFocus);
-  }, [recoverSession, refresh]);
+    window.addEventListener('pageshow', onRestore);
+    document.addEventListener('visibilitychange', onFocus);
+    return () => {
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pageshow', onRestore);
+      document.removeEventListener('visibilitychange', onFocus);
+    };
+  }, [clear, recoverSession, refresh]);
+
+  useEffect(() => {
+    if (!session) return;
+    // Revalidate access without replacing drafts or marking the queues as refreshed.
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void recoverSession();
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, [session, recoverSession]);
 
   useEffect(() => {
     // Nothing to load: sign-in, a signed-out address or a workspace this person doesn't hold.
@@ -512,7 +584,9 @@ function useLiveStore(): Store {
       ([state, operations]) => {
         if (!current) return;
         setLoadError(undefined);
-        setLoaded({ path, state: { ...state, ...operations } });
+        const checked = Date.now();
+        setNow(checked);
+        setLoaded({ path, state: { ...state, ...operations }, checked, revision, session: api.session });
         showPage();
       },
       (failure: unknown) => {
@@ -528,10 +602,13 @@ function useLiveStore(): Store {
   // The page and its records switch in two updates that can render in either order. Keep the
   // records that last matched the page on screen, so a page never renders another page's records
   // and never falls back to empty in between.
-  const onScreen = useRef<{ path: string; state: State }>(undefined);
-  if (loaded?.path === shown && loaded.state.meId === session?.staffId) onScreen.current = loaded;
-  if (!session) onScreen.current = undefined;
-  const state = onScreen.current?.path === shown ? onScreen.current.state : emptyState();
+  const onScreen = useRef<Snapshot>(undefined);
+  if (loaded?.path === shown && loaded.session === session) onScreen.current = loaded;
+  if (onScreen.current?.session !== session || loadError) onScreen.current = undefined;
+  const snapshot = onScreen.current?.path === shown ? onScreen.current : undefined;
+  const state = useMemo(() => snapshot
+    ? { ...snapshot.state, instant: now, clock: localMinute(new Date(now).toISOString(), snapshot.session.timeZone) }
+    : emptyState(), [snapshot, now]);
   const unavailable = () => toast('This action is unavailable in the staff service.', 'warn');
   const act: Store['act'] = {
     signIn: unavailable, reset: unavailable, setTaskState: unavailable, reassign: unavailable,
@@ -550,6 +627,7 @@ function useLiveStore(): Store {
     role: role ?? session?.roles[0] ?? 'clerk', title: role ? roles[role].label : '',
   };
   return { state, act, me, toasts, api, live: {
+    refreshedAt: snapshot?.checked, refreshing: !!snapshot && snapshot.revision !== revision,
     session, signInUrl, pending, ended, error, loadError, navigating: path !== shown, retry: () => session ? refresh() : void recoverSession(),
     async signIn(username, password) {
       await signInRequest({ username, password });
