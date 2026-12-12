@@ -26,6 +26,10 @@ type ImportReply struct {
 type ImportBatch struct {
 	ImportID          string         `json:"importId"`
 	Session           string         `json:"sessionId"`
+	SessionUUID       string         `json:"sessionUuid"`
+	SourceID          string         `json:"sourceId"`
+	VisibleRows       *int           `json:"visibleRows,omitempty"`
+	ReleasedRows      *int           `json:"releasedRows,omitempty"`
 	SubmittedRevision int64          `json:"submittedRevision"`
 	State             string         `json:"state"`
 	PublishedRevision *int64         `json:"publishedRevision"`
@@ -215,13 +219,21 @@ func ImportStatus(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, error)
 	var code, field sql.NullString
 	var record sql.NullInt32
 	err = tx.QueryRowContext(ctx, `
-		SELECT i.id,s.session_ref,i.revision,i.state,p.revision,i.problem_code,i.problem_record,i.problem_field
+		SELECT i.id,s.session_ref,s.id,i.source_id,i.revision,i.state,p.revision,i.problem_code,i.problem_record,i.problem_field,
+		       summary.visible,summary.released
 		FROM roster_import i
 		JOIN theatre_session s ON (s.facility_id,s.id) = (i.facility_id,i.session_id)
 		LEFT JOIN roster_import p ON (p.facility_id,p.id) = (s.facility_id,s.published_import_id)
+		LEFT JOIN LATERAL (
+			SELECT count(*) AS visible,count(*) FILTER (WHERE o.disposition IN ('cancelled','deferred')) AS released
+			FROM booking_observation o JOIN booking b ON (b.facility_id,b.id)=(o.facility_id,o.booking_id)
+			WHERE (o.facility_id,o.import_id)=(i.facility_id,i.id)
+			  AND staff_allowed($3,'view_case','case',b.case_id)
+		) summary ON i.state='published'
 		WHERE (i.facility_id,i.id) = ($1,$2)
-	`, a.FacilityID, importID).Scan(&result.ImportID, &result.Session, &result.SubmittedRevision,
-		&result.State, &result.PublishedRevision, &code, &record, &field)
+	`, a.FacilityID, importID, a.StaffID).Scan(&result.ImportID, &result.Session, &result.SessionUUID, &result.SourceID,
+		&result.SubmittedRevision, &result.State, &result.PublishedRevision, &code, &record, &field,
+		&result.VisibleRows, &result.ReleasedRows)
 	if err != nil {
 		return core.Reply{}, err
 	}

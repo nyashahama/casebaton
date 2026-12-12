@@ -5,6 +5,7 @@ import { Link } from '../router';
 import { dueLabel, dueTone, when, ago } from '../data/time';
 import type { Case, CaseEvent, ReqKind, ReqState, TaskState, Tone } from '../data/types';
 import { useStore } from '../data/store';
+import { pendingChange } from '../data/operations';
 import { useBase } from '../roles';
 
 export { Dot, Pill, Icon };
@@ -24,8 +25,8 @@ export function TableWrap({ children }: { children: ReactNode }) {
       const headers = [...wrap.querySelectorAll('thead th')].map((th) => th.textContent?.trim() ?? '');
       wrap.querySelectorAll('tbody tr').forEach((row) => {
         [...row.children].forEach((cell, i) => {
-          // A cell spanning columns, such as an empty-state row, takes no single header.
-          if ((cell as HTMLTableCellElement).colSpan > 1) return;
+          // Empty states and button groups use the full width on a phone.
+          if ((cell as HTMLTableCellElement).colSpan > 1 || cell.classList.contains('cell-actions')) return;
           if (headers[i] && cell.getAttribute('data-label') !== headers[i]) cell.setAttribute('data-label', headers[i]);
         });
       });
@@ -43,7 +44,7 @@ export function TableWrap({ children }: { children: ReactNode }) {
 export function PageHead({ title, sub, aside, back }: { title: ReactNode; sub?: ReactNode; aside?: ReactNode; back?: { to: string; label: string } }) {
   return (
     <header className="ph">
-      {back && <Link to={back.to} className="ph-back"><Icon name="back" size={13} />{back.label}</Link>}
+      {back && <Link to={back.to} back className="ph-back"><Icon name="back" size={13} />{back.label}</Link>}
       <div className="ph-row">
         <div className="ph-text">
           <h1 className="ph-title">{title}</h1>
@@ -60,7 +61,7 @@ export function Section({ title, note, aside, children, className = '' }: { titl
   return (
     <section className={`sec ${className}`} aria-labelledby={id}>
       <div className="sec-head">
-        <h2 id={id} className="sec-title">{title}{note && <span>{note}</span>}</h2>
+        <h2 id={id} className="sec-title">{title}{note && <span className="sec-note">{note}</span>}</h2>
         {aside}
       </div>
       {children}
@@ -68,7 +69,12 @@ export function Section({ title, note, aside, children, className = '' }: { titl
   );
 }
 
-export function Stats({ items }: { items: { label: string; value: ReactNode; note?: ReactNode; tone?: Tone; to?: string }[] }) {
+type Stat = {
+  label: string; value: ReactNode; note?: ReactNode; tone?: Tone; to?: string;
+  onSelect?: () => void; active?: boolean;
+};
+
+export function Stats({ items }: { items: Stat[] }) {
   return (
     <div className="stats">
       {items.map((s) => {
@@ -79,6 +85,8 @@ export function Stats({ items }: { items: { label: string; value: ReactNode; not
             {s.note && <span className="stat-note">{s.note}</span>}
           </>
         );
+        if (s.onSelect) return <button type="button" key={s.label} className="stat is-link" onClick={s.onSelect}
+          aria-pressed={s.active} data-tone={s.tone}>{body}<Icon name={s.active ? 'check' : 'chevron'} size={15} /></button>;
         return s.to ? <Link key={s.label} to={s.to} className="stat is-link">{body}</Link> : <div key={s.label} className="stat">{body}</div>;
       })}
     </div>
@@ -89,7 +97,7 @@ export function Card({ children, className = '', pad = true }: { children: React
   return <div className={`card ${pad ? 'card-pad' : ''} ${className}`}>{children}</div>;
 }
 
-export function Empty({ icon = 'check', title, children }: { icon?: IconName; title: string; children?: ReactNode }) {
+export function Empty({ icon = 'inbox', title, children }: { icon?: IconName; title: string; children?: ReactNode }) {
   return (
     <div className="empty">
       <span className="empty-icon"><Icon name={icon} size={16} /></span>
@@ -97,6 +105,16 @@ export function Empty({ icon = 'check', title, children }: { icon?: IconName; ti
       {children && <p className="empty-body">{children}</p>}
     </div>
   );
+}
+
+export function UnavailablePage({ title, icon = 'search', children }: { title: string; icon?: IconName; children?: ReactNode }) {
+  const base = useBase();
+  return <div className="empty unavailable-page">
+    <span className="empty-icon"><Icon name={icon} size={18} /></span>
+    <h1>{title}</h1>
+    <p className="empty-body">{children ?? 'Check the link or return to your workspace to find the latest records.'}</p>
+    <Link className="b b-secondary" to={base}><Icon name="back" size={15} />Back to workspace</Link>
+  </div>;
 }
 
 export function Notice({ tone = 'info', icon, children, action }: { tone?: Tone; icon?: IconName; children: ReactNode; action?: ReactNode }) {
@@ -126,11 +144,27 @@ export function LinkBtn({ to, variant = 'secondary', size = 'md', icon, children
   return <Link to={to} className={`b b-${variant} b-${size}`}>{icon && <Icon name={icon} size={13} />}{children}</Link>;
 }
 
-export function Segmented<T extends string>({ value, options, onChange, label }: { value: T; options: { value: T; label: string; count?: number }[]; onChange: (v: T) => void; label: string }) {
+export function Segmented<T extends string>({ value, options, onChange, label, className = 'seg' }: {
+  value: T; options: { value: T; label: ReactNode; name?: string; count?: number }[];
+  onChange: (v: T) => void; label: string; className?: string;
+}) {
   return (
-    <div className="seg" role="radiogroup" aria-label={label}>
-      {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? 'is-on' : ''} onClick={() => onChange(o.value)}>
+    <div className={className} role="radiogroup" aria-label={label} onKeyDown={event => {
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const delta = event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : 0;
+      if (!delta && event.key !== 'Home' && event.key !== 'End') return;
+      const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')];
+      const index = buttons.indexOf(event.target as HTMLButtonElement);
+      if (index === -1) return;
+      event.preventDefault();
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : (index + delta + buttons.length) % buttons.length;
+      buttons[next].click();
+      buttons[next].focus({ preventScroll: true });
+    }}>
+      {options.map((o, i) => (
+        <button key={o.value} type="button" role="radio" aria-label={o.name} aria-checked={value === o.value}
+          tabIndex={value === o.value || (!i && !options.some(item => item.value === value)) ? 0 : -1}
+          className={value === o.value ? 'is-on' : ''} onClick={() => onChange(o.value)}>
           {o.label}{o.count !== undefined && <em className="num">{o.count}</em>}
         </button>
       ))}
@@ -148,9 +182,15 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   );
 }
 
-export function Choice<T extends string>({ name, value, options, onChange }: { name: string; value: T | ''; options: { value: T; label: string; note?: string; tone?: Tone }[]; onChange: (v: T) => void }) {
+export function Choice<T extends string>({ name, label, value, options, onChange }: {
+  name: string;
+  label: string;
+  value: T | '';
+  options: { value: T; label: string; note?: string; tone?: Tone }[];
+  onChange: (v: T) => void;
+}) {
   return (
-    <div className="choices" role="radiogroup">
+    <div className="choices" role="radiogroup" aria-label={label}>
       {options.map((o) => (
         <label key={o.value} className={`choice ${value === o.value ? 'is-on' : ''}`}>
           <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} />
@@ -213,7 +253,7 @@ export function Due({ due }: { due: number }) {
 export function CaseRef({ c, link = true, masked }: { c: Case; link?: boolean; masked?: boolean }) {
   const base = useBase();
   const text = <><span className="ref">{c.label ?? c.id}</span>{!masked && c.initials && <> · {c.initials}</>}</>;
-  return link ? <Link to={`${base}/cases/${c.id}`} className="caseref">{text}</Link> : <span className="caseref">{text}</span>;
+  return link ? <Link rememberOrigin to={`${base}/cases/${c.id}`} className="caseref">{text}</Link> : <span className="caseref">{text}</span>;
 }
 
 const reqLabel: Record<ReqKind, string> = { clinical: 'Clinical', anaesthesia: 'Anaesthesia', funding: 'Funding', lens: 'Lens', team: 'Team', patient: 'Patient' };
@@ -224,9 +264,14 @@ export const reqStateTone = (s: ReqState) => reqTone[s];
 export const reqStateWord = (s: ReqState) => reqWord[s];
 
 export function Readiness({ c, only }: { c: Case; only?: ReqKind[] }) {
-  const open = c.requirements.filter((r) => r.state !== 'verified' && (!only || only.includes(r.kind)));
+  const { state } = useStore();
+  if (!only && c.contactHold) return <Pill tone="warn"><Icon name="lock" size={12} />Contact on hold</Pill>;
+  if (!only && pendingChange(state, c.id)) return <Pill tone="warn"><Icon name="lock" size={12} />Move pending</Pill>;
+  const relevant = only ? c.requirements.filter(r => only.includes(r.kind)) : c.requirements;
+  if (!relevant.length) return <span className="muted small">Status unavailable</span>;
+  const open = relevant.filter(r => r.state !== 'verified');
   if (c.label && !only) return <span className="muted small">{c.requirements.length ? `Funding: ${reqStateWord(c.requirements[0].state)}` : "Readiness unavailable"}</span>;
-  if (open.length === 0) return <span className="ready-all"><Icon name="check" size={12} />All verified</span>;
+  if (open.length === 0) return <span className="ready-all"><Icon name="check" size={12} />{only?.length === 1 ? reqLabel[only[0]] : 'All'} verified</span>;
   return (
     <span className="ready-chips">
       {open.map((r) => (

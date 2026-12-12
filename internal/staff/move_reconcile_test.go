@@ -86,6 +86,12 @@ func TestOpeningMoveReadbackKeepsClaimsUntilBothEndsAreKnown(t *testing.T) {
 	if detail["followUpTaskId"] != unknown["followUpTaskId"] || detail["nextReviewAt"] == nil {
 		t.Fatalf("review must be visible after reopening the move: %v", detail)
 	}
+	t.Run("missing readback remains missing", func(t *testing.T) {
+		readback, ok := detail["reconciliation"].(map[string]any)
+		if !ok || readback["verifiedAt"] == nil || readback["origin"] != nil || readback["destination"] != nil {
+			t.Errorf("unknown readback must not be filled in from the previous booking: %v", detail)
+		}
+	})
 	assertMoveClaims(t, admin, 1, 4)
 	body := readbackBody(t, admin, "not_applied", "booked", "vacant", 71, 0)
 	booker("POST", path, body, "\"2\"", "stale-version", 412)
@@ -124,6 +130,23 @@ func TestOpeningMoveConfirmationUsesThePublishedBookings(t *testing.T) {
 	result := booker("POST", path, body, "\"2\"", "confirmed", 201)
 	if result["state"] != "confirmed" {
 		t.Fatalf("confirmation: %v", result)
+	}
+	detail = booker("GET", strings.TrimSuffix(path, "/reconciliations"), "", "", "", 200)
+	readback, ok := detail["reconciliation"].(map[string]any)
+	if !ok || readback["verifiedAt"] == nil {
+		t.Fatalf("reopened move must show when the readback was saved: %v", detail)
+	}
+	for _, end := range []struct{ name, before, after string }{
+		{"origin", "booked", "released"},
+		{"destination", "vacant", "booked"},
+	} {
+		prior, _ := detail[end.name].(map[string]any)
+		current, _ := readback[end.name].(map[string]any)
+		if prior["disposition"] != end.before || prior["observedAt"] == nil ||
+			current["disposition"] != end.after || current["observedAt"] == nil ||
+			prior["observedAt"] == current["observedAt"] {
+			t.Errorf("expected separate prior and current hospital evidence for %s: %v / %v", end.name, prior, current)
+		}
 	}
 	assertMoveClaims(t, admin, 0, 0)
 	var openingState string

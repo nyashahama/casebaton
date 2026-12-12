@@ -1123,8 +1123,10 @@ paths:
     get:
       tags: [offers]
       operationId: listOffers
-      summary: List open offers ordered by earliest expiry first (UC11)
+      summary: List open offers, accepted handoffs or responses for one opening (UC11)
       parameters:
+        - { name: state, in: query, schema: { type: string, enum: [handoff, history] }, description: 'Omit for open offers. Handoff lists accepted offers still held. History requires openingId.' }
+        - { name: openingId, in: query, schema: { $ref: '#/components/schemas/UUID' }, description: 'Only for history.' }
         - { $ref: '#/components/parameters/Facility' }
         - { $ref: '#/components/parameters/Limit' }
         - { $ref: '#/components/parameters/Cursor' }
@@ -2658,7 +2660,7 @@ components:
     GetImportStatusResponse:
       type: object
       additionalProperties: false
-      required: [importId, problem, publishedRevision, sessionId, state, submittedRevision]
+      required: [importId, problem, publishedRevision, sessionId, sessionUuid, sourceId, state, submittedRevision]
       properties:
         importId: {type: string}
         problem:
@@ -2670,7 +2672,11 @@ components:
             field: {type: string}
             record: {type: integer}
         publishedRevision: {type: [integer, 'null']}
-        sessionId: {type: string}
+        sessionId: {type: string, description: Hospital session reference from the manifest}
+        sessionUuid: {type: string, format: uuid}
+        sourceId: {type: string, format: uuid}
+        visibleRows: {type: integer, minimum: 0}
+        releasedRows: {type: integer, minimum: 0}
         state: {type: string, enum: [received, published, rejected]}
         submittedRevision: {type: integer}
     ListSourcesResponse:
@@ -2774,10 +2780,12 @@ components:
     GetIntakeOptionsResponse:
       type: object
       additionalProperties: false
-      required: [activeEpochId, canRegisterCase, canRegisterSession, practices, roomRefs, sourceId, surgeonRefs]
+      required: [activeEpochId, canRegisterCase, canRegisterSession, canRecordWaiting, canRegisterBooking, practices, roomRefs, sourceId, surgeonRefs]
       properties:
         activeEpochId: {type: [string, 'null']}
         canRegisterCase: {type: boolean}
+        canRecordWaiting: {type: boolean}
+        canRegisterBooking: {type: boolean}
         canRegisterSession: {type: boolean}
         practices:
           type: array
@@ -3104,7 +3112,7 @@ components:
             type: object
             additionalProperties: false
             required: [bookingId, bookingObservationId, caseId, caseLabel, disposition, endsAt, followUpOwnerName, followUpState, followUpTaskId, observedAt,
-              openingState, sessionRef, startsAt]
+              openingId, openingState, sessionRef, startsAt]
             properties:
               bookingId: {type: string}
               bookingObservationId: {type: string}
@@ -3116,6 +3124,7 @@ components:
               followUpState: {type: [string, 'null']}
               followUpTaskId: {type: [string, 'null']}
               observedAt: {type: string}
+              openingId: {type: [string, 'null']}
               openingState: {type: [string, 'null']}
               sessionRef: {type: string}
               startsAt: {type: string}
@@ -3157,6 +3166,21 @@ components:
             additionalProperties: false
             required: [openingId, sessionId, startsAt, state, usableUntil, version]
             properties:
+              sessionRef: {type: string, description: Hospital session reference for candidate reviewers}
+              roomRef: {type: string, description: Hospital theatre reference for candidate reviewers}
+              waitingChecks:
+                type: array
+                description: Open requests for visible, opted-in cases. Only included for candidate reviewers.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [caseId, kind, ownerName, requestedAt, dueAt]
+                  properties:
+                    caseId: {type: string}
+                    kind: {type: string, enum: [funding, clinical, anaesthesia, resources]}
+                    ownerName: {type: string}
+                    requestedAt: {type: string, format: date-time}
+                    dueAt: {type: string, format: date-time}
               openingId: {type: string}
               sessionId: {type: string}
               startsAt: {type: string}
@@ -3202,8 +3226,10 @@ components:
     ListOpeningCandidatesResponse:
       type: object
       additionalProperties: false
-      required: [destinationObservationId, holdReason, items, nextCursor, offersEnabled, openingId, openingVersion, policyId, serviceDate, usableUntil]
+      required: [destinationObservationId, holdReason, items, nextCursor, offersEnabled, openingId, openingVersion, policyId, requiredChecks, serviceDate, usableUntil]
       properties:
+        offerWindowMinutes: {type: integer, minimum: 1, maximum: 1440}
+        requiredChecks: {type: array, items: {type: string}}
         destinationObservationId: {type: string}
         holdReason: {type: [string, 'null']}
         items:
@@ -3314,6 +3340,7 @@ components:
             properties:
               caseId: {type: string}
               expiresAt: {type: string}
+              respondedAt: {type: string, format: date-time}
               offerId: {type: string}
               openingId: {type: string}
               state: {type: string}
@@ -3410,11 +3437,16 @@ components:
               state: {type: string}
               version: {type: integer}
               work: {type: string}
+              origin: {$ref: '#/components/schemas/MovePriorEndpoint'}
+              destination: {$ref: '#/components/schemas/MovePriorDestination'}
+              ownerStaffId: {$ref: '#/components/schemas/UUID'}
+              instructionVerificationRequired: {type: boolean}
+              nextReviewAt: {$ref: '#/components/schemas/Instant'}
         nextCursor: {type: [string, 'null']}
     GetMoveDetailResponse:
       type: object
       additionalProperties: false
-      required: [caseId, createdAt, destination, moveId, offerId, operationKey, origin, state, version]
+      required: [caseId, createdAt, destination, instructionVerificationRequired, moveId, offerId, operationKey, origin, state, version]
       properties:
         bookingObservations:
           type: array
@@ -3432,34 +3464,58 @@ components:
               startsAt: {type: string}
         caseId: {type: string}
         createdAt: {type: string}
-        destination:
-          type: object
-          additionalProperties: false
-          required: [disposition, end, sessionRef, start]
-          properties:
-            disposition: {type: string}
-            end: {type: string}
-            sessionRef: {type: string}
-            start: {type: string}
+        destination: {$ref: '#/components/schemas/MovePriorDestination'}
         followUpTaskId: {type: string}
+        instructionVerificationRequired:
+          type: boolean
+          description: An issue request or possible handoff was recorded. Check the hospital record for the result.
         moveId: {type: string}
         nextReviewAt: {type: string}
         offerId: {type: string}
         operationKey: {type: string}
-        origin:
+        origin: {$ref: '#/components/schemas/MovePriorEndpoint'}
+        reconciliationId: {type: string}
+        reconciliation:
           type: object
           additionalProperties: false
-          required: [disposition]
+          required: [verifiedAt]
+          description: The current saved readback. Each endpoint is present only if the reviewer recorded it.
           properties:
-            disposition: {type: string}
-            end: {type: string}
-            sessionRef: {type: string}
-            start: {type: string}
-            waitingListRef: {type: string}
-        reconciliationId: {type: string}
+            verifiedAt: {$ref: '#/components/schemas/Instant'}
+            origin: {$ref: '#/components/schemas/SavedMoveReadbackEndpoint'}
+            destination: {$ref: '#/components/schemas/SavedMoveReadbackEndpoint'}
         state: {type: string}
         submittedAt: {type: string}
         version: {type: integer}
+    MovePriorEndpoint:
+      type: object
+      additionalProperties: false
+      required: [disposition, observedAt]
+      properties:
+        disposition: {type: string}
+        observedAt: {$ref: '#/components/schemas/Instant'}
+        end: {$ref: '#/components/schemas/Instant'}
+        sessionRef: {type: string}
+        start: {$ref: '#/components/schemas/Instant'}
+        waitingListRef: {type: string}
+    MovePriorDestination:
+      type: object
+      additionalProperties: false
+      required: [disposition, end, observedAt, sessionRef, start]
+      properties:
+        disposition: {type: string}
+        end: {$ref: '#/components/schemas/Instant'}
+        observedAt: {$ref: '#/components/schemas/Instant'}
+        sessionRef: {type: string}
+        start: {$ref: '#/components/schemas/Instant'}
+    SavedMoveReadbackEndpoint:
+      type: object
+      additionalProperties: false
+      required: [disposition, observedAt]
+      properties:
+        disposition: {type: string, enum: [booked, vacant, unavailable, released, waiting, placed]}
+        observedAt: {$ref: '#/components/schemas/Instant'}
+        noDuplicateBooking: {type: boolean}
     SubmitBookingMoveResponse:
       type: object
       additionalProperties: false
@@ -3689,6 +3745,19 @@ components:
           type: array
           items: {$ref: '#/components/schemas/OperativeRegisterRevision'}
           description: Present when the caller can review register outcomes for this case.
+        confirmedMoves:
+          type: array
+          description: Confirmed destination sessions for this case. Present when the caller can record register outcomes for the case.
+          items:
+            type: object
+            additionalProperties: false
+            required: [moveId, sessionId, sessionRef, startsAt, confirmedAt]
+            properties:
+              moveId: {$ref: '#/components/schemas/UUID'}
+              sessionId: {$ref: '#/components/schemas/UUID'}
+              sessionRef: {type: string}
+              startsAt: {$ref: '#/components/schemas/Instant'}
+              confirmedAt: {$ref: '#/components/schemas/Instant'}
         finance:
           type: array
           items: {$ref: '#/components/schemas/FinancePosting'}

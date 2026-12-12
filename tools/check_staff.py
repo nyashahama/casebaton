@@ -234,7 +234,8 @@ def main():
                 os.chmod(mail_dir, 0o700)
                 # Only the workspace rehearsal needs S11 to start and end during the run.
                 cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
-                prepare(cluster, workspace_timing=True)
+                # Give slower machines more time before the real booking cutoff.
+                prepare(cluster, workspace_minutes=int(os.environ.get("STAFF_TEST_MINUTES", "4")))
                 write_samples(cluster, workspace_files, 7)
                 with staff_process(cluster, workspace_accounts, journal=journal, mail_dir=mail_dir) as origin:
                     env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":str(workspace_files),"STAFF_MAIL":str(mail_dir),"CHROME_BIN":chrome}

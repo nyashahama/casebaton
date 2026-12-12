@@ -20,7 +20,14 @@ func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
 		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
 		VALUES (id(1),id(12),'issue_booking_instruction','hospital_booker','facility',id(13),now());
 	`)
-	submitted := openingTestCall(t, runtime, "booker")("POST", move+"/submit", moveChecks(t, admin), "\"1\"", "submit", 201)
+	booker := openingTestCall(t, runtime, "booker")
+	submitted := booker("POST", move+"/submit", moveChecks(t, admin), "\"1\"", "submit", 201)
+	t.Run("before issue", func(t *testing.T) {
+		detail := booker("GET", move, "", "", "", 200)
+		if detail["instructionVerificationRequired"] != false {
+			t.Errorf("the initial request should be available before any issue: %v", detail)
+		}
+	})
 
 	root := testBookingJournalDir(t)
 	if err := os.WriteFile(filepath.Join(root, "generation"), []byte("1\n"), 0600); err != nil {
@@ -57,6 +64,20 @@ func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
 	}
 	request(send, "lost-reply", true)
 	restarted := openBooker()
+	t.Run("after restart", func(t *testing.T) {
+		reply := restarted("GET", move, "", "", "", "")
+		var detail map[string]any
+		if err := json.Unmarshal(reply.Body.Bytes(), &detail); err != nil {
+			t.Fatal(err)
+		}
+		if reply.Code != 200 || detail["instructionVerificationRequired"] != true || detail["instruction"] != nil {
+			t.Errorf("a reopened move must only direct the booker to verify: %d %s", reply.Code, reply.Body)
+		}
+	})
+	queue := booker("GET", "/moves", "", "", "", 200)["items"].([]any)
+	if len(queue) != 1 || queue[0].(map[string]any)["instructionVerificationRequired"] != true {
+		t.Errorf("booking queue should direct this move to verification: %v", queue)
+	}
 	request(restarted, "lost-reply", false)
 	request(restarted, "new-key", false)
 	receipt := restarted("GET", "/command-receipt", "", "", "lost-reply", "issue_booking_instruction")
@@ -78,6 +99,27 @@ func TestOpeningMoveHandoffSurvivesLostReply(t *testing.T) {
 	if err != nil || handoffs != 1 || markers != 1 || claims != 4 || booking != fundingTestID(71) {
 		t.Fatalf("handoff/marker/claims %d/%d/%d booking %s: %v", handoffs, markers, claims, booking, err)
 	}
+}
+
+func TestOpeningMoveDetailAfterVerifyOnlyIssueReply(t *testing.T) {
+	admin, runtime := fundingTestDatabase(t)
+	move := preparedMove(t, admin, runtime)
+	fundingTestExec(t, admin, `
+		UPDATE site_control SET booking_mode='staff_mediated',booking_enabled=true WHERE facility_id=id(1);
+		INSERT INTO staff_grant (facility_id,staff_id,capability,role_code,scope_kind,granted_by,valid_from)
+		VALUES (id(1),id(12),'issue_booking_instruction','hospital_booker','facility',id(13),now());
+	`)
+	booker := openingTestCall(t, runtime, "booker")
+	booker("POST", move+"/submit", moveChecks(t, admin), `"1"`, "submit", 201)
+	reply := booker("POST", move+"/execution-instructions", "{}", `"2"`, "verify-only", 201)
+	if reply["instructionStatus"] != "verify_hospital_record" {
+		t.Fatalf("the missing journal should require verification: %v", reply)
+	}
+	detail := booker("GET", move, "", "", "", 200)
+	if detail["instructionVerificationRequired"] != true {
+		t.Fatalf("the saved verify-only result should survive reopening: %v", detail)
+	}
+	openingTestCall(t, runtime, "clerk")("GET", move, "", "", "", 403)
 }
 
 func TestBookingJournalPreservesAnOrphanMarker(t *testing.T) {

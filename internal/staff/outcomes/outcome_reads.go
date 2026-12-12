@@ -57,6 +57,20 @@ func GetCaseOutcomes(r *http.Request, tx *sql.Tx, a core.Actor) (core.Reply, err
 			return core.Reply{}, err
 		}
 		body["register"] = rows
+		var moves json.RawMessage
+		err = tx.QueryRowContext(ctx, `
+			SELECT coalesce(jsonb_agg(jsonb_build_object('moveId',m.id,'sessionId',s.id,'sessionRef',s.session_ref,
+			    'startsAt',lower(s.slot),'confirmedAt',r.verified_at) ORDER BY lower(s.slot),r.verified_at,m.id),'[]'::jsonb)
+			FROM booking_move m
+			JOIN move_reconciliation r ON (r.facility_id,r.id)=(m.facility_id,m.reconciliation_id)
+			JOIN booking_endpoint e ON (e.facility_id,e.id)=(r.facility_id,r.destination_endpoint_id)
+			JOIN theatre_session s ON (s.facility_id,s.id)=(e.facility_id,e.session_id)
+			WHERE (m.facility_id,m.case_id)=($1,$2) AND m.state='confirmed'
+		`, a.FacilityID, caseID).Scan(&moves)
+		if err != nil {
+			return core.Reply{}, err
+		}
+		body["confirmedMoves"] = moves
 	}
 	if canReviewFinance {
 		var rows json.RawMessage

@@ -26,12 +26,12 @@ export function LiveRecovery() {
   if (!api) return null;
   const pending = state?.reviews.filter((r) => !r.resolved) ?? [];
   return <>
-    <PageHead title="Recovery gate" sub="Reconcile external booking and patient-contact effect markers after a restore before resuming external effects."
+    <PageHead title="Recovery gate" sub="After a restore, check for booking changes and patient calls that may have happened before restarting this work."
       aside={state && <Pill tone={state.effectsFenced ? 'warn' : 'ok'}>{state.effectsFenced ? 'Effects fenced' : 'Effects open'}</Pill>} />
     {error && <Notice tone="risk">{error}</Notice>}
     {status && <Notice tone="ok" icon="check">{status}</Notice>}
     {!state && !error ? <p role="status">Loading recovery status…</p> : state && <>
-      <Card>
+      <Card className="quick-facts">
         <KV items={[
           ['Recovery generation', String(state.generation)],
           ['External effects', state.effectsFenced ? 'Fenced until reconciled and released' : 'Open'],
@@ -39,7 +39,7 @@ export function LiveRecovery() {
         ]} />
       </Card>
       {state.generation === 1 && !state.effectsFenced && (
-        <Notice tone="info">No restore recovery is active (generation 1). Recovery scan and release apply after a restore advances the generation.</Notice>
+        <Notice tone="info">No recovery is active. The scan and release steps appear after a restore.</Notice>
       )}
       {state.generation > 1 && state.effectsFenced && <>
         <Section title="1. Scan external effect journal" note="Finds markers written at or after the common restore point, or missing locally.">

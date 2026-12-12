@@ -15,12 +15,14 @@ const subscribe = (fn: () => void) => {
 
 const address = () => location.pathname + location.search;
 let page = address();
+let from: unknown = history.state?.from;
 let deferred = false;
 
 /** Show the page for the current address, scrolled to the top with focus on the content. */
 export function showPage() {
   if (page === address()) return;
   page = address();
+  from = history.state?.from;
   notify();
   window.scrollTo(0, 0);
   document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true });
@@ -37,10 +39,50 @@ const pagePath = () => page.split('?')[0];
 const follow = () => (deferred && location.pathname !== pagePath() ? notify() : showPage());
 window.addEventListener('popstate', follow);
 
-export function navigate(to: string) {
+// The active editor can defer a requested link or filter change until the user
+// chooses to continue. Browser history and server-led page changes remain authoritative.
+type NavigationGuard = (to: string, proceed: () => void) => void;
+let guard: NavigationGuard | undefined;
+export function guardNavigation(check: NavigationGuard) {
+  guard = check;
+  return () => { if (guard === check) guard = undefined; };
+}
+
+export function navigate(to: string, rememberOrigin = false) {
   if (to === address()) return;
-  history.pushState(null, '', to);
-  follow();
+  const proceed = () => {
+    history.pushState(rememberOrigin ? { from: page } : null, '', to);
+    follow();
+  };
+  if (guard) guard(to, proceed);
+  else proceed();
+}
+
+function origin() {
+  if (typeof from !== 'string') return;
+  return { to: from, path: from.split('?')[0] };
+}
+
+/** Used only to mark a workspace section as active. */
+export function originPath() {
+  return origin()?.path;
+}
+
+/** Only restore a same-workspace destination explicitly allowed by the detail view. */
+export function returnLink(allowed: Record<string, string>) {
+  const previous = origin();
+  if (previous && Object.hasOwn(allowed, previous.path)) return { to: previous.to, label: allowed[previous.path] };
+}
+
+/** Update an in-page selection without moving focus, scrolling or adding a history entry. */
+export function replaceSearch(search: URLSearchParams) {
+  if (page !== address()) return;
+  const query = search.toString();
+  const next = location.pathname + (query ? '?' + query : '');
+  if (next === page) return;
+  history.replaceState(history.state, '', next);
+  page = next;
+  notify();
 }
 
 const pageSearch = () => (page.includes('?') ? page.slice(page.indexOf('?')) : '');
@@ -52,12 +94,15 @@ export const useSearch = () => new URLSearchParams(useSyncExternalStore(subscrib
 /** The path in the address bar. While the next page loads it is ahead of usePath. */
 export const useAddress = () => useSyncExternalStore(subscribe, () => location.pathname, () => '/');
 
-export function Link({ to, onClick, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+export function Link({ to, onClick, rememberOrigin, back, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & {
+  to: string; rememberOrigin?: boolean; back?: boolean;
+}) {
   const go = (e: MouseEvent<HTMLAnchorElement>) => {
     onClick?.(e);
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
-    navigate(to);
+    if (back && history.state?.from === to && history.length > 1) history.back();
+    else navigate(to, rememberOrigin);
   };
   return <a href={to} onClick={go} {...rest} />;
 }

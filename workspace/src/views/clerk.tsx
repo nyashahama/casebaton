@@ -1,115 +1,38 @@
 import { useState } from 'react';
-import { HandoverCard } from './manager-live';
+import { CaseDirectory } from './CaseDirectory';
+import { Today } from './Today';
+import { shiftReturn } from '../roles';
 import { useStore, sessionOf, callOutcomeLabel } from '../data/store';
 import { person } from '../data/seed';
-import { ago, dayLabel, dayTime, greeting, longDay, time, when, count } from '../data/time';
-import type { Call, CallOutcome, Opening } from '../data/types';
-import { Link, navigate } from '../router';
-import { Btn, Card, CaseRef, Check, Choice, Due, Empty, Field, Icon, KV, Modal, Notice, PageHead, Pill, Readiness, Section, Stats, Dot, TableWrap } from '../ui/ui';
-import { OpeningPill, TaskRow, TaskSheet, byDue, isOpen, MoveRow } from './common';
-import type { Task } from '../data/types';
+import { pendingChange } from '../data/operations';
+import { ago, dayLabel, dayTime, longDay, time, when } from '../data/time';
+import type { Call, CallOutcome, Opening, State } from '../data/types';
+import { Link, replaceSearch, returnLink, useSearch } from '../router';
+import { Btn, Card, CaseRef, Check, Choice, Due, Empty, UnavailablePage, Field, Icon, KV, Modal, Notice, PageHead, Pill, Section, Segmented, Stats } from '../ui/ui';
+import { MovePill, MoveRow, OpeningPill } from './common';
 
-import { LiveOpenings, LiveOpeningDetail } from './operation-openings';
+import { lazyView } from './lazy-view';
 import { LiveCalls } from './operation-contact';
-import { LiveExceptions, LiveImportList } from './operation-source';
-import { LiveMoveRow } from './operation-moves';
 
-export const ClerkToday = () => useStore().api ? <LiveClerkToday /> : <DemoClerkToday />;
+const LiveOpenings = lazyView(() => import('./operation-openings').then(module => module.LiveOpenings));
+const LiveOpeningDetail = lazyView(() => import('./operation-openings').then(module => module.LiveOpeningDetail));
+const LiveExceptions = lazyView(() => import('./operation-source').then(module => module.LiveExceptions));
+const LiveImportList = lazyView(() => import('./operation-source').then(module => module.LiveImportList));
+
+export const ClerkToday = () => <Today role="clerk" />;
 export const Openings = () => useStore().api ? <LiveOpenings /> : <DemoOpenings />;
 export const OpeningDetail = ({ id }: { id: string }) => useStore().api ? <LiveOpeningDetail id={id} /> : <DemoOpeningDetail id={id} />;
 export const Calls = () => useStore().api ? <LiveCalls /> : <DemoCalls />;
 export const Exceptions = () => useStore().api ? <LiveExceptions /> : <DemoExceptions />;
 export const ImportList = () => useStore().api ? <LiveImportList /> : <DemoImportList />;
 
-function LiveClerkToday() {
-  const { state, me, api } = useStore();
-  const [selected, select] = useState<Task | null>(null);
-  const open = state.tasks.filter(isOpen).sort(byDue);
-  const { openings, offers, moves } = state.operations ?? {};
-  const booking = moves?.filter((move) => move.work === 'booking');
-  const calls = moves?.filter((move) => move.work === 'patient_contact');
-  return <>
-    <PageHead title={`Today · ${me.name}`} sub={longDay(state.clock)} />
-    <Stats items={[
-      { label: 'Openings', value: openings?.length ?? '—', to: '/clerk/openings' },
-      { label: 'Offers out', value: offers?.length ?? '—', to: '/clerk/openings' },
-      { label: 'Moves pending', value: booking?.length ?? '—', to: '/clerk/moves' },
-      { label: 'Calls due', value: calls?.length ?? '—', to: '/clerk/calls' },
-    ]} />
-    <div className="split">
-      <div className="split-main">
-        <Section title="Due first" aside={<Link to="/clerk/worklist" className="sec-link">Whole worklist<Icon name="chevron" size={12} /></Link>}>
-          {open.length ? <div className="rows">{open.slice(0, 6).map((task) =>
-            <TaskRow key={task.id} t={task} onOpen={() => select(task)} />,
-          )}</div> : <Empty title="No open tasks assigned" />}
-        </Section>
-        {!!booking?.length && <Section title="Moves waiting on the hospital">
-          <div className="rows">{booking.map((move) => <LiveMoveRow key={move.moveId} move={move} />)}</div>
-        </Section>}
-      </div>
-      <aside className="split-side">{api && <HandoverCard api={api} />}<Section title="Next calls">
-        {calls === undefined ? <Empty title="The contact queue is unavailable for this account" /> :
-          calls.length ? <div className="rows">{calls.slice(0, 3).map((move) =>
-            <Link className="row row-btn" key={move.moveId} to={`/clerk/calls?c=${move.moveId}`}>
-              <span className="row-main"><strong>{state.cases[move.caseId]?.label ?? move.caseId}</strong><small>Confirmed move</small></span>
-            </Link>,
-          )}</div> : <Empty title="No calls due" />}
-      </Section></aside>
-    </div>
-    <TaskSheet task={selected} onClose={() => select(null)} canManage />
-  </>;
-}
-
-/* ---------- Today ---------- */
-
-function DemoClerkToday() {
-  const { state, me } = useStore();
-  const [sel, setSel] = useState<Task | null>(null);
-  const open = state.tasks.filter(isOpen).sort(byDue);
-  const approved = state.openings.filter((o) => o.state === 'approved');
-  const offers = state.openings.flatMap((o) => o.offers.filter((x) => x.state === 'pending'));
-  const moves = state.moves.filter((m) => m.state !== 'confirmed' && m.state !== 'rejected');
-  const calls = state.calls.filter((c) => c.state !== 'done').sort((a, b) => a.due - b.due);
-  return (
-    <>
-      <PageHead title={`${greeting(state.clock)}, ${me.name.split(' ')[0]}.`} sub={<>{longDay(state.clock)} · Theatre 2 · {count(open.length, 'open task')}</>} />
-      <Stats items={[
-        { label: 'Openings', value: approved.length, note: approved[0] ? `${dayLabel(approved[0].start)} ${time(approved[0].start)} released` : 'None to offer', to: '/clerk/openings', tone: approved.length ? 'signal' : undefined },
-        { label: 'Offers out', value: offers.length, note: offers[0] ? `Expires ${time(offers[0].expires)}` : 'One at a time', to: '/clerk/openings' },
-        { label: 'Moves pending', value: moves.length, note: moves.some((m) => m.state === 'unknown') ? 'One reply missing' : 'Both places held', to: '/clerk/moves', tone: moves.some((m) => m.state === 'unknown') ? 'warn' : undefined },
-        { label: 'Calls due', value: calls.length, note: 'After verification', to: '/clerk/calls' },
-      ]} />
-      <div className="split">
-        <div className="split-main">
-          <Section title="Due first" aside={<Link to="/clerk/worklist" className="sec-link">Whole worklist<Icon name="chevron" size={12} /></Link>}>
-            <div className="rows">{open.slice(0, 6).map((t) => <TaskRow key={t.id} t={t} onOpen={() => setSel(t)} />)}</div>
-          </Section>
-          {moves.length > 0 && <Section title="Moves waiting on the hospital"><div className="rows">{moves.map((m) => <MoveRow key={m.id} m={m} />)}</div></Section>}
-        </div>
-        <aside className="split-side">
-          <Section title="Next calls">
-            {calls.length === 0 ? <Empty title="No calls due" /> : (
-              <div className="rows">
-                {calls.slice(0, 3).map((c) => (
-                  <Link key={c.id} to={`/clerk/calls?c=${c.id}`} className="row row-btn">
-                    <Due due={c.due} />
-                    <span className="row-main"><strong>{c.title}</strong><small>{c.context}</small></span>
-                  </Link>
-                ))}
-              </div>
-            )}
-          </Section>
-          <Section title="Handover note" note={`from ${person('lerato').name}`}>
-            <Card><p className="body-sm">{state.handover}</p></Card>
-          </Section>
-        </aside>
-      </div>
-      <TaskSheet task={sel} onClose={() => setSel(null)} canManage />
-    </>
-  );
-}
-
 /* ---------- Openings ---------- */
+
+function readyToOffer(opening: Opening, state: State) {
+  return opening.candidates.filter(candidate => candidate.fit === 'ready' &&
+    !state.cases[candidate.caseId].contactHold && !pendingChange(state, candidate.caseId) &&
+    !opening.offers.some(offer => offer.caseId === candidate.caseId));
+}
 
 function DemoOpenings() {
   const { state } = useStore();
@@ -117,22 +40,24 @@ function DemoOpenings() {
   const list = [...state.openings].sort((a, b) => order[a.state] - order[b.state] || a.start - b.start);
   return (
     <>
-      <PageHead title="Openings" sub="Released time the theatre manager has confirmed is staffed. Offer it to one screened patient at a time." />
+      <PageHead title="Openings" sub="Review staffing before offering a released time to one patient at a time." />
       <div className="cards">
         {list.map((o) => {
           const s = sessionOf(state, o.sessionId);
           const pending = o.offers.find((x) => x.state === 'pending');
+          const move = state.moves.find(m => m.openingId === o.id);
           return (
-            <Link key={o.id} to={`/clerk/openings/${o.id}`} className="ocard">
-              <span className="ocard-top"><OpeningPill state={o.state} /><span className="num ocard-id">{o.id}</span></span>
+            <Link key={o.id} to={`/clerk/openings/${o.id}`} className="ocard" data-active={o.state === 'approved' || undefined}>
+              <span className="ocard-top">{move ? <MovePill s={move.state} /> : <OpeningPill state={o.state} />}<span className="num ocard-id">{o.id}</span></span>
               <strong className="ocard-title num">{longDay(o.start)}, {time(o.start)}</strong>
               <span className="ocard-sub">{s.theatre} · {o.minutes} minutes · {person(s.surgeonId).name}</span>
               <span className="ocard-note">{o.reason}</span>
               <span className="ocard-foot">
-                {o.state === 'reported' ? 'Waiting for the theatre manager to confirm staffing'
-                  : o.state === 'approved' ? (pending ? <>Offer out to <span className="ref num">{pending.caseId}</span> · expires {time(pending.expires)}</> : <>Latest safe offer {when(o.latestOffer, state.clock)} · {o.candidates.filter((c) => c.fit === 'ready').length} ready</>)
-                  : o.state === 'filled' ? <>Accepted by <span className="ref num">{o.offers.find((x) => x.state === 'accepted')?.caseId}</span> · move with the booker</>
-                  : o.note}
+                <span>{o.state === 'reported' ? 'Staffing has not been confirmed'
+                  : o.state === 'approved' ? (pending ? <>Offer out to <span className="ref num">{pending.caseId}</span> · expires {time(pending.expires)}</> : <>Latest safe offer {when(o.latestOffer, state.clock)} · {readyToOffer(o, state).length} ready</>)
+                  : move ? <>{move.caseId} · {move.state === 'confirmed' ? 'New booking confirmed' : move.state === 'rejected' ? 'Original booking kept' : 'Do not call to confirm'}</>
+                  : o.note}</span>
+                <span className="ocard-go">{pending ? 'Review offer' : move ? 'View handoff' : o.state === 'approved' ? 'Review candidates' : 'View details'}<Icon name="chevron" size={15} /></span>
               </span>
             </Link>
           );
@@ -147,21 +72,30 @@ function DemoOpeningDetail({ id }: { id: string }) {
   const o = state.openings.find((x) => x.id === id);
   const [offerFor, setOfferFor] = useState<string | null>(null);
   const [respond, setRespond] = useState(false);
-  if (!o) return <Empty icon="search" title={`No opening ${id}`} />;
+  if (!o) return <UnavailablePage title="Opening unavailable" />;
   const s = sessionOf(state, o.sessionId);
   const pending = o.offers.find((x) => x.state === 'pending');
   const offeredBefore = (caseId: string) => o.offers.filter((x) => x.caseId === caseId && x.state !== 'pending').at(-1);
-  const eligible = o.candidates.filter((c) => c.fit === 'ready' && !offeredBefore(c.caseId));
+  const eligible = readyToOffer(o, state);
+  const move = state.moves.find(m => m.openingId === o.id);
   const canOffer = o.state === 'approved' && !pending;
+  const closed = o.state === 'returned' || o.state === 'withdrawn';
 
   return (
     <>
-      <PageHead back={{ to: '/clerk/openings', label: 'Openings' }} title={<span className="num">{longDay(o.start)}, {time(o.start)}</span>}
-        sub={<>{s.theatre} · {o.minutes} minutes released · {o.state === 'reported' ? 'waiting for staffing confirmation' : 'room and team staffed'}</>}
-        aside={<OpeningPill state={o.state} />} />
+      <PageHead back={shiftReturn('/clerk') ?? returnLink({ '/clerk/lists': 'Back to theatre lists' }) ?? { to: '/clerk/openings', label: 'Openings' }} title={<span className="num">{longDay(o.start)}, {time(o.start)}</span>}
+        sub={<>{s.theatre} · {o.minutes} minutes released · {closed ? 'no longer available' : o.state === 'reported' ? 'staffing pending' : 'staffing confirmed'}</>}
+        aside={move ? <MovePill s={move.state} /> : <OpeningPill state={o.state} />} />
       <div className="split">
         <div className="split-main">
+          {move && <Section title="Hospital booking">
+            <MoveRow m={move} />
+            {move.state === 'confirmed' ? <Notice tone="ok">The hospital confirmed the new booking.</Notice>
+              : move.state === 'rejected' ? <Notice tone="warn">The hospital rejected the change. The original booking stands.</Notice>
+              : <Notice tone="warn">Both places are held for hospital verification. Do not call to confirm.</Notice>}
+          </Section>}
           {o.state === 'reported' && <Notice tone="warn">The theatre manager hasn’t confirmed this time is staffed. You can’t offer it yet.</Notice>}
+          {closed && <Notice tone="info">{o.note ?? 'This time is no longer available for offers.'}</Notice>}
           {pending && (
             <Card className="offer-card">
               <div className="offer-top">
@@ -173,44 +107,48 @@ function DemoOpeningDetail({ id }: { id: string }) {
               <div className="actions"><Btn variant="primary" onClick={() => setRespond(true)}>Record response</Btn></div>
             </Card>
           )}
-          <Section title="Screened reserve list" note="clinical priority, then waiting time">
+          {!closed && <Section title="Screened reserve list" note="clinical priority, then waiting time">
             <div className="rows">
               {o.candidates.map((cand, i) => {
                 const c = state.cases[cand.caseId];
                 const prev = offeredBefore(c.id);
+                const ready = eligible.includes(cand);
                 const accepted = o.offers.find((x) => x.caseId === c.id && x.state === 'accepted');
                 return (
-                  <div key={c.id} className={`row cand ${cand.fit === 'ready' && !prev ? 'is-ready' : ''}`}>
+                  <div key={c.id} className={`row cand ${ready && canOffer ? 'is-ready' : ''}`}>
                     <span className="cand-rank num">{i + 1}</span>
                     <span className="row-main">
                       <strong><CaseRef c={c} /> <em>{c.eye} eye</em> <span className="tier">Tier {c.tier}</span></strong>
-                      <small>{prev ? `${prev.state === 'declined' ? 'Declined' : prev.state === 'accepted' ? 'Accepted' : 'No answer'} at ${time(prev.respondedAt!)} · existing place kept` : cand.reason}</small>
+                      <small>{accepted ? `Offer accepted at ${time(accepted.respondedAt!)}`
+                        : prev ? `${prev.state === 'declined' ? 'Declined' : 'No answer'} at ${time(prev.respondedAt!)} · existing place kept` : cand.reason}</small>
                     </span>
                     <span className="row-owner">{c.slot ? `Now ${dayLabel(c.slot.start)} ${time(c.slot.start)}` : `Waiting since ${c.waitingSince}`}</span>
-                    <span className="row-state">{accepted ? <Pill tone="ok">Accepted</Pill>
+                    <span className="row-state">{accepted ? <Pill tone="info">Accepted</Pill>
                       : pending?.caseId === c.id ? <Pill tone="signal">Offer out</Pill>
-                      : cand.fit === 'ready' && !prev ? <Btn size="sm" variant={canOffer ? 'primary' : 'secondary'} disabled={!canOffer} onClick={() => setOfferFor(c.id)}>Offer</Btn>
+                      : c.contactHold || pendingChange(state, c.id) ? <Pill tone="warn">Contact on hold</Pill>
+                      : ready && canOffer ? <Btn size="sm" variant="primary" onClick={() => setOfferFor(c.id)}>Offer</Btn>
+                      : ready ? <Pill tone="plain">Screened</Pill>
                       : <Pill tone="plain">{cand.fit === 'not_opted_in' ? 'Not opted in' : prev ? 'Offered' : 'Excluded'}</Pill>}</span>
                   </div>
                 );
               })}
             </div>
             {o.state === 'approved' && !pending && eligible.length === 0 && <Notice tone="info">No eligible patient is left for this opening. The theatre manager can return the time to the hospital.</Notice>}
-            <p className="foot"><Icon name="lock" size={12} />One offer at a time. Offering out of order needs a reason that the theatre manager reviews.</p>
-          </Section>
+            {canOffer && !!eligible.length && <p className="foot"><Icon name="lock" size={12} />One offer at a time. Offering out of order needs a reason that the theatre manager reviews.</p>}
+          </Section>}
         </div>
         <aside className="split-side">
-          <Card>
-            <KV items={[
+          <Section title="Release details">
+            <Card><KV items={[
               ['Why it opened', o.reason],
               ['Released case', <span className="ref num">{o.releasedCaseId}</span>],
               ['Reported', `${o.reportedBy} · ${ago(o.reportedAt, state.clock)}`],
-              ['Approved', o.approvedBy ? `${o.approvedBy} · ${ago(o.approvedAt!, state.clock)}` : 'Not yet'],
-              ['Staffed minutes', <span className="num">{o.minutes}</span>],
-              ['Latest safe offer', <span className="num">{dayTime(o.latestOffer)}</span>],
+              ['Staffing', o.approvedBy ? `${o.approvedBy} · ${ago(o.approvedAt!, state.clock)}` : closed ? 'Closed' : 'Awaiting manager'],
+              [o.approvedBy ? 'Staffed minutes' : 'Released minutes', <span className="num">{o.minutes}</span>],
+              ...(o.state === 'approved' ? [['Latest safe offer', dayTime(o.latestOffer)] as [string, string]] : []),
               ['Surgeon', person(s.surgeonId).name],
-            ]} />
-          </Card>
+            ]} /></Card>
+          </Section>
           <p className="foot"><Icon name="users" size={12} />The released patient’s follow-up stays open with its own owner.</p>
         </aside>
       </div>
@@ -227,7 +165,7 @@ function OfferModal({ o, caseId, onClose, onDone }: { o: Opening; caseId: string
   const [reason, setReason] = useState('');
   const c = caseId ? state.cases[caseId] : null;
   const rank = c ? o.candidates.findIndex((x) => x.caseId === c.id) : -1;
-  const skipped = c ? o.candidates.slice(0, rank).filter((x) => x.fit === 'ready' && !o.offers.some((y) => y.caseId === x.caseId)) : [];
+  const skipped = c ? readyToOffer(o, state).filter(x => o.candidates.indexOf(x) < rank) : [];
   const needsReason = skipped.length > 0;
   const ok = recipient && holds && (!needsReason || reason.trim().length > 10);
   const close = () => { setRecipient(false); setHolds(false); setReason(''); onClose(); };
@@ -271,7 +209,7 @@ function RespondModal({ o, open, onClose }: { o: Opening; open: boolean; onClose
   return (
     <Modal open={open && !!c} onClose={close} title={c && <>Response from <span className="ref">{c.id}</span> · {c.initials}</>} sub={`Offer for ${dayTime(o.start)}`}
       footer={<><span className="grow" /><Btn variant="ghost" onClick={close}>Cancel</Btn><Btn variant="primary" disabled={!r || (r === 'accepted' && !verified)} onClick={() => { act.respondOffer(o.id, r as 'accepted'); close(); }}>Record response</Btn></>}>
-      <Choice name="resp" value={r} onChange={setR} options={[
+      <Choice name="resp" label="Response to the offer" value={r} onChange={setR} options={[
         { value: 'accepted', label: 'Accepted', note: 'Prepares a move for the hospital booker. No confirmation until both ends are verified.' },
         { value: 'declined', label: 'Declined', note: 'The patient keeps their existing place.' },
         { value: 'no_answer', label: 'No answer', note: 'The offer lapses. The existing place is kept.' },
@@ -285,24 +223,32 @@ function RespondModal({ o, open, onClose }: { o: Opening; open: boolean; onClose
 
 function DemoCalls() {
   const { state, act } = useStore();
-  const params = new URLSearchParams(location.search);
+  const params = useSearch();
   const list = [...state.calls].sort((a, b) => Number(a.state === 'done') - Number(b.state === 'done') || a.due - b.due);
-  const [selId, setSel] = useState(params.get('c') ?? list[0]?.id);
-  const call = state.calls.find((c) => c.id === selId) ?? list[0];
+  const selId = params.get('c') ?? list[0]?.id;
+  const call = list.find(c => c.id === selId);
+  function select(id: string) {
+    params.set('c', id);
+    replaceSearch(params);
+  }
   return (
     <>
-      <PageHead title="Calls" sub="Patient calls happen only after the evidence for them is verified. Each attempt is recorded." />
+      <PageHead title="Calls" back={shiftReturn('/clerk')} sub="Patient calls happen only after the evidence for them is verified. Each attempt is recorded." />
       {list.length === 0 ? <Empty title="No calls" /> : (
         <div className="md">
           <div className="md-list">
             {list.map((c) => (
-              <button key={c.id} className={`row row-btn ${c.id === call?.id ? 'is-sel' : ''}`} onClick={() => setSel(c.id)}>
-                {c.state === 'done' ? <span className="due due-ok num"><Icon name="check" size={12} /></span> : <Due due={c.due} />}
+              <button key={c.id} className={`row row-btn ${c.id === call?.id ? 'is-sel' : ''}`}
+                aria-current={c.id === call?.id || undefined} onClick={() => select(c.id)}>
+                {state.cases[c.caseId].contactHold || pendingChange(state, c.caseId)
+                  ? <span className="due due-warn"><Icon name="lock" size={13} /><span className="sr-only">Contact on hold</span></span>
+                  : c.state === 'done' ? <span className="due due-ok"><Icon name="check" size={12} /></span> : <Due due={c.due} />}
                 <span className="row-main"><strong>{c.title}</strong><small>{c.state === 'done' ? callOutcomeLabel(c.attempts.at(-1)!.outcome) : c.state === 'retry' ? `Retry · ${c.attempts.length} attempt${c.attempts.length > 1 ? 's' : ''}` : c.context}</small></span>
               </button>
             ))}
           </div>
-          {call && <CallPanel call={call} onRecord={(o) => act.recordCall(call.id, o)} />}
+          {call ? <CallPanel key={call.id} call={call} onRecord={(o) => act.recordCall(call.id, o)} />
+            : <Empty title="This call is no longer available">Choose a current call from the list.</Empty>}
         </div>
       )}
     </>
@@ -313,6 +259,8 @@ function CallPanel({ call, onRecord }: { call: Call; onRecord: (o: CallOutcome) 
   const { state } = useStore();
   const c = state.cases[call.caseId];
   const [pick, setPick] = useState<CallOutcome | ''>('');
+  const held = c.contactHold || pendingChange(state, call.caseId);
+  const active = !held && call.state !== 'done';
   const outcomes: [CallOutcome, string][] = call.purpose === 'confirmed_move'
     ? [['reached_accepted', 'Reached, confirmed'], ['reached_time', 'Reached, needs time'], ['no_answer', 'No answer'], ['wrong_number', 'Wrong number']]
     : [['reached_accepted', 'Reached, understood'], ['reached_time', 'Reached, call back'], ['no_answer', 'No answer'], ['wrong_number', 'Wrong number']];
@@ -321,24 +269,29 @@ function CallPanel({ call, onRecord }: { call: Call; onRecord: (o: CallOutcome) 
       <div className="call-head">
         <div>
           <h2 className="call-title">{call.title}</h2>
-          <p className="muted">{call.context}</p>
+          <p className="muted"><strong className="ref">{c.id}</strong> · {call.context}</p>
         </div>
-        {call.state === 'done' ? <Pill tone="ok">Done</Pill> : <Pill tone="ok">Ready to call</Pill>}
+        {held ? <Pill tone="warn">Contact on hold</Pill> : <Pill tone="ok">{active ? 'Ready to call' : 'Done'}</Pill>}
       </div>
-      <div className="call-checks">
-        <span><Icon name="check" size={13} />Recipient matches record</span>
-        <span><Icon name="check" size={13} />{c.contactHold ? c.contactHold : 'No contact holds'}</span>
-        <span><Icon name="check" size={13} />Preferred language: {c.language}</span>
-        <span className="num"><Icon name="phone" size={13} />{c.phone}</span>
-      </div>
-      <figure className="script">
-        <figcaption>Scripted wording · {call.purpose === 'confirmed_move' ? 'confirmed move' : call.purpose === 'released' ? 'released booking' : 'original date kept'}</figcaption>
-        <blockquote>“{call.script}”</blockquote>
-      </figure>
-      {call.state !== 'done' && (
+      {held && <Notice tone="warn" icon="lock" action={<Link rememberOrigin className="b b-secondary b-sm" to={`/clerk/cases/${c.id}`}>Review case</Link>}>
+        {c.contactHold ?? 'The hospital has not confirmed this change.'} Do not call to confirm.
+      </Notice>}
+      {active && (
         <>
-          <div className="outcomes" role="radiogroup" aria-label="Outcome">
-            {outcomes.map(([o, label]) => <button key={o} role="radio" aria-checked={pick === o} className={pick === o ? 'is-on' : ''} onClick={() => setPick(o)}>{label}</button>)}
+          <div className="call-checks">
+            <span><Icon name="users" size={14} />Check recipient against record</span>
+            <span><Icon name="check" size={14} />No contact holds</span>
+            <span><Icon name="check" size={14} />Preferred language: {c.language}</span>
+            <span className="num"><Icon name="phone" size={14} />{c.phone}</span>
+          </div>
+          <figure className="script">
+            <figcaption>Scripted wording · {call.purpose === 'confirmed_move' ? 'confirmed move' : call.purpose === 'released' ? 'released booking' : 'original date kept'}</figcaption>
+            <blockquote>“{call.script}”</blockquote>
+          </figure>
+          <div className="call-outcome">
+            <h3>Call outcome</h3>
+            <Segmented className="outcomes" label="Outcome" value={pick} onChange={setPick}
+              options={outcomes.map(([value, label]) => ({ value, label }))} />
           </div>
           <div className="actions"><Btn variant="primary" disabled={!pick} onClick={() => { onRecord(pick as CallOutcome); setPick(''); }}>Record outcome</Btn></div>
         </>
@@ -356,15 +309,21 @@ function CallPanel({ call, onRecord }: { call: Call; onRecord: (o: CallOutcome) 
 
 function DemoExceptions() {
   const { state, act } = useStore();
-  const [matchFor, setMatchFor] = useState<string | null>(null);
+  const [review, setReview] = useState<{ id: string; action: 'matched' | 'rejected' } | null>(null);
   const [why, setWhy] = useState('');
   const open = state.exceptions.filter((e) => e.state === 'open');
   const done = state.exceptions.filter((e) => e.state !== 'open');
-  const ex = state.exceptions.find((e) => e.id === matchFor);
+  const ex = open.find(e => e.id === review?.id);
+  const match = review?.action === 'matched';
+  function close() { setReview(null); setWhy(''); }
+  function confirm() {
+    if (ex && review) act.resolveException(ex.id, review.action, match ? why : undefined);
+    close();
+  }
   return (
     <>
-      <PageHead title="Import exceptions" sub="Rows from the hospital list that can’t be tied to one case. None is used until a clerk resolves it." />
-      {open.length === 0 ? <Empty title="Every imported row refers to a booking">Rows that can’t be matched will appear here.</Empty> : (
+      <PageHead title="Import exceptions" sub="Check each row against the hospital record before accepting a match or rejecting it." />
+      {open.length === 0 ? <Empty title="No unresolved rows">Rows that can’t be matched will appear here.</Empty> : (
         <div className="rows">
           {open.map((e) => {
             const s = sessionOf(state, e.sessionId);
@@ -376,8 +335,8 @@ function DemoExceptions() {
                   <small>{dayLabel(s.start)} list v{s.version} · row {e.row} · <span className="mono">{e.source}</span></small>
                 </span>
                 <span className="exc-actions">
-                  {e.suggestion && <Btn size="sm" variant="primary" onClick={() => setMatchFor(e.id)}>Match to {e.suggestion}</Btn>}
-                  <Btn size="sm" onClick={() => act.resolveException(e.id, 'rejected')}>Reject row</Btn>
+                  {e.suggestion && <Btn size="sm" variant="primary" onClick={() => setReview({ id: e.id, action: 'matched' })}>Match to {e.suggestion}</Btn>}
+                  <Btn size="sm" onClick={() => setReview({ id: e.id, action: 'rejected' })}>Reject row</Btn>
                 </span>
               </div>
             );
@@ -386,16 +345,32 @@ function DemoExceptions() {
       )}
       {done.length > 0 && (
         <Section title="Resolved today">
-          <div className="rows">{done.map((e) => <div key={e.id} className="row"><span className="row-icon"><Icon name="check" size={14} /></span><span className="row-main"><strong>Row {e.row} · {e.state === 'matched' ? `matched to ${e.suggestion}` : 'rejected'}</strong><small className="mono">{e.source}</small></span></div>)}</div>
+          <div className="rows">{done.map(e => (
+            <div key={e.id} className="row">
+              <span className="row-icon"><Icon name="check" size={14} /></span>
+              <span className="row-main">
+                <strong>Row {e.row} · {e.state === 'matched' ? `matched to ${e.suggestion}` : 'rejected'}</strong>
+                <small className="mono">{e.source}</small>
+                {e.confirmation && <small>{e.confirmation}</small>}
+              </span>
+            </div>
+          ))}</div>
         </Section>
       )}
-      <Modal open={!!ex} onClose={() => { setMatchFor(null); setWhy(''); }} title={ex && `Match row ${ex.row} to ${ex.suggestion}`} sub="Confirm the identity against the hospital record before matching."
-        footer={<><span className="grow" /><Btn variant="ghost" onClick={() => setMatchFor(null)}>Cancel</Btn><Btn variant="primary" disabled={why.trim().length < 8} onClick={() => { act.resolveException(ex!.id, 'matched'); setMatchFor(null); setWhy(''); }}>Match row</Btn></>}>
+      <Modal open={!!ex} onClose={close} title={ex && (match ? `Match row ${ex.row} to ${ex.suggestion}` : `Reject row ${ex.row}?`)}
+        sub={match ? 'Confirm the identity against the hospital record before matching.' : 'This row will be excluded from the published list. You can’t undo this here.'}
+        footer={<><span className="grow" /><Btn variant="ghost" onClick={close}>Cancel</Btn>
+          <Btn variant={match ? 'primary' : 'danger'} disabled={match && why.trim().length < 8} onClick={confirm}>{match ? 'Match row' : 'Reject row'}</Btn></>}>
         {ex && <>
-          <KV items={[['Imported row', <span className="mono">{ex.source}</span>], ['Problem', ex.problem], ['Proposed case', `${ex.suggestion} · ${state.cases[ex.suggestion!]?.initials}`]]} />
-          <Field label="How you confirmed it" hint="Saved with the match in the audit log.">
-            <textarea rows={2} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="For example: hospital admissions confirmed a transposed day and month" />
-          </Field>
+          <KV items={[
+            ['Source list', dayLabel(sessionOf(state, ex.sessionId).start)],
+            ['Imported row', <span className="mono">{ex.source}</span>],
+            ['Problem', ex.problem],
+            ...(match && ex.suggestion ? [['Proposed case', `${ex.suggestion} · ${state.cases[ex.suggestion]?.initials}`] as [string, string]] : []),
+          ]} />
+          {match && <Field label="How you confirmed it" hint="Use at least 8 characters. Saved with this row. Leave out personal details.">
+            <textarea rows={3} value={why} onChange={e => setWhy(e.target.value)} placeholder="Which source did you check?" />
+          </Field>}
         </>}
       </Modal>
     </>
@@ -406,17 +381,24 @@ function DemoExceptions() {
 
 function DemoImportList() {
   const { state, act } = useStore();
-  const [sessionId, setSession] = useState('wed');
+  const selected = useSearch().get('session');
+  const [sessionId, setSession] = useState(() => state.sessions.find(x => x.id === selected)?.id ?? 'wed');
   const [file, setFile] = useState('');
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const s = sessionOf(state, sessionId);
   const files = [`theatre2-${dayLabel(s.start).toLowerCase().replace(/ /g, '-')}-v${s.version + 1}.csv`, `theatre2-${dayLabel(s.start).toLowerCase().replace(/ /g, '-')}-export.xlsx`];
   const rows = s.slots.length;
+  const destination = `/clerk/lists?session=${encodeURIComponent(s.id)}`;
   return (
     <>
-      <PageHead back={{ to: '/clerk/lists', label: 'Theatre lists' }} title="Import a theatre list" sub="Upload the hospital’s published list. Rows that can’t be matched go to the exception queue; nothing is guessed." />
-      <ol className="steps">
-        {['Choose the list', 'Check the rows', 'Publish'].map((l, i) => <li key={l} className={step === i + 1 ? 'is-on' : step > i + 1 ? 'is-done' : ''}><span className="num">{i + 1}</span>{l}</li>)}
+      <PageHead back={returnLink({ '/clerk/lists': 'Theatre lists', '/clerk': 'Back to Today' }) ?? { to: destination, label: 'Theatre lists' }}
+        title="Import a theatre list" sub="Try an import with a sample hospital file. Unmatched rows go to Import exceptions." />
+      <div className="import-flow">
+      <ol className="steps" aria-label="Import progress">
+        {['Choose list', 'Check rows', 'Publish'].map((l, i) => <li key={l} aria-current={step === i + 1 ? 'step' : undefined}
+          className={step === i + 1 ? 'is-on' : step > i + 1 ? 'is-done' : ''}>
+          <span className="num">{step > i + 1 ? <Icon name="check" size={14} /> : i + 1}</span>{l}
+        </li>)}
       </ol>
       {step === 1 && (
         <Card>
@@ -426,22 +408,26 @@ function DemoImportList() {
                 {state.sessions.map((x) => <option key={x.id} value={x.id}>{longDay(x.start)} · {x.theatre} · v{x.version}</option>)}
               </select>
             </Field>
-            <Field label="File from the hospital" hint="CSV or spreadsheet export of the published list.">
+            <fieldset className="file-set">
+              <legend className="field-label">Sample hospital file</legend>
               <div className="files">
                 {files.map((f) => (
                   <label key={f} className={`file ${file === f ? 'is-on' : ''}`}>
                     <input type="radio" name="file" checked={file === f} onChange={() => setFile(f)} />
-                    <Icon name="file" size={15} /><span className="mono">{f}</span><small>{f.endsWith('csv') ? '2 KB' : '14 KB'}</small>
+                    <Icon name="file" size={17} /><span className="mono">{f}</span><small>{f.endsWith('csv') ? '2 KB' : '14 KB'}</small>
                   </label>
                 ))}
               </div>
-            </Field>
+            </fieldset>
             <div className="actions"><Btn variant="primary" disabled={!file} onClick={() => setStep(2)}>Check rows</Btn></div>
           </div>
         </Card>
       )}
       {step === 2 && (
         <>
+          <div className="import-selection" role="status"><Icon name="file" size={20} />
+            <div><strong>{longDay(s.start)} · {s.theatre}</strong><p className="mono">{file}</p></div>
+          </div>
           <Stats items={[
             { label: 'Rows read', value: rows },
             { label: 'Matched to a case', value: rows, tone: 'ok' },
@@ -453,8 +439,9 @@ function DemoImportList() {
         </>
       )}
       {step === 3 && (
-        <Empty title={`${longDay(s.start)} is now version ${s.version}`}>Checked {time(s.checkedAt)}. <Link to="/clerk/lists" className="link">Open the theatre lists</Link></Empty>
+        <div role="status"><Empty icon="check" title={`${longDay(s.start)} is now version ${s.version}`}>{s.theatre} · Checked {time(s.checkedAt)}. <Link to={destination} className="link">Open the theatre lists</Link></Empty></div>
       )}
+      </div>
     </>
   );
 }
@@ -468,24 +455,8 @@ export function Reserve() {
     .sort((a, b) => a.tier - b.tier || a.waitingSince.localeCompare(b.waitingSince));
   return (
     <>
-      <PageHead title="Reserve list" sub="Patients who can be offered earlier time: those waiting for a first date, and booked patients who opted in to earlier dates." />
-      <TableWrap>
-        <table className="table">
-          <thead><tr><th>Case</th><th>Tier</th><th>Waiting since</th><th>Current booking</th><th>Earlier dates</th><th>Readiness</th></tr></thead>
-          <tbody>
-            {pool.map((c) => (
-              <tr key={c.id} onClick={() => navigate(`/clerk/cases/${c.id}`)} className="is-link">
-                <td className="nowrap"><CaseRef c={c} /> <span className="muted">{c.eye}</span></td>
-                <td className="num">{c.tier}</td>
-                <td>{c.waitingSince}</td>
-                <td className="num">{c.slot ? dayTime(c.slot.start) : <span className="muted">Not booked</span>}</td>
-                <td>{c.optIn ? <span className="ok-text"><Dot tone="ok" />Opted in</span> : <span className="muted">Not opted in</span>}</td>
-                <td><Readiness c={c} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableWrap>
+      <PageHead title="Reserve list" sub="Patients waiting for a first date and booked patients who opted in to earlier dates. Check eligibility on the opening before making an offer." />
+      <CaseDirectory cases={pool} reserve />
     </>
   );
 }

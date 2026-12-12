@@ -3,6 +3,7 @@
 // and the clerk offers it from Openings. See docs/api/openings-and-offers.md.
 import { useState } from 'react';
 import { canOperate, needsOpeningApproval, type OpeningSummary, type ReleasedBooking } from '../data/operations';
+import { Link, useSearch } from '../router';
 import { useStore } from '../data/store';
 import { Btn, Empty, Field, Modal, Notice, PageHead, Pill, Section } from '../ui/ui';
 import { dateTime, field, ObservedAt, OperationForm, Referenced, sentence, ZonedTime } from './operation-ui';
@@ -11,7 +12,10 @@ const openingTone = { staffed: 'ok', filled: 'info', withdrawn: 'plain' } as con
 
 export function LiveReleases() {
   const { api, state } = useStore();
-  const { openings: queue, releases } = state.operations ?? {};
+  const target = useSearch().get('release');
+  const { openings, releases: all } = state.operations ?? {};
+  const releases = target === null ? all : all?.filter(release => release.bookingId === target);
+  const queue = target === null ? openings : openings?.filter(item => item.openingId === releases?.[0]?.openingId);
   const [withdraw, setWithdraw] = useState<OpeningSummary>();
   const [approval, setApproval] = useState<ReleasedBooking>();
   const [confirmation, setConfirmation] = useState('');
@@ -36,10 +40,11 @@ export function LiveReleases() {
 
   return <>
     <PageHead title="Releases" sub="Booked time the hospital list no longer uses. Follow up with the released patient, then approve the time as a staffed opening." />
+    {target !== null && <Link className="link" to="/manager/releases">Show all releases</Link>}
     {confirmation && <Notice tone="ok">{confirmation}</Notice>}
     {error && <Notice tone="risk">{error}</Notice>}
     {canFollowUp && <Section title="Released bookings" note="From the latest published hospital lists">
-      {releases === undefined ? <Empty title="The released booking queue is unavailable for this account" /> : !releases.length ? <Empty title="No released bookings" /> :
+      {releases === undefined ? <Empty title="The released booking queue is unavailable for this account" /> : !releases.length ? <Empty icon="calendar" title={target !== null ? 'This release is no longer available' : 'No released bookings'} /> :
         <div className="rows">{releases.map((release) => <div className="row" key={release.bookingId}>
           <span className="row-main">
             <strong>{release.sessionRef} · {dateTime(release.startsAt, zone)}</strong>
@@ -57,7 +62,7 @@ export function LiveReleases() {
           </div>
         </div>)}</div>}
     </Section>}
-    <Section title="Staffed openings">
+    {(target === null || !!queue?.length) && <Section title={target === null ? 'Staffed openings' : 'Staffed time for this release'}>
       {queue === undefined ? <Empty title="The staffed opening queue is unavailable for this account" /> :
         !queue.length ? <Empty title="No staffed openings" /> :
           <div className="rows">{queue.map((opening) => <div className="row" key={opening.openingId}>
@@ -65,7 +70,7 @@ export function LiveReleases() {
             <Pill tone="ok">Staffed</Pill>
             {canOperate(api!, 'withdraw_opening') && <Btn size="sm" onClick={() => setWithdraw(opening)}>Withdraw</Btn>}
           </div>)}</div>}
-    </Section>
+    </Section>}
     <Modal open={!!approval} onClose={() => setApproval(undefined)} title="Approve staffed opening">
       {approval && <OperationForm label="Approve opening" onCancel={() => setApproval(undefined)} onSubmit={async (values) => {
         if (!approval.followUpTaskId) throw new Error('Record the released patient’s follow-up before approving an opening.');
@@ -90,6 +95,7 @@ export function LiveReleases() {
         setWithdraw(undefined);
         done('Opening withdrawn.');
       }}>
+        <p className="body-sm">Withdraw the staffed time on {dateTime(withdraw.startsAt, zone)}. The release and its patient follow-up stay on record.</p>
         <Field label="Withdrawal reason"><textarea name="reason" required maxLength={512} /></Field>
       </OperationForm>}
     </Modal>

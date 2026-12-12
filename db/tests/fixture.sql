@@ -4,15 +4,15 @@ CREATE SCHEMA fixture;
 CREATE FUNCTION fixture.id(n integer) RETURNS uuid LANGUAGE sql IMMUTABLE AS $$
     SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid
 $$;
--- Use a future Monday except for the workspace browser run, which crosses the S11 start and end.
+-- Use a future Monday unless a timed rehearsal needs to cross the S11 start and end.
 CREATE FUNCTION fixture.slot_start(days_after_monday integer) RETURNS timestamptz LANGUAGE sql STABLE AS $$
-    SELECT CASE WHEN days_after_monday=0 AND current_setting('fixture.workspace_timing',true)='on'
-           THEN date_trunc('minute', now()) + interval '4 minutes'
+    SELECT CASE WHEN days_after_monday=0 AND nullif(current_setting('fixture.workspace_minutes',true),'') IS NOT NULL
+           THEN date_trunc('minute', now()) + make_interval(mins => current_setting('fixture.workspace_minutes')::int)
            ELSE (date_trunc('week',now() AT TIME ZONE 'Africa/Johannesburg')::date
                  + 14 + days_after_monday + time '08:00') AT TIME ZONE 'Africa/Johannesburg' END
 $$;
 CREATE FUNCTION fixture.slot_duration(session_ref text, regular_duration interval) RETURNS interval LANGUAGE sql STABLE AS $$
-    SELECT CASE WHEN session_ref='S11' AND current_setting('fixture.workspace_timing',true)='on'
+    SELECT CASE WHEN session_ref='S11' AND nullif(current_setting('fixture.workspace_minutes',true),'') IS NOT NULL
            THEN interval '15 seconds' ELSE regular_duration END
 $$;
 -- Even a missing result fails this check.

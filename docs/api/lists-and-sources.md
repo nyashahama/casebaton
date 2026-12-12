@@ -8,6 +8,8 @@ Send `POST /imports` with the source's `import_list` grant and a multipart form 
 
 A `202` means the service saved the upload. Poll the returned `statusUrl` until `state` is `published` or `rejected`. A rejected revision leaves the last published list in place. Recover the submission with `Command-Operation: import_list`.
 
+On `GET /imports/{import}`, `sessionId` is the hospital reference. Use `sessionUuid` and `sourceId` to open the exact list and source. Published revisions include `visibleRows` and `releasedRows` (cancelled or deferred) within the reader’s case access.
+
 ## Find source and session IDs
 
 `GET /sources` returns source IDs, source references, active epoch IDs and keys, and the scheduled sessions in the caller's source scope. Session entries include the UUID and source reference, dates, room and provider references. Use the source UUID in source-review paths and the session UUID in report cohorts. The default session window runs from 14 days ago through 60 days ahead in facility time. Send both `from` and `through` as dates to pick another window of up to 366 days.

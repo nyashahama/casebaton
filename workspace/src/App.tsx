@@ -1,23 +1,31 @@
 import { LiveMovesList, LiveMoveDetail, LiveBookingQueue } from './views/operation-moves';
 import { LiveReleases } from './views/operation-releases';
-import { useEffect, type ReactNode } from 'react';
+import { Suspense, useEffect, type ReactNode } from 'react';
 import { useStore } from './data/store';
-import { navigate } from './router';
+import { preference, remember } from './data/preferences';
+import { navigate, useSearch } from './router';
 import { roles, useRoute } from './roles';
 import type { Role } from './data/types';
 import { LiveReserve } from './views/reserve-live';
 import { LiveReviews } from './views/manager-live';
-import { LiveIntake } from './views/intake-live';
-import { LiveRegister } from './views/register-live';
-import { LiveRecovery } from './views/recovery-live';
+import { lazyView } from './views/lazy-view';
 import { Shell } from './shell/Shell';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
-import { Toasts, Empty } from './ui/ui';
+import { Btn, Notice, Toasts, UnavailablePage } from './ui/ui';
 import { CaseAssignedTasks, CaseRecord, MoveDetail, MovesList, Restricted, TheatreLists, Worklist } from './views/common';
 import { Calls, ClerkToday, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
 import { Duty, ManagerToday, Releases, Reports, Reviews } from './views/manager';
 import { ClinicalLists, Inbox, Patients, Resolved, TaskDetail } from './views/inbox';
 import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Reconciliation, Requests } from './views/others';
+
+const LiveIntake = lazyView(() => import('./views/intake-live').then(module => module.LiveIntake));
+const LiveRegister = lazyView(() => import('./views/register-live').then(module => module.LiveRegister));
+const LiveRecovery = lazyView(() => import('./views/recovery-live').then(module => module.LiveRecovery));
+
+function Intake() {
+  const params = useSearch();
+  return <LiveIntake key={params.toString()} />;
+}
 
 function view(role: Role, rest: string[]): ReactNode {
   const [a, b] = rest;
@@ -31,9 +39,9 @@ function view(role: Role, rest: string[]): ReactNode {
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
       '': () => <ClerkToday />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
-      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <LiveIntake /> : <TheatreLists role="clerk" />),
+      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <TheatreLists role="clerk" />),
       exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
-      reviews: () => <ClerkReviews />,
+      reviews: () => __LIVE_WORKSPACE__ ? <ClerkReviews /> : null,
     },
     manager: {
       '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
@@ -44,7 +52,7 @@ function view(role: Role, rest: string[]): ReactNode {
     booker: {
       '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />,
       history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />,
-      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <LiveIntake /> : <TheatreLists role="booker" />),
+      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <TheatreLists role="booker" />),
       exceptions: () => <Exceptions />,
     },
     practice: { '': () => <Inbox role="practice" />, patients: () => <Patients role="practice" />, done: () => <Resolved /> },
@@ -54,8 +62,8 @@ function view(role: Role, rest: string[]): ReactNode {
     finance: { '': () => <Reconciliation />, slots: () => <FormerSlots />, reports: () => <Reports audience="finance" /> },
     admin: { '': () => <Members />, audit: () => <Audit />, connectors: () => <Connectors /> },
   };
-  const render = table[role][page];
-  return render ? render() : <Empty icon="search" title="Page unavailable">This workspace has no page at this address.</Empty>;
+  const render = Object.hasOwn(table[role], page) ? table[role][page] : undefined;
+  return render?.() ?? <UnavailablePage title="Page unavailable">This page isn’t part of your current workspace.</UnavailablePage>;
 }
 
 function ClerkReviews() {
@@ -75,7 +83,7 @@ function DemoApp() {
   if (state.meId !== staffId) return null;
   return (
     <>
-      <Shell role={role}>{view(role, rest)}</Shell>
+      <Shell key={role} role={role}>{view(role, rest)}</Shell>
       <Toasts />
     </>
   );
@@ -87,26 +95,27 @@ function LiveApp() {
   const session = live?.session;
   const roleAllowed = role && session?.roles.includes(role);
   // Return a person to the workspace they used last. The key holds a role name only.
-  const lastKey = session ? `casebaton.workspace.${session.staffId}` : '';
+  const lastKey = session ? `casebaton.workspace.${session.staffId}` as const : undefined;
   useEffect(() => {
-    if (roleAllowed && lastKey) localStorage.setItem(lastKey, role);
+    if (roleAllowed && lastKey) remember(lastKey, role);
   }, [role, roleAllowed, lastKey]);
   useEffect(() => {
-    if (session?.roles.length && !roleAllowed) {
-      const last = localStorage.getItem(lastKey) as Role | null;
+    if (session?.roles.length && !roleAllowed && lastKey) {
+      const last = preference(lastKey) as Role | null;
       navigate(`/${last && session.roles.includes(last) ? last : session.home}`);
     }
     document.title = roleAllowed ? `${roles[role].label} · CaseBaton` : 'Sign in · CaseBaton';
-  }, [session, role, roleAllowed]);
+  }, [session, role, roleAllowed, lastKey]);
   if (!live || live.pending) return <CheckingSession />;
   if (!session) return <><SignIn /><Toasts /></>;
   if (!session.roles.length) return <NoWorkspace name={session.name || session.subject} onSignOut={() => void live.signOut()} />;
   if (!roleAllowed) return null;
   return <>
     {live.navigating && <div className="route-progress" role="progressbar" aria-label="Loading the next page" />}
-    <Shell role={role}>
-      {live.loadError ? <Empty title="Workspace could not load">{live.loadError} <button onClick={live.retry}>Retry</button></Empty>
-        : !state.meId ? <Empty title="Loading workspace" /> : view(role, rest)}
+    <Shell key={[session.facilityId, session.staffId, role, ...session.capabilities].join(':')} role={role}>
+      {live.loadError ? <Notice tone="risk" action={<Btn size="sm" onClick={live.retry}>Retry</Btn>}>Workspace could not load. {live.loadError}</Notice>
+        : !state.meId ? <p className="loading-work" role="status"><span>Loading workspace</span> · {session.facilityId}…</p>
+          : <Suspense fallback={<p className="loading-work" role="status">Loading page…</p>}>{view(role, rest)}</Suspense>}
     </Shell>
     <Toasts />
   </>;

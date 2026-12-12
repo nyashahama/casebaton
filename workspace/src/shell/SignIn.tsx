@@ -9,6 +9,16 @@ import { useStore } from '../data/store';
 import { FACILITY, person } from '../data/seed';
 import { longDay, time } from '../data/time';
 import { roles, roleOrder } from '../roles';
+import { AppearanceButton, useAppearance } from './Appearance';
+
+function SignInHeader({ children }: { children?: ReactNode }) {
+  const appearance = useAppearance();
+  return <header className={children ? 'signin-top' : 'auth-top'}>
+    <span className="brand"><Mark size={25} /><span>CaseBaton</span></span>
+    {children}
+    <AppearanceButton appearance={appearance} />
+  </header>;
+}
 
 export function SignIn() {
   const { state, live } = useStore();
@@ -16,37 +26,34 @@ export function SignIn() {
   return (
     <div className="signin">
       <TheatreLight variant="page" />
-      <header className="signin-top">
-        <span className="brand"><Mark size={18} /><span>CaseBaton</span></span>
+      <SignInHeader>
         <span className="signin-clock num">{longDay(state.clock)} · {time(state.clock)}</span>
-      </header>
+      </SignInHeader>
       <main id="main" className="signin-main">
         <div className="signin-head">
-          <p className="eyebrow"><Icon name="building" size={13} />{FACILITY} · Theatre 2</p>
-          <h1 className="signin-title">Choose who to sign in as</h1>
-          <p className="signin-lede">Each person sees the workspace their role allows. Work handed on in one workspace is waiting in the next, so you can follow a case from release to the patient’s call.</p>
+          <p className="eyebrow"><Icon name="building" size={15} />{FACILITY} · Theatre 2</p>
+          <h1 className="signin-title">Choose a workspace</h1>
+          <p className="signin-lede">Follow a case across the team. Switch roles at any time from the sidebar.</p>
         </div>
         <ul className="signin-grid">
           {roleOrder.map((r) => {
             const meta = roles[r];
             const p = person(meta.staffId);
-            const count = meta.nav.find((n) => n.count)?.count?.(state, p) ?? 0;
             return (
               <li key={r}>
                 <Link to={`/${r}`} className="signin-card">
                   <span className="signin-card-top">
-                    <span className={`avatar av-${r}`}>{p.initials}</span>
-                    <span className="signin-who"><strong>{p.name}</strong><small>{meta.label}{p.team ? ` · ${p.team}` : ''}</small></span>
-                    {count > 0 && <span className="signin-count num">{count}</span>}
+                    <span aria-hidden="true" className={`avatar av-${r}`}>{p.initials}</span>
+                    <span className="signin-who"><strong>{meta.label}</strong><small>{p.name}{p.team ? ` · ${p.team}` : ''}</small></span>
+                    <Icon name="chevron" size={17} />
                   </span>
                   <span className="signin-blurb">{meta.blurb}</span>
-                  <span className="signin-go">Open workspace<Icon name="chevron" size={12} /></span>
                 </Link>
               </li>
             );
           })}
         </ul>
-        <p className="signin-foot"><Icon name="lock" size={12} />Every patient, staff member and the facility shown here are fictional. Changes last until you close this tab.</p>
+        <p className="signin-foot"><Icon name="lock" size={14} />This demo uses fictional people and records. Changes last until you close this tab.</p>
       </main>
     </div>
   );
@@ -78,7 +85,7 @@ function AuthFrame({ lamp = 'page', children, foot }: { lamp?: 'page' | 'standby
   return (
     <div className="auth">
       <TheatreLight variant={lamp} />
-      <header className="auth-top"><span className="brand"><Mark size={18} /><span>CaseBaton</span></span></header>
+      <SignInHeader />
       <main id="main" className="auth-main" tabIndex={-1}>
         <div className="auth-panel">{children}</div>
       </main>
@@ -165,48 +172,62 @@ function HospitalSignIn({ url, label, onStart }: { url: string; label: string; o
   </div>;
 }
 
+const signInErrors = {
+  username: 'Enter your username.',
+  password: 'Enter your password.',
+  rejected: 'That username and password don’t match. Check them and try again.',
+  service: 'The staff service didn’t answer. Try again in a moment.',
+};
+
 function PasswordSignIn({ live, onStart }: { live: Live; onStart: () => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [show, setShow] = useState(false);
   const [caps, setCaps] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
+  const [problem, setProblem] = useState<keyof typeof signInErrors>();
+  const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const checkCaps = (event: KeyboardEvent<HTMLInputElement>) => setCaps(event.getModifierState?.('CapsLock') ?? false);
-  return <form className="auth-form" noValidate onSubmit={async (event) => {
+  const usernameInvalid = problem === 'username' || problem === 'rejected';
+  const passwordInvalid = problem === 'password' || problem === 'rejected';
+  return <form className="auth-form" noValidate onInput={() => setProblem(undefined)} onSubmit={async (event) => {
     event.preventDefault();
     if (busy) return;
-    if (!username.trim() || !password) { setMessage('Enter your username and password.'); return; }
+    if (!username.trim()) { setProblem('username'); usernameRef.current?.focus(); return; }
+    if (!password) { setProblem('password'); passwordRef.current?.focus(); return; }
     onStart();
     setBusy(true);
-    setMessage('');
+    setShow(false);
+    setProblem(undefined);
     try {
       await live.signIn(username.trim(), password);
     } catch (failure) {
-      setMessage(failure instanceof ApiError && failure.status === 401
-        ? 'That username and password don’t match. Check them and try again.'
-        : 'The staff service didn’t answer. Try again in a moment.');
+      setProblem(failure instanceof ApiError && failure.status === 401 ? 'rejected' : 'service');
       setPassword('');
       passwordRef.current?.focus();
     } finally {
       setBusy(false);
     }
   }}>
-    {message && <Notice tone="risk">{message}</Notice>}
+    {problem && <Notice tone="risk"><span id="sign-in-error">{signInErrors[problem]}</span></Notice>}
     <Field label="Username">
-      <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus value={username}
-        aria-invalid={Boolean(message) || undefined} onChange={(event) => setUsername(event.target.value)} disabled={busy} />
+      <input ref={usernameRef} name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required
+        aria-invalid={usernameInvalid || undefined} aria-describedby={usernameInvalid ? 'sign-in-error' : undefined}
+        value={username} onChange={(event) => setUsername(event.target.value)} readOnly={busy} />
     </Field>
-    <Field label="Password" hint={caps ? <span className="auth-caps"><Icon name="alert" size={11} />Caps Lock is on</span> : undefined}>
+    <div className="field">
+      <label className="field-label" htmlFor="staff-password">Password</label>
       <span className="auth-password">
-        <input ref={passwordRef} name="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password}
-          aria-invalid={Boolean(message) || undefined} onChange={(event) => setPassword(event.target.value)}
-          onKeyUp={checkCaps} onKeyDown={checkCaps} disabled={busy} />
-        <button type="button" className="auth-reveal" onClick={() => setShow((value) => !value)} aria-pressed={show}
-          aria-label={show ? 'Hide password' : 'Show password'}><Icon name="eye" size={14} /></button>
+        <input ref={passwordRef} id="staff-password" name="password" type={show ? 'text' : 'password'}
+          autoComplete="current-password" autoCapitalize="none" spellCheck={false} required readOnly={busy}
+          aria-invalid={passwordInvalid || undefined} aria-describedby={passwordInvalid || problem === 'service' ? 'sign-in-error' : undefined}
+          value={password} onChange={(event) => setPassword(event.target.value)} onKeyUp={checkCaps} onKeyDown={checkCaps} />
+        <button type="button" className="auth-reveal" onClick={() => setShow(value => !value)} disabled={busy}
+          aria-controls="staff-password">{show ? 'Hide' : 'Show'}<span className="sr-only"> password</span></button>
       </span>
-    </Field>
+      {caps && <span className="field-hint auth-caps" role="status"><Icon name="alert" size={11} />Caps Lock is on</span>}
+    </div>
     <Btn type="submit" variant="primary" size="md" className="auth-cta" disabled={busy}>
       {busy ? <><span className="auth-spinner" aria-hidden="true" />Signing in…</> : 'Sign in'}
     </Btn>

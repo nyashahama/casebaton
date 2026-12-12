@@ -76,6 +76,7 @@ test('pharmacy verification can select cases beyond the first directory page', a
   const api = {
     session: { capabilities: ['verify_resources'] },
     async get(path, { query } = {}) {
+      if (path === '/openings') return { items: [] };
       paths.push(path);
       assert.equal(path, '/workspace');
       if (!query?.after) return { cases: [{ id: 'one' }], nextCursor: 'cursor+/=' };
@@ -122,4 +123,48 @@ test('an offer requires the current waiting-list or booking observation', () => 
   const api = { post: () => assert.fail('offer should not be sent') };
   const screen = { openingId: 'opening', openingVersion: 3, policyId: 'policy', destinationObservationId: 'destination' };
   assert.throws(() => createScreenedOffer(api, screen, { originObservationId: null }), /current source observation/);
+});
+
+test('keeps reviewed openings tied to the same case, date, source checks and priority order', async () => {
+  const { sameScreening } = await import('../src/data/operations.ts');
+  const candidate = { caseId: 'case', caseVersion: 4, permissionVersion: 2, originObservationId: 'origin', eligible: true };
+  const screen = { openingId: 'opening', openingVersion: 3, policyId: 'policy', destinationObservationId: 'destination',
+    items: [candidate], requiredChecks: ['funding'], serviceDate: '2027-03-01', usableUntil: '2027-03-01T18:00:00Z' };
+  assert.ok(sameScreening(screen, structuredClone(screen), candidate.caseId));
+  for (const changed of [
+    undefined, { ...screen, items: [] }, { ...screen, openingVersion: 4 }, { ...screen, policyId: 'new' },
+    { ...screen, destinationObservationId: 'changed' }, { ...screen, serviceDate: '2027-03-02' },
+    { ...screen, requiredChecks: ['funding', 'clinical'] }, { ...screen, items: [{ ...candidate, caseId: 'first' }, candidate] },
+    ...[{ caseVersion: 5 }, { permissionVersion: 3 }, { eligible: false }, { originObservationId: 'new' }]
+      .map(revision => ({ ...screen, items: [{ ...candidate, ...revision }] })),
+  ]) assert.equal(sameScreening(screen, changed, candidate.caseId), false);
+});
+
+test('a changed evidence target identifies the provider and booking date and keeps previous plans private', async () => {
+  const { evidenceChanges } = await import('../src/data/operations.ts');
+  const previous = { caseId: 'c', openingId: 'o', providerId: 'DR4', bookingDate: '2027-01-04', planId: 'old' };
+  const current = { caseId: 'c', openingId: 'o', providerId: 'DR5', bookingDate: '2027-01-05', planId: 'new' };
+  assert.deepEqual(evidenceChanges(previous, current, false, String), [
+    'Booking date changed from 2027-01-04 to 2027-01-05.', 'Provider changed from DR4 to DR5.',
+  ]);
+  assert.match(evidenceChanges(previous, current, true, String).at(-1), /Plan changed from old to new/);
+  assert.deepEqual(evidenceChanges(previous, { ...current, caseId: 'other' }, true, String), []);
+  assert.deepEqual(evidenceChanges(previous, { ...current, openingId: 'other' }, true, String), []);
+  assert.deepEqual(evidenceChanges(previous, { ...current, bookingId: 'other' }, true, String), []);
+});
+
+test('an unavailable call names the next check without offering contact or showing internal status codes', async () => {
+  const { contactHold } = await import('../src/data/operations.ts');
+  for (const [reason, reviewer] of [
+    ['booking_needs_readback', 'hospital booker'], ['booking_conflict', 'hospital booker'],
+    ['booking_changed', 'hospital booker'], ['contact_held', 'supervisor'],
+    ['permission_changed', 'permission'], ['preference_needs_review', 'restrictions'],
+    ['opening_withdrawn', 'hospital booker'], ['effects_fenced', 'site administrator'],
+    ['contact_disabled', 'site administrator'], ['other_internal_code', 'supervisor'],
+  ]) {
+    const guidance = contactHold(reason);
+    assert.match(guidance, /Do not contact the patient/);
+    assert.ok(guidance.includes(reviewer));
+    assert.ok(!guidance.includes(reason));
+  }
 });

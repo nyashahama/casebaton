@@ -11,9 +11,17 @@ type Upload = { key: string; manifest: File; roster: File }
 function UploadStatus({ importId }: { importId: string }) {
   const { session, recheck } = useSession()
   const [status, setStatus] = useState<ImportStatus | null>(null)
+  const result = useRef<HTMLElement>(null)
   const [error, setError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const path = facilityPath(session, `/imports/${encodeURIComponent(importId)}`)
+
+  // The receipt appears below the file picker on phones. Move to it once,
+  // without stealing focus on each poll while the source is being checked.
+  const hasReply = Boolean(status || error)
+  useEffect(() => {
+    if (hasReply) result.current?.focus()
+  }, [hasReply])
 
   useEffect(() => {
     const abort = new AbortController()
@@ -39,7 +47,7 @@ function UploadStatus({ importId }: { importId: string }) {
   const current = status?.publishedRevision == null ? 'No list is published for this session.' :
     `The worklist is showing revision ${status.publishedRevision}.`
 
-  return <section className="panel stack" aria-labelledby="upload-status">
+  return <section ref={result} tabIndex={-1} className="panel stack" aria-labelledby="upload-status">
     <div className="section-heading"><h2 id="upload-status">Upload status</h2>
       <button type="button" onClick={() => setRefresh(refresh + 1)}>Refresh status</button></div>
     {error && <Notice tone="error">{error}</Notice>}
@@ -113,7 +121,7 @@ export function UploadPage({ importId }: { importId?: string }) {
 
   return <>
     <PageHeading title="Upload list" description={`Full session export for ${session.sessionId}`} />
-    <div className="two-column">
+    <div className={importId ? 'two-column' : 'upload-start'}>
       <form className="panel stack" onSubmit={onSubmit} ref={form}>
         <h2>Source files</h2>
         <p>Choose the manifest and roster from the same hospital export.</p>

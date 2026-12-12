@@ -1,10 +1,15 @@
 import { equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { at, count, dueLabel, when } from '../src/data/time.ts';
+import { at, count, dueLabel, sessionTime, when } from '../src/data/time.ts';
 import { holdMessage } from '../src/data/http.ts';
 
 // Day 0 is Friday 13 March 2026. Day 4 is Tuesday 17 March.
 const now = at(4, '09:00');
+
+test('a session shorter than the clock resolution does not display a zero-length range', () => {
+  equal(sessionTime({ start: now, end: now }), '09:00');
+  equal(sessionTime({ start: now, end: now + 90 }), '09:00–10:30');
+});
 
 test('a time today shows the time alone', () => {
   equal(when(at(4, '14:30'), now), '14:30');

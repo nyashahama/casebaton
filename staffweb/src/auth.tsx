@@ -28,9 +28,11 @@ export function Notice({ children, tone = 'status' }: { children: React.ReactNod
 function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const password = useRef<HTMLInputElement>(null)
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy) return
     const form = event.currentTarget
     const values = new FormData(form)
     setError('')
@@ -47,17 +49,22 @@ function SignIn({ onSignedIn }: { onSignedIn: () => Promise<void> }) {
       setError(failure instanceof RequestError && failure.status === 401
         ? 'Check your username and password.'
         : errorMessage(failure))
+      if (password.current) {
+        password.current.value = ''
+        password.current.focus()
+      }
     } finally {
       setBusy(false)
     }
   }
 
   return <section className="login">
-    <PageHeading title="Staff sign-in" />
-    <form className="panel stack" onSubmit={signIn}>
-      {error && <Notice tone="error">{error}</Notice>}
-      <label>Username<input name="username" autoComplete="username" autoCapitalize="none" required /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+    <PageHeading title="Staff sign-in" description="Use your hospital account to open the theatre worklist." />
+    <form className="panel stack" onSubmit={signIn} onInput={() => setError('')}>
+      {error && <Notice tone="error"><span id="sign-in-error">{error}</span></Notice>}
+      <label>Username<input name="username" autoComplete="username" autoCapitalize="none" required readOnly={busy} /></label>
+      <label>Password<input ref={password} name="password" type="password" autoComplete="current-password" required
+        readOnly={busy} aria-describedby={error ? 'sign-in-error' : undefined} /></label>
       <button type="submit" className="primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
     </form>
   </section>
@@ -126,7 +133,7 @@ export function StaffShell() {
     <a className="skip-link" href="#main">Skip to content</a>
     <header className="site-header">
       <div className="site-header-inner">
-        <Link className="brand" to="/staff"><span aria-hidden="true">▰</span> CaseBaton</Link>
+        <Link className="brand" to="/staff"><span aria-hidden="true" />CaseBaton</Link>
         {session && !signingOut && <nav aria-label="Staff navigation">
           <Link to="/staff" activeOptions={{ exact: true }}>Worklist</Link>
           {session.canImport && <Link to="/staff/upload">Upload list</Link>}

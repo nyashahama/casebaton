@@ -2,9 +2,13 @@
 
 Submit an accepted move, hand the instruction to the named hospital booker, reconcile both ends against the hospital record and then contact the patient. Paths start after `/v1/facilities/{facility}`. The [API conventions](README.md) cover sign-in, idempotency, versions, errors and receipts.
 
+## Find move work
+
+Use `GET /moves` for open work in the caller's facility and case scope. Booking rows include prior origin and destination observations, the current owner, and whether the hospital record needs verification after issue. If a booking review is open, the row includes its due time as `nextReviewAt`. A contact row includes that time when the latest attempt has an open callback and the caller owns or supervises the attempt.
+
 ## Submit a prepared move
 
-Use `GET /moves/{moveId}` to read the move and its `ETag`. Its `origin` and `destination` describe both places so the booker can check them in the hospital system. Each has a `disposition` and either a `sessionRef` with `start` and `end`, or a `waitingListRef`. Before submission they come from the offer; afterwards, from the endpoints the move was checked against. They carry no booking instruction. A current facility grant to submit or reconcile moves and case access are required. The signed-in booker sends `POST /moves/{moveId}/submit` with the quoted move version in `If-Match` and an `Idempotency-Key`.
+Use `GET /moves/{moveId}` to read the move and its `ETag`. Its `origin` and `destination` describe both places so the booker can check them in the hospital system. Each has a `disposition`, `observedAt` and either a `sessionRef` with `start` and `end`, or a `waitingListRef`. Before submission they come from the offer; afterwards, from the endpoints the move was checked against. The saved readback is under `reconciliation`. It includes `verifiedAt` and the disposition and observation time for each end the reviewer recorded. A missing end means the latest readback did not establish that end. A current facility grant to submit or reconcile moves and case access are required. The signed-in booker sends `POST /moves/{moveId}/submit` with the quoted move version in `If-Match` and an `Idempotency-Key`.
 
 ```json
 {
@@ -21,7 +25,7 @@ Recover submission using `Command-Operation: submit_booking_move`. Refresh a sta
 
 The named executor sends `POST /moves/{moveId}/execution-instructions` with `{}`, the submitted move's `If-Match` version and an `Idempotency-Key`. They need `issue_booking_instruction` and current case access. The service rechecks permissions, source age, the two observations, the opening cutoff and the evidence saved at submission.
 
-A fresh `201` with `instructionStatus: issued` includes `instruction` with the case, slots and a cutoff. Observe the cutoff and make the move in the hospital's own booking system. A repeat or a reply with `verify_hospital_record` gives the operation reference for readback. The recoverable receipt under `issue_booking_instruction` always gives that safe guidance. Preserve both local claims while you verify the hospital record.
+A fresh `201` with `instructionStatus: issued` includes `instruction` with the case, slots and a cutoff. Observe the cutoff and make the move in the hospital's own booking system. A repeat or a reply with `verify_hospital_record` gives the operation reference for readback. The recoverable receipt under `issue_booking_instruction` always gives that safe guidance. Preserve both local claims while you verify the hospital record. On reopening, `instructionVerificationRequired: true` directs the booker to check the hospital record using the operation reference. The detail response carries no actionable instruction.
 
 For the synthetic rehearsal, provision an existing mode-`0700` directory outside `.casebaton`, with a mode-`0600` file named `generation` containing `1`. Point `CASEBATON_BOOKING_JOURNAL` at its absolute path when starting `make staff`. Keep the directory across database restores and process restarts. Use the same directory for every process serving the rehearsal. A missing journal or a mismatched generation gives verify-only guidance. The local directory proves restart and rollback behaviour in the rehearsal. A hospital deployment needs the independent journal and controlled recovery process described in [the booking protocol](../design/07-rules.md#interrupted-operations-and-lost-acknowledgements) and [the journal protocol](../design/15-jobs.md#3-independent-booking-effect-journal-protocol-offersbooking_journalgo-recovery_journalgo).
 

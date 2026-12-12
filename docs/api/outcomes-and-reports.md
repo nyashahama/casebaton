@@ -4,7 +4,7 @@ Record what actually happened in theatre and in the ledger, then freeze a cohort
 
 ## Record operative register and finance outcomes
 
-Use `GET /cases/{caseId}/outcomes` to read the current register revisions and ledger postings. The response includes the case version and its `ETag`. The caller sees the `register` or `finance` list only when they hold that case's corresponding review grant.
+Use `GET /cases/{caseId}/outcomes` to read the current register revisions and ledger postings. The response includes the case version and its `ETag`. The caller sees the `register` or `finance` list only when they hold that case's corresponding review grant. A register writer also receives `confirmedMoves` for this case. Each choice gives `moveId`, `sessionId`, `sessionRef`, the session's `startsAt` and the move's `confirmedAt`. Use the choices for the selected register session. A register entry can still omit the move link.
 
 Send `POST /cases/{caseId}/outcomes` with the current **case** version in `If-Match` and an `Idempotency-Key`. The signed-in reviewer needs current case access and the relevant command grant. Each input uses a facility `sourceObservationId` of the matching witness kind to establish the authority namespace, epoch and observation time.
 

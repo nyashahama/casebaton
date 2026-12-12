@@ -32,7 +32,7 @@ redirects back to their home role.
 | Workspace & route | Role | Discover | Complete | Recognise success | Recover from a mistake |
 | --- | --- | --- | --- | --- | --- |
 | **Theatre clerk** (`/clerk`) | `theatre_clerk` | Landing `Today` + sidebar: `Worklist`, `Openings`, `Moves`, `Calls`, `Theatre lists`, `Import list`, `Intake`, `Exceptions`, `Reserve`, `Reviews` | Upload CSV lists; register intake; record reserve opt-ins; screen candidates & place one expiring offer; record responses; authorise & witness patient calls | Published revision chip updates; offer shows live expiry countdown; call outcome logged | Rejected CSV highlights exact row/field while prior revision stays live; lost upload reply recovers via `/command-receipt` |
-| **Theatre manager** (`/manager`) | `theatre_lead` | `Today`, `Releases`, `Duty`, `Reviews`, `Reports`, `Register`, `Worklist`, `Exceptions`, `Lists`, `Moves` | Record displaced follow-up; approve/withdraw staffed openings; assign duty & handover; decide priority departures (dual control); run reports | Opening flips to `staffed`; departure decision shows reviewer & note | Withdrawing an opening atomically closes open offers and flags submitted moves; handover `412` forces reload |
+| **Theatre manager** (`/manager`) | `theatre_lead` | `Decisions`, `Releases`, `Duty`, `Reviews`, `Reports`, `Register`, `Worklist`, `Exceptions`, `Lists`, `Moves` | Record displaced follow-up; approve/withdraw staffed openings; assign duty & handover; decide priority departures (dual control); run reports | Opening flips to `staffed`; departure decision shows reviewer & note | Withdrawing an opening atomically closes open offers and flags submitted moves; handover `412` forces reload |
 | **Hospital booker** (`/booker`) | `hospital_booker` | `Booking queue`, `History`, `Lists` | Submit prepared moves; request one-time journal-marked handoff; execute in hospital system; record dual-end readback (`confirmed`/`not_applied`/`unknown`/`conflict`) | Move badge flips to `confirmed` and opening marks `filled`; claims clear | Lost reply or refresh shows **Verify hospital record** (never replays instruction); `unknown`/`conflict` stays pinned across shifts |
 | **Practice / funding** (`/practice`) | `funding_liaison` | `Inbox`, `Patients`, `Resolved` | Open assigned funding task; verify scheme approval for facility, plan, surgeon, procedure, eye & local date; save evidence | Task moves to `Resolved`; case displays `Funding verified for <date>` (clerk never sees restricted scheme ref) | Stale surgeon/date save returns `412` → `Review updated booking`; lost save recovers via `Recover funding receipt`; wrong-date approval records evidence while keeping task open |
 | **Surgeon** (`/surgeon`) | `surgeon` | `Inbox`, `Lists`, `Patients` | Attest `clinical` readiness; confirm corrected `bookingObservationId` on `clinical_list_review` mismatches | Task resolves; readiness badge updates | Adverse attestation (`withdrawn`/`denied`) immediately invalidates readiness and blocks offers |
@@ -40,6 +40,14 @@ redirects back to their home role.
 | **Pharmacy & stock** (`/pharmacy`) | `pharmacy` | `Requests`, `Lens schedule` | Verify special IOL/lens & resource availability for assigned case & interval | Resource check verified against case ref (clinical notes restricted) | Room or date change reopens resource task automatically |
 | **Finance** (`/finance`) | `finance_reviewer` | `Reconciliation`, `Former slots`, `Reports` | Record collections, costs, partial/full reversals & settlements; trace vacated-slot dispositions; raise/answer finance queries; inspect suppressed reports | Settlement date & net minor-unit totals update; slot disposition chained | Reversal exceeding remaining balance rejected; closed query immutable |
 | **Site admin** (`/admin`) | `site_administrator` | `Members`, `Audit`, `Connectors` | Invite staff by email; assign/remove role bundles; suspend/restore accounts; edit profiles; inspect newest-first audit trail | Invited member receives zero-PII email; suspended member immediately loses active sessions | Self-role edit / self-suspension blocked (`403 own_membership`); invitation can be withdrawn before acceptance |
+
+### During a shift
+
+- **Today** for clerks and **Decisions** for managers separate the next actions from replies that someone else owes. A team view appears when other visible team tasks exist. A hold names the affected case and sits above the queue.
+- Selecting a row opens a review. It cannot save, approve or authorise a call. The clock uses the facility time zone. The source timestamp and last successful work refresh have separate labels.
+- A provisional offer replaces the open time in the queue. After acceptance the place stays held until hospital readback. A reopened instruction with uncertain delivery directs the booker to verify both places in the hospital record.
+- Intake, checks, booking and register links keep the selected case. A register entry can refer to a confirmed move for the same case and session. The register still requires its own witnessed outcome.
+- After an interrupted evidence or handover save, use **Check saved result**. A changed booking forces a fresh review of the current details, including any provider or date change.
 
 ### Legacy clerk & liaison screens (`staffweb/`, served at `/staff`)
 
@@ -115,7 +123,7 @@ Retained for the minimal upload-and-funding rehearsal workflow (`/staff` worklis
 
 ## Usability test and synthetic rehearsal (Slice 1)
 
-Automated in `make test-staff-browser` (`staffweb/test/rehearsal.mjs` + `workspace/test/live.mjs`)
+Automated in `make test-staff-browser` (`workspace/test/shift.mjs`, `workspace/test/live.mjs` and `staffweb/test/rehearsal.mjs`)
 and run live with hospital staff before Slice 2:
 
 - **Two-staff rehearsal (Clerk + Funding Liaison, starting at Rev 7 published):**

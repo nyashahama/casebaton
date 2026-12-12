@@ -15,7 +15,15 @@ const root = createRootRoute({
 })
 
 const index = createRoute({ getParentRoute: () => root, path: '/', component: () => <Navigate to="/staff" /> })
-const worklist = createRoute({ getParentRoute: () => root, path: '/staff', component: WorklistPage })
+function taskFilter(search: Record<string, unknown>): { tasks?: 'all' } {
+  return search.tasks === 'all' ? { tasks: 'all' } : {}
+}
+
+const worklist = createRoute({
+  getParentRoute: () => root, path: '/staff',
+  validateSearch: taskFilter,
+  component: () => <WorklistPage showAll={worklist.useSearch().tasks === 'all'} />,
+})
 const upload = createRoute({
   getParentRoute: () => root,
   path: '/staff/upload',
@@ -27,13 +35,14 @@ const upload = createRoute({
 const detail = createRoute({
   getParentRoute: () => root,
   path: '/staff/cases/$caseId',
-  validateSearch: (search: Record<string, unknown>): { bookingId?: string } => ({
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...taskFilter(search),
     bookingId: typeof search.bookingId === 'string' ? search.bookingId : undefined,
   }),
   component: () => {
     const { caseId } = detail.useParams()
-    const { bookingId } = detail.useSearch()
-    return <FundingPage key={JSON.stringify([caseId, bookingId])} caseId={caseId} bookingId={bookingId} />
+    const { bookingId, tasks } = detail.useSearch()
+    return <FundingPage key={JSON.stringify([caseId, bookingId])} caseId={caseId} bookingId={bookingId} showAll={tasks === 'all'} />
   },
 })
 const router = createRouter({ routeTree: root.addChildren([index, worklist, upload, detail]) })

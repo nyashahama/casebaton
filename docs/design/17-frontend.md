@@ -32,9 +32,14 @@ standalone fictional demo (`make workspace`, port `5180`).
 ```
 
 Live navigation items filter by `needs?: string[]` against `api.session.capabilities`;
-attempting to visit an unauthorised workspace redirects to the user's highest-priority
-assigned role, and `pharmacy`, `finance`, and `admin` render `<Restricted />` on direct
+an unauthorised workspace redirects to the last permitted role or the assigned home, and `pharmacy`, `finance`, and `admin` render `<Restricted />` on direct
 `/cases/:id` URLs (backed by server-side access enforcement).
+
+The clerk and manager share `views/Today.tsx`. Their labels are **Today** and **Decisions**.
+`data/shift.ts` orders live work by real deadlines and removes openings already on offer or held.
+The queue reads only data provided for this role. The clock advances independently of the
+last successful check. Separate chunks load administration, register, recovery, finance and
+reports when needed. Navigation and sign-out stay available if a chunk fails to load.
 
 ### Live session, zero-storage and lost-reply state machine (`workspace/src/data/`)
 
@@ -49,7 +54,10 @@ stateDiagram-v2
   Ready --> Ready: focus / 30s revalidation
   Ready --> SubmittingCommand: explicit POST (Idempotency-Key + If-Match)
   SubmittingCommand --> Ready: 2xx → refresh scoped data
-  SubmittingCommand --> AutoReplayOnce: network TypeError (same Idempotency-Key)
+  SubmittingCommand --> AutoReplayOnce: ordinary command network failure, same key
+  SubmittingCommand --> ReadReceipt: one-time instruction reply lost
+  ReadReceipt --> VerifyHospitalRecord: receipt or uncertain result
+  RecoveryPrompt --> ReadReceipt: check saved result
   AutoReplayOnce --> Ready: 2xx saved receipt
   AutoReplayOnce --> RecoveryPrompt: still unreachable
   SubmittingCommand --> StaleReload: 412 version_changed
@@ -61,15 +69,17 @@ stateDiagram-v2
 - **Zero patient storage (`useLiveStore`, `store.tsx`):** protected records live strictly in
   React memory with `cache: 'no-store'`. `sessionStorage` is untouched in live mode
   (`workspace/test/live.mjs` asserts `sessionStorage.length === 0`); `localStorage` stores
-  only the last selected role slug (`casebaton.workspace.${staffId}`).
+  the last selected role (`casebaton.workspace.${staffId}`) and the light or dark appearance
+  (`casebaton.appearance`). Both preferences are optional. Disabling storage leaves the live workspace usable.
 - **Demo mode (`useDemoStore`, `seed.ts`):** seeds fictional `Kestrel Park Day Hospital`
   (`Friday 13 March 2026, 14:08`) in `sessionStorage['casebaton-workspace-v1']` with
   one-click reset.
-- **API client (`workspace/src/data/api.ts`):** prefixes `/v1/facilities/${facilityId}`,
+- **API client (`workspace/src/data/http.ts`):** prefixes `/v1/facilities/${facilityId}`,
   attaches `X-CSRF-Token`, `Idempotency-Key` (`crypto.randomUUID()`), optional `If-Match: "<v>"`,
-  auto-replays a POST **once** with the same `Idempotency-Key` on network `TypeError`,
-  maps ~65 backend error codes to plain-English messages, and triggers instant session
-  scrub on `401`.
+  retries ordinary commands once with the same key on a network `TypeError` and clears
+  session state on `401`. Interrupted booking and contact instructions use a read-only receipt
+  lookup. They never automatically send a second command. Evidence, upload and handover
+  forms keep the original receipt key in memory for an explicit check.
 - **Facility wall-clock conversion (`workspace/src/data/zoned.ts`):** `zonedInstant(local, timeZone)`
   converts `<input type="datetime-local">` values to exact UTC RFC 3339 strings using
   two-pass `Intl.DateTimeFormat('en-CA', { timeZone, hourCycle: 'h23' })` convergence (DST-safe,
@@ -83,13 +93,14 @@ stateDiagram-v2
 
 | Token | Value | Purpose |
 | --- | --- | --- |
-| `--bg` / `--bg-raise` / `body` | `#070707` / `#0d0d0d` / `#0a0a0a` | Low-glare dark theatre workstation ground |
-| `--surface` / `--surface-2` / `--surface-3` | `rgb(255 255 255 / 0.06 \| 0.09 \| 0.13)` | Layered cards, rows & interactive controls |
-| `--ink` / `--ink-2` / `--ink-3` / `--ink-soft` | `#ffffff` / `0.66` / `0.56` / `#e8e8e8` | High-contrast text hierarchy |
-| `--signal` / `--signal-ink` / `--signal-wash` | `#2fc5b3` / `#6fdccd` / `14%` | Surgical teal primary accent & active focus |
-| `--ok` / `--warn` / `--info` / `--risk` | `#4ade80` / `#fbbf24` / `#9bbcff` / `#fb7185` | Semantic status (always paired with text + dot/icon) |
+| `--bg` / `--bg-raise` | `#101718` / `#162021` | Dark background and raised surfaces |
+| `--surface` / `--surface-2` / `--surface-3` | `#213031` / `#29393a` / `#334445` | Cards, rows and controls |
+| `--ink` / `--ink-2` / `--ink-3` | `#f5faf9` / `#d3e0de` / `#b4c6c4` | Primary and supporting text |
+| `--signal` / `--signal-wash` | `#80e4c8` / `#20443e` | Primary actions and focus |
+| `--ok` / `--warn` / `--info` / `--risk` | `#8fe3ab` / `#ffcd82` / `#b3d7ff` / `#ffa89d` | Status paired with text |
+| Light appearance | `#f6f9f8` / `#ffffff` / `#112726` | Background, raised surface and primary text |
 | `--sans` / `--mono` | `'Inter'` / `'Intel One Mono'` (`tnum`, `cv05`, `cv08`) | Self-hosted WOFF2 fonts; tabular numerals & slashed zero for case refs |
-| `--side-w` / `--top-h` | `248px` / `56px` | Sticky sidebar + blurred topbar; drawer collapse at `≤ 1020px` |
+| `--side-w` / `--top-h` | `232px` / `64px` | Sticky sidebar + blurred topbar; drawer collapse at `≤ 1020px` |
 | `--r-sm` / `--r` / `--r-lg` / `--r-pill` | `8px` / `12px` / `20px` / `999px` | Consistent component radii |
 
 ## 2. Legacy upload and funding app (`staffweb/`, served at `/staff`)

@@ -1,9 +1,10 @@
 // Duty roster, shift handover and priority reviews against the staff service.
-import { useCallback, useEffect, useState } from 'react';
-import type { ApiBody, ApiResult, WorkspaceAPI } from '../data/api';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isUncertainReply, type ApiBody, type ApiResult, type WorkspaceAPI } from '../data/api';
 import type { PriorityDeparture } from '../data/operations';
-import { Link } from '../router';
+import { Link, useSearch } from '../router';
 import { useStore } from '../data/store';
+import { when } from '../data/time';
 import { useBase } from '../roles';
 import { Btn, Card, Empty, Field, Icon, KV, Notice, PageHead, Pill, Section, Segmented } from '../ui/ui';
 import { dateTime, useOperation } from './operation-ui';
@@ -22,11 +23,23 @@ const dutyNames: Record<string, [string, string]> = {
 function useLoad<T>(load: () => Promise<T>) {
   const [value, setValue] = useState<T>();
   const [error, setError] = useState('');
+  const version = useRef(0);
   const reload = useCallback(() => {
-    load().then((next) => { setValue(next); setError(''); },
-      (failure: unknown) => setError(failure instanceof Error ? failure.message : 'This page could not be loaded.'));
+    const current = ++version.current;
+    setError('');
+    void load().then(next => {
+      if (current === version.current) setValue(next);
+    }, (failure: unknown) => {
+      if (current !== version.current) return;
+      setValue(undefined);
+      setError(failure instanceof Error ? failure.message : 'This page could not be loaded.');
+    });
   }, [load]);
-  useEffect(reload, [reload]);
+  useEffect(() => {
+    setValue(undefined);
+    reload();
+    return () => { version.current++; };
+  }, [reload]);
   return { value, error, reload };
 }
 
@@ -42,7 +55,7 @@ export function LiveDuty({ api }: { api: WorkspaceAPI }) {
   if (!roster) return <><PageHead title="Duty and handover" /><p role="status">Loading the roster…</p></>;
   return (
     <>
-      <PageHead title="Duty and handover" sub="Who holds each duty this shift, and what the next shift needs to know." />
+      <PageHead title="Duty and handover" sub="Check cover for this shift and leave a note for the next team." />
       <div className="split">
         <div className="split-main">
           <Section title="Duty roster">
@@ -52,9 +65,13 @@ export function LiveDuty({ api }: { api: WorkspaceAPI }) {
           <HandoverEditor key={roster.handover?.revision ?? 0} api={api} roster={roster} onSaved={reload} />
         </div>
         <aside className="split-side">
-          <Card>
-            <p className="body-sm"><Icon name="users" size={12} /> Hand over a single task from the <Link to="/manager/worklist">worklist</Link>. The roster names who takes escalations when no one else owns the work.</p>
-          </Card>
+          <Section title="Shift cover">
+            <Card className="duty-summary">
+              <strong>{roster.dutyCodes.filter(code => roster.roster.some(item => item.dutyCode === code)).length} of {roster.dutyCodes.length} duties covered</strong>
+              <p className="body-sm">The roster sets who receives escalations. Hand over individual tasks from the worklist.</p>
+              <Link className="sec-link" to="/manager/worklist">Open worklist <Icon name="chevron" size={14} /></Link>
+            </Card>
+          </Section>
         </aside>
       </div>
     </>
@@ -64,7 +81,7 @@ export function LiveDuty({ api }: { api: WorkspaceAPI }) {
 function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: DutyCode; roster: Roster; onSaved: () => void }) {
   const holder = roster.roster.find((h) => h.dutyCode === code);
   const [editing, setEditing] = useState(false);
-  const [staffId, setStaffId] = useState(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
+  const [staffId, setStaffId] = useState('');
   const [until, setUntil] = useState(() => shiftEnd(api.session.timeZone));
   const { busy, error, run } = useOperation();
   const [label, note] = dutyNames[code] ?? [code, ''];
@@ -73,26 +90,34 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: Duty
       <span className="row-icon"><Icon name="users" size={14} /></span>
       <span className="row-main">
         <strong>{label}</strong>
-        <small>{holder ? `${holder.name} until ${dateTime(holder.until, api.session.timeZone)}` : `Uncovered · ${note}`}</small>
+        <small>{holder ? `${holder.name} until ${dateTime(holder.until, api.session.timeZone)}` : note}</small>
         {error && <small className="risk-text">{error}</small>}
       </span>
+      {!holder && <Pill tone="warn">Uncovered</Pill>}
       {roster.canManage && !editing && <Btn size="sm" onClick={() => {
-        setStaffId(holder?.staffId ?? roster.staff[0]?.staffId ?? '');
-        setUntil(shiftEnd(api.session.timeZone));
+        setStaffId(holder?.staffId ?? '');
+        setUntil(holder ? zonedLocal(holder.until, api.session.timeZone) : shiftEnd(api.session.timeZone));
         setEditing(true);
       }}>{holder ? 'Change' : 'Assign'}</Btn>}
-      {editing && <span className="duty-edit">
-        <select aria-label={`${label} holder`} value={staffId} onChange={(e) => setStaffId(e.target.value)}>
-          {roster.staff.map((p) => <option key={p.staffId} value={p.staffId}>{p.name}</option>)}
-        </select>
-        <input aria-label={`${label} until`} type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} />
-        <Btn size="sm" variant="primary" disabled={busy || !staffId || !until} onClick={() => void run(async () => {
-          await api.post('/duty', { body: { dutyCode: code, staffId, until: zonedInstant(until, api.session.timeZone) } });
-          setEditing(false);
-          onSaved();
-        })}>Save</Btn>
-        <Btn size="sm" variant="ghost" onClick={() => setEditing(false)}>Cancel</Btn>
-      </span>}
+      {editing && <div className="duty-edit">
+        <Field label="On duty">
+          <select aria-label={`${label} holder`} value={staffId} disabled={busy} onChange={(e) => setStaffId(e.target.value)}>
+            <option value="" disabled>Choose staff member</option>
+            {roster.staff.map((p) => <option key={p.staffId} value={p.staffId}>{p.name}</option>)}
+          </select>
+        </Field>
+        <Field label={`Until · ${api.session.timeZone === 'Africa/Johannesburg' ? 'SAST' : api.session.timeZone}`}>
+          <input aria-label={`${label} until`} type="datetime-local" value={until} disabled={busy} onChange={(e) => setUntil(e.target.value)} />
+        </Field>
+        <div className="actions">
+          <Btn variant="primary" disabled={busy || !staffId || !until} onClick={() => void run(async () => {
+            await api.post('/duty', { body: { dutyCode: code, staffId, until: zonedInstant(until, api.session.timeZone) } });
+            setEditing(false);
+            onSaved();
+          })}>{busy ? 'Saving…' : 'Save'}</Btn>
+          <Btn variant="ghost" disabled={busy} onClick={() => setEditing(false)}>Cancel</Btn>
+        </div>
+      </div>}
     </div>
   );
 }
@@ -100,45 +125,75 @@ function DutyRow({ api, code, roster, onSaved }: { api: WorkspaceAPI; code: Duty
 function HandoverEditor({ api, roster, onSaved }: { api: WorkspaceAPI; roster: Roster; onSaved: () => void }) {
   const saved = roster.handover;
   const [body, setBody] = useState(saved?.body ?? '');
+  const [receipt, setReceipt] = useState<string>();
   const { busy, error, run } = useOperation();
   return (
     <Section title="Handover note" note={saved ? `Saved by ${saved.writtenBy}, ${dateTime(saved.writtenAt, api.session.timeZone)}` : 'Nothing saved yet'}>
       {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={onSaved}>Reload</Btn></Notice>}
       {roster.canManage ? <>
-        <textarea className="handover" rows={6} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)}
+        <textarea className="handover" aria-label="Shift handover" readOnly={busy || !!receipt} rows={6} maxLength={4000} value={body} onChange={(e) => setBody(e.target.value)}
           placeholder="What the next shift needs: uncertain moves, missing replies, people to call back." />
+        {receipt && <Notice tone="warn">The handover reply was interrupted. Check the saved result before editing this note.</Notice>}
         <div className="actions">
           <Btn variant="primary" disabled={busy || body === (saved?.body ?? '')} onClick={() => void run(async () => {
-            await api.post('/handover', { body: { body, baseRevision: saved?.revision ?? 0 } });
+            if (receipt) {
+              await api.receipt('save_handover', receipt);
+            } else {
+              const key = crypto.randomUUID();
+              try {
+                await api.post('/handover', { key, body: { body, baseRevision: saved?.revision ?? 0 } });
+              } catch (error) {
+                if (!isUncertainReply(error)) throw error;
+                setReceipt(key);
+                return;
+              }
+            }
             onSaved();
-          })}>{busy ? 'Saving…' : 'Save handover note'}</Btn>
+          })}>{receipt ? busy ? 'Checking…' : 'Check saved result' : busy ? 'Saving…' : 'Save handover note'}</Btn>
           <span className="muted small">{body.length} / 4000</span>
         </div>
-      </> : saved ? <Card><p className="handover-text">{saved.body}</p></Card> : <Empty title="No handover note" />}
+      </> : saved?.body.trim() ? <Card><p className="handover-text">{saved.body}</p></Card> : <Empty title="No handover note" />}
     </Section>
   );
 }
 
 /** Link exact, unambiguous references from this user's visible case directory. */
-function HandoverText({ body }: { body: string }) {
-  const { state } = useStore();
+export function HandoverText({ body }: { body: string }) {
+  const { state, api } = useStore();
   const base = useBase();
+  if (!body.trim()) return <p className="muted">No handover note for this shift.</p>;
   const references = new Map<string, string | null>();
   for (const c of Object.values(state.cases)) {
-    if (c.label) references.set(c.label, references.has(c.label) ? null : c.id);
+    const label = api ? c.label : c.id;
+    if (label) references.set(label, references.has(label) ? null : c.id);
   }
-  return <p className="handover-text">{body.split(/([\s(),;!?]+)/).map((word, index) => {
-    const label = references.has(word) ? word : word.replace(/[.:]+$/, '');
-    const id = references.get(label);
-    return id ? <span key={index}><Link to={`${base}/cases/${id}`}>{label}</Link>{word.slice(label.length)}</span> : word;
-  })}</p>;
+  const words = body.split(/([\s(),;!?]+)/);
+  const labels = words.map(word => references.has(word) ? word : word.replace(/[.:]+$/, ''));
+  // Only annotate an exact move reference. A case can have more than one move.
+  const outcomes = state.moves.filter(move => labels.includes(move.id) &&
+    (move.state === 'confirmed' || move.state === 'rejected'));
+  return <>
+    {outcomes.map(move => {
+      const event = move.history.at(-1);
+      return <Pill key={move.id} tone={move.state === 'confirmed' ? 'ok' : 'risk'}>
+        {move.id} · {move.state === 'confirmed' ? 'Confirmed' : 'Rejected'}{event && ` ${when(event.at, state.clock)}`}
+      </Pill>;
+    })}
+    <p className="handover-text">{words.map((word, index) => {
+      const label = labels[index];
+      const id = references.get(label);
+      return id ? <span key={index}><Link rememberOrigin to={`${base}/cases/${id}`}>{label}</Link>{word.slice(label.length)}</span> : word;
+    })}</p>
+  </>;
 }
 
 /** The latest handover, for a Today page. */
 export function HandoverCard({ api }: { api: WorkspaceAPI }) {
   const read = useCallback(() => api.get('/duty'), [api]);
-  const { value } = useLoad(read);
-  if (!value?.handover && !value?.roster.length) return null;
+  const { value, error, reload } = useLoad(read);
+  if (error) return <Notice tone="warn">Handover unavailable. {error} <Btn size="sm" onClick={reload}>Retry</Btn></Notice>;
+  if (!value) return <p className="muted" role="status">Checking shift handover…</p>;
+  if (!value.handover && !value.roster.length) return <p className="muted">No handover or duty assignments recorded yet.</p>;
   const note = value.handover;
   const coordinator = value.roster.find((holder) => holder.dutyCode === 'duty_coordinator');
   const zone = api.session.timeZone;
@@ -156,19 +211,24 @@ export function HandoverCard({ api }: { api: WorkspaceAPI }) {
 }
 
 export function LiveReviews({ api, role }: { api: WorkspaceAPI; role: 'manager' | 'clerk' }) {
+  const target = useSearch().get('review');
   const [filter, setFilter] = useState<'open' | 'all'>('open');
-  const read = useCallback(() => api.get('/priority-departures', { query: { state: filter } }), [api, filter]);
+  const scope = target !== null ? 'all' : filter;
+  const read = useCallback(() => api.get('/priority-departures', { query: { state: scope } }), [api, scope]);
   const { value, error, reload } = useLoad(read);
+  const matches = value?.items.filter(item => target === null || item.id === target);
   const zone = api.session.timeZone;
   return (
     <>
       <PageHead title="Priority reviews" sub={role === 'manager'
         ? 'Offering a time ahead of a higher-priority eligible patient needs a reason and a second person’s review.'
         : 'Your requests to offer an opening out of priority order, and the reviewer’s decision.'} />
-      <div className="filters"><Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Awaiting review' }, { value: 'all', label: 'All' }]} /></div>
+      {target !== null ? <Link className="link" to={`/${role}/reviews`}>Show all reviews</Link> :
+      <div className="filters"><Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Awaiting review' }, { value: 'all', label: 'All' }]} /></div>}
       {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={reload}>Reload</Btn></Notice>}
-      {!value ? <p role="status">Loading reviews…</p> : value.items.length === 0 ? <Empty title={filter === 'open' ? 'Nothing awaiting review' : 'No priority reviews yet'} /> : (
-        <div className="stack">{value.items.map((d) => (
+      {error ? null : !value || !matches ? <p role="status">Loading reviews…</p> : !matches.length
+        ? <Empty icon="search" title={target !== null ? 'This priority review is no longer available' : filter === 'open' ? 'Nothing awaiting review' : 'No priority reviews yet'} /> : (
+        <div className="stack">{matches.map((d) => (
           <Card key={d.id}>
             <div className="review-head">
               <span className="num muted">{dateTime(d.requestedAt, zone)}</span>
@@ -177,13 +237,14 @@ export function LiveReviews({ api, role }: { api: WorkspaceAPI; role: 'manager' 
               </Pill>
             </div>
             <KV items={[
-              ['Opening', d.openingStart ? dateTime(d.openingStart, zone) : d.openingId],
+              ['Opening', d.openingStart ? dateTime(d.openingStart, zone) : 'Check the current opening'],
               ['Patient', `${d.caseLabel} · ${d.priority}`],
               ['Requested by', d.requestedBy],
               ['Reason', d.reason],
               ...(d.decision ? [['Decided by', `${d.decidedBy}${d.decisionNote ? ` · ${d.decisionNote}` : ''}`] as [string, string]] : []),
             ]} />
             {!d.decision && value.canReview && <Decide api={api} departure={d} onSaved={reload} />}
+            {target !== null && d.decision && <Notice tone="info">{d.decision === 'approved' ? 'Priority review approved. The clerk must check eligibility again before offering.' : 'Priority review declined. The priority order stays in place.'}</Notice>}
             {role === 'clerk' && d.decision === 'approved' && !d.offerId && <Link to={`/clerk/openings/${d.openingId}`} className="small">Open the opening to make the offer</Link>}
           </Card>
         ))}</div>

@@ -199,6 +199,7 @@ export type IdentityException = {
   source: string;
   problem: string;
   suggestion?: string;
+  confirmation?: string;
   state: 'open' | 'matched' | 'rejected';
 };
 
@@ -214,7 +215,7 @@ export type RegisterEntry = {
   registerRef?: string;
   episodeRef: string;
   ledgerRef?: string;
-  amount?: number;
+  amountMinor?: number;
   finance: FinanceState;
   moved?: string;
   note?: string;
@@ -276,6 +277,8 @@ export type Toast = { id: number; text: string; tone: Tone };
 export type State = {
   caseWork?: ApiResult<'get', '/cases/{case}'>['work'];
   operations?: OperationsData;
+  /** Live instant for cutoffs within a facility minute. Demo time advances with actions. */
+  instant?: number;
   clock: number;
   meId: string;
   cases: Record<string, Case>;
