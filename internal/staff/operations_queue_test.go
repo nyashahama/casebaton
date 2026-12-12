@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"testing"
+	"time"
 )
 
 func TestOpeningOperationalQueuesHandOffBetweenSignedInStaff(t *testing.T) {
@@ -128,8 +129,22 @@ func TestOpeningOperationalQueueFindsUnsettledPatientContact(t *testing.T) {
 	first := patientContactTestResult(t, clerk("POST", path, patientContactBody(), version, "authorised", ""), 201)
 	attempts := path + "/" + first["attemptId"].(string) + "/outcomes"
 	ambiguous := patientContactTestResult(t, clerk("POST", attempts, `{"outcome":"ambiguous","resultRef":"needs-readback"}`, version, "ambiguous", ""), 201)
-	if rows := list(); len(rows) != 1 || rows[0].(map[string]any)["nextReviewAt"] != ambiguous["nextReviewAt"] || ambiguous["nextReviewAt"] == nil {
-		t.Errorf("the attempt owner should see the open callback time: %v", rows)
+	rows := list()
+	if len(rows) != 1 {
+		t.Fatalf("expected one pending callback: %v", rows)
+	}
+	// PostgreSQL and Go can encode the same UTC offset as +00:00 and Z.
+	callbackTime := func(record map[string]any) time.Time {
+		t.Helper()
+		raw, _ := record["nextReviewAt"].(string)
+		due, err := time.Parse(time.RFC3339Nano, raw)
+		if err != nil {
+			t.Fatalf("missing or invalid callback time: %v", err)
+		}
+		return due
+	}
+	if got, want := callbackTime(rows[0].(map[string]any)), callbackTime(ambiguous); !got.Equal(want) {
+		t.Errorf("callback time for attempt owner = %v, want %v", got, want)
 	}
 	booker := openingTestCall(t, runtime, "booker")
 	if rows := booker("GET", "/moves", "", "", "", 200)["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["nextReviewAt"] != nil {
