@@ -12,7 +12,6 @@ export type Route = {
   title: string;
   description: string;
   slug?: string;         // field-note slug, for page 'note'
-  preload?: string;      // hero image to preload
 };
 
 export const SITE = 'CaseBaton';
@@ -21,12 +20,12 @@ export const notes = [
   {
     slug: 'the-hospital-owns-the-booking',
     title: 'Why the hospital owns the booking',
-    description: 'CaseBaton never becomes a second theatre list. Here is what it does instead, and why that makes short-notice moves safer.',
+    description: 'How the booker checks the original place and the new one against the hospital list before staff confirm the date.',
   },
   {
     slug: 'when-the-reply-never-comes-back',
     title: 'When the reply never comes back',
-    description: 'A booking change was submitted and the hospital went quiet. How CaseBaton keeps both places, the patient and the staff safe in the gap.',
+    description: 'What the booker checks and what the clerk can tell a patient when a hospital booking change has no reply.',
   },
   {
     slug: 'a-moved-date-is-not-an-extra-operation',
@@ -39,27 +38,27 @@ export const routes: Route[] = [
   {
     path: '/', file: 'index.html', page: 'home',
     title: 'CaseBaton | Elective theatre coordination',
-    description: 'When a theatre slot opens at short notice, CaseBaton shows who is ready to take it, what the hospital has confirmed, and who calls the patient next.',
+    description: 'Coordinate cataract cancellations, check who is ready for an earlier date and follow each hospital booking through to surgery and payment.',
   },
   {
     path: '/product/', file: 'product/index.html', page: 'product',
-    title: 'Product | CaseBaton',
-    description: 'The coordinator worklist, readiness evidence, a screened reserve list, one offer at a time and dual-end verification of every booking move.',
+    title: 'How theatre coordination works | CaseBaton',
+    description: 'Follow a short-notice opening from the theatre list to the patient call, hospital record, operating register and finance ledger.',
   },
   {
     path: '/security/', file: 'security/index.html', page: 'security',
     title: 'Security and privacy | CaseBaton',
-    description: 'Facility-scoped access, an append-only audit and rehearsed recovery, designed for POPIA from the first release.',
+    description: 'Review staff access, the audit trail and the recovery targets your facility needs to agree before importing live data.',
   },
   {
     path: '/pilot/', file: 'pilot/index.html', page: 'pilot',
     title: 'Pilot programme | CaseBaton',
-    description: 'Start with a rehearsal, not a rollout. Every stage of a CaseBaton pilot has exit evidence before the next one begins.',
+    description: 'Rehearse a cancellation with fictional records, check your hospital’s list and agree how to measure results before supervised use.',
   },
   {
     path: '/notes/', file: 'notes/index.html', page: 'notes',
     title: 'Field notes | CaseBaton',
-    description: 'Notes on the design decisions behind CaseBaton: authority, uncertainty, measurement and the patient call.',
+    description: 'How theatre teams handle an uncertain booking, verify both dates and measure what happened to released time.',
   },
   ...notes.map((note): Route => ({
     path: `/notes/${note.slug}/`, file: `notes/${note.slug}/index.html`, page: 'note', slug: note.slug,

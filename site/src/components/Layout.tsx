@@ -1,14 +1,13 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon, type IconName } from './Icon';
-import { TheatreLight } from './Light';
 import { Brand, Button } from './ui';
 import { contactEmail } from '../contact';
 
 const nav = [
   { href: '/product/', label: 'Product' },
   { href: '/security/', label: 'Security' },
-  { href: '/pilot/', label: 'Pilot' },
-  { href: '/notes/', label: 'Notes' },
+  { href: '/pilot/', label: 'Pilot programme' },
+  { href: '/notes/', label: 'Field notes' },
 ];
 
 function Nav({ current }: { current?: string }) {
@@ -23,15 +22,22 @@ function Nav({ current }: { current?: string }) {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { setOpen(false); toggle.current?.focus(); }
     };
+    const desktop = window.matchMedia('(min-width: 901px)');
+    const close = () => setOpen(false);
+    desktop.addEventListener('change', close);
     document.addEventListener('keydown', onKey);
+    const behindMenu = document.querySelectorAll<HTMLElement>('main, footer');
+    behindMenu.forEach(el => { el.inert = true; });
     document.documentElement.classList.add('menu-open');
     return () => {
+      desktop.removeEventListener('change', close);
       document.removeEventListener('keydown', onKey);
+      behindMenu.forEach(el => { el.inert = false; });
       document.documentElement.classList.remove('menu-open');
     };
   }, [open]);
@@ -46,8 +52,7 @@ function Nav({ current }: { current?: string }) {
           ))}
         </nav>
         <div className="nav-actions">
-          <Button href="/#how-it-works" variant="glass" size="sm" className="nav-secondary">See how it works</Button>
-          <Button href="/contact/" size="sm">Book a walkthrough</Button>
+          <Button href="/contact/" variant="glass" size="sm" arrow>Book a walkthrough</Button>
         </div>
         <button ref={toggle} type="button" className="nav-toggle" aria-expanded={open} aria-controls="mobile-nav" aria-label={open ? 'Close menu' : 'Open menu'} onClick={() => setOpen(!open)}>
           <span /><span />
@@ -67,7 +72,7 @@ function Nav({ current }: { current?: string }) {
 
 const footer: { title: string; icon: IconName; links: [string, string][] }[] = [
   { title: 'Product', icon: 'layers', links: [['/product/', 'Overview'], ['/#how-it-works', 'How it works'], ['/security/', 'Security']] },
-  { title: 'Resources', icon: 'book', links: [['/notes/', 'Field notes'], ['/handbook.html', 'Design handbook'], ['/pilot/', 'Pilot programme']] },
+  { title: 'Resources', icon: 'book', links: [['/notes/', 'Field notes'], ['/handbook.html', 'Technical handbook'], ['/pilot/', 'Pilot programme']] },
   { title: 'Company', icon: 'building', links: [['/contact/', 'Contact'], ['/legal/privacy/', 'Privacy'], ['/legal/terms/', 'Terms']] },
 ];
 
@@ -98,18 +103,22 @@ function Footer() {
 }
 
 export function FinalCta({
-  title = <>Hand over the <span className="dim">next case.</span></>,
-  body = 'See the workflow on a fictional theatre list, then talk through how your lists, bookings and funding work today.',
-}: { title?: ReactNode; body?: string }) {
+  topic,
+  title = <>Bring your team. <span className="dim">We’ll bring the list.</span></>,
+  body = 'Walk through one cancellation in CaseBaton with fictional records. See who checks the booking, who calls the patient and how finance traces the payment.',
+}: { title?: ReactNode; body?: string; topic?: 'security' | 'pilot' }) {
   return (
     <section className="final section" aria-labelledby="final-title">
-      <TheatreLight variant="standby" />
       <div className="final-inner wrap">
         <h2 id="final-title" className="h2" data-reveal>{title}</h2>
         <p className="body final-body" data-reveal>{body}</p>
         <div className="final-actions" data-reveal>
-          <Button href="/contact/" variant="light" arrow>Book a walkthrough</Button>
-          <Button href="/pilot/" variant="glass">See the pilot stages</Button>
+          <Button href={topic ? `/contact/?topic=${topic}` : '/contact/'} variant="light" arrow>
+            {topic === 'security' ? 'Request a security review' : topic === 'pilot' ? 'Discuss a pilot' : 'Book a walkthrough'}
+          </Button>
+          {topic === 'pilot'
+            ? <Button href="/product/" variant="glass">Explore the product</Button>
+            : <Button href="/pilot/" variant="glass">See the pilot stages</Button>}
         </div>
       </div>
     </section>
@@ -133,26 +142,6 @@ function useReveal() {
   }, []);
 }
 
-/** Review only: switch between the two type options. Remove once one is chosen. */
-function TypeSwitch() {
-  const [type, setType] = useState('inter');
-  useEffect(() => { setType(document.documentElement.dataset.type === 'serif' ? 'serif' : 'inter'); }, []);
-  const choose = (next: string) => {
-    setType(next);
-    if (next === 'serif') document.documentElement.dataset.type = 'serif';
-    else delete document.documentElement.dataset.type;
-    try { localStorage.setItem('cb-type', next); } catch { /* private mode */ }
-  };
-  return (
-    <div className="type-switch" role="group" aria-label="Type option (review only)">
-      <span>Type</span>
-      {[['inter', 'A · Inter'], ['serif', 'B · Newsreader']].map(([id, label]) => (
-        <button key={id} type="button" aria-pressed={type === id} onClick={() => choose(id)}>{label}</button>
-      ))}
-    </div>
-  );
-}
-
 export function Page({ current, children, final = true }: { current?: string; children: ReactNode; final?: boolean }) {
   useReveal();
   return (
@@ -164,7 +153,6 @@ export function Page({ current, children, final = true }: { current?: string; ch
         {final && <FinalCta />}
       </main>
       <Footer />
-      <TypeSwitch />
     </>
   );
 }

@@ -35,7 +35,7 @@ for (const route of routes) {
   const head = [
     `<title>${esc(route.title)}</title>`,
     `<meta name="description" content="${esc(route.description)}" />`,
-    `<meta name="theme-color" content="#070707" />`,
+    `<meta name="theme-color" content="#071311" />`,
     site && indexable ? `<link rel="canonical" href="${abs(route.path)}" />` : '',
     `<meta property="og:type" content="${route.page === 'note' ? 'article' : 'website'}" />`,
     `<meta property="og:site_name" content="CaseBaton" />`,
@@ -45,16 +45,14 @@ for (const route of routes) {
     `<meta property="og:image" content="${abs('/og.jpg')}" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="CaseBaton: a surgical lamp over the words Fill the opening. Protect the booking." />`,
+    `<meta property="og:image:alt" content="CaseBaton elective theatre coordination. A patient cancels. Who gets the call?" />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
     `<link rel="icon" href="/mark.svg" type="image/svg+xml" />`,
     `<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />`,
-    `<link rel="preload" href="/lamp.svg" as="image" type="image/svg+xml" />`,
-    route.preload ? `<link rel="preload" as="image" href="${route.preload}" imagesrcset="${route.preload.replace('.webp', '-small.webp')} 1280w, ${route.preload} 2560w" imagesizes="100vw" fetchpriority="high" />` : '',
+    `<link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin />`,
+    route.page === 'home' ? `<link rel="preload" href="/media/theatre.webp" as="image" fetchpriority="high" />` : '',
     indexable ? '' : `<meta name="robots" content="noindex" />`,
     route.page === 'home' ? `<script type="application/ld+json">${JSON.stringify(organization)}</script>` : '',
-    // Review only: apply the type option (?type=serif, remembered) before first paint.
-    `<script>try{var t=new URLSearchParams(location.search).get('type');if(t)localStorage.setItem('cb-type',t);t=localStorage.getItem('cb-type');if(t==='serif')document.documentElement.dataset.type='serif'}catch(e){}</script>`,
     `<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__casebaton)document.documentElement.classList.remove('js')},3000)</script>`,
   ].filter(Boolean).map((line) => `    ${line}`).join('\n');
 

@@ -1,97 +1,40 @@
 # CaseBaton marketing site
 
-A static, multi-page marketing site for CaseBaton. Every route is
-server-rendered at build time and hydrated in the browser. Components
-are written against React's API and ship as Preact (aliased in
-`vite.config.ts`), and each page loads only its own code.
+The site shows a cancellation from theatre release to payment. The [staff application](../README.md#run-the-application) runs separately. All screens and examples here use fictional cases.
+
+## Run locally
+
+From the repository root, use the [pinned Node and npm versions](../DEVELOPMENT.md#tools-for-this-revision).
 
 ```sh
-npm ci
-npm run dev       # http://localhost:5173
-npm run build     # type-check, build, prerender into dist/, then run the checks
-SITE_URL=https://example.co.za npm run build   # absolute canonical, sharing and sitemap URLs
-npm run preview
+npm --prefix site ci
+npm --prefix site run dev
+npm --prefix site run build
+npm --prefix site run preview
 ```
 
-## Pages
+Use `SITE_URL=https://example.co.za npm --prefix site run build` with the actual origin to generate absolute sharing links, canonical URLs and a sitemap. Local builds omit the sitemap.
 
-`src/routes.ts` lists every page with its title and description.
-`scripts/pages.ts` writes an HTML shell per route (these are generated,
-so they're git-ignored), and `scripts/prerender.ts` fills each built
-shell with its server-rendered markup.
+## Verify
 
-Home, Product, Security, Pilot, Field notes (index and three notes),
-Contact, Privacy, Terms and a 404.
+The build type-checks, renders all 12 routes, compares the offer and move states to PostgreSQL and checks page titles, assets and JavaScript budgets. The compressed limits are 60 KB for the homepage and 20 KB for other pages.
 
-`scripts/pages.ts` also copies the current `../docs/handbook.html` (rendered
-from `docs/` and checked by `make test`) into `public/`.
+After `make setup` and a default site build, run the browser checks with the existing staff test tools.
 
-## Checks
+```sh
+CHROME_BIN=$(command -v google-chrome) node --test site/test/tour.mjs
+```
 
-`scripts/check.ts` runs at the end of every build and fails it when:
+The tests start a local server and check film playback, captions, mobile workspace switching, booking responses and the email draft. They use fictional form inputs.
 
-- the offer or move states in `src/content/states.ts` differ from the
-  CHECK constraints in `db/migrations`;
-- a page loads more JavaScript than its budget (gzip: home 60 KB,
-  other pages 20 KB);
-- a page's `<h1>` is missing from the prerendered HTML or waits for
-  JavaScript to appear;
-- the copy says "preview", or the home page never says "cataract".
+## Update the site
 
-## Design
+- [Routes](src/routes.ts) defines titles, descriptions and paths. [Page generation](scripts/pages.ts) writes the HTML shells and copies the generated [handbook](../docs/handbook.html). [Prerendering](scripts/prerender.ts) adds each page’s HTML and copies the [site media](media/) into the build. Vite aliases the React imports to Preact.
+- Capture the standalone workspace at 1440 × 900 and 390 × 675 with the initial fictional shift and dark appearance. The [screen selector](src/components/Workspace.tsx) uses the clerk dashboard, theatre lists, booker queue, finance reconciliation and manager reports. Security uses the administrator audit log.
+- The [film](media/overview.mp4) and [English captions](media/overview.vtt) show a separate local rehearsal with simulated external events. Keep marketing media in `media/`. The staff workspace also bundles `public/`.
+- The theatre illustration was generated for CaseBaton. The sharing image and GitHub banner use the same illustration. Inter and Newsreader are self-hosted under the SIL Open Font License. Shared fonts, the mark and icons also appear in the staff app. Keep marketing-only styles out of the shared base.
+- Keep facility targets separate from measured results. Check booking and patient-contact examples against the [staff workflow](../docs/api/moves-and-contact.md).
 
-A dark `#070707` ground, surfaces in white at 6%, one surgical-teal
-signal colour, pill buttons, 12px cards and two-tone headings. The home
-hero is an operating theatre: one overhead lamp lighting the product
-screen, drawn in SVG and CSS. See the notes at the top of
-`src/styles/base.css`.
+## Contact
 
-- **Type.** Two options are on review, switched with the pill in the
-  bottom-right corner (or `?type=serif`, remembered in the browser):
-  A sets everything in Inter; B sets headings in Newsreader, with the
-  second phrase of a heading in italic, and keeps Inter for text. Every
-  figure, time and case reference uses Inter's tabular figures. The faces
-  are the official releases, trimmed by `tools/fonts.py`, self-hosted from
-  `public/fonts/` under the SIL Open Font License. Once an option is
-  chosen, delete `TypeSwitch` and the head script that applies it.
-- **Light.** The site has no photographs or paintings. One surgical
-  lamp (`public/lamp.svg`) and CSS beams (`TheatreLight` in
-  `src/components/Light.tsx`) light the hero, inner pages, note cards
-  and closing section; the walkthrough and the statement section use
-  the same rail of lamps, lit and unlit. `public/og.jpg` is a capture
-  of the lamp over the headline. No stock or third-party imagery.
-- **Product screens.** Built in HTML in `src/screens/Screens.tsx`. All
-  cases, names and dates are fictional, and patients appear only as a
-  case reference and initials.
-
-## Home page
-
-One story, told once: a Monday 08:00 cataract slot opens on Friday
-afternoon. The hero shows the opening screen with the one ready patient;
-then what unfilled openings cost, from the visitor's own figures
-(`components/Calculator.tsx`) beside one sourced published figure; then
-the same Friday twice, with a switch (`SameFriday` in
-`components/Motion.tsx`): without CaseBaton the lamps are dead and nobody
-owns each moment, with it every handoff has a lit lamp and a named
-owner. Light means someone owns it. The pinned walkthrough then shows
-each handoff on screen, followed by the three rules the software
-enforces, the pilot path and the questions.
-
-## Content rules
-
-CaseBaton is at the design and pilot-planning stage, so the site claims
-no customers, logos, testimonials or certifications. Performance figures
-are labelled as proposed targets from the design baseline. Copy follows
-the documents in `../docs/design/`, especially the booking protocol's patient
-wording.
-
-## Contact form
-
-Two build-time settings, both in `src/contact.ts`:
-
-- `VITE_FORM_ENDPOINT` receives requests as JSON.
-- `VITE_CONTACT_EMAIL` is shown in the footer and on the contact page. Without
-  an endpoint, the form opens a pre-filled email to this address instead.
-
-With neither set, the form says it can't send requests yet, and the build
-prints a warning. Set at least one before the site goes live.
+By default, the form opens an email draft addressed to the CaseBaton outreach inbox. The visitor must send it. Set `VITE_CONTACT_EMAIL` at build time to change the address. Set `VITE_FORM_ENDPOINT` to submit JSON to an approved service instead. The form only reports delivery after an HTTP success response. Never put secrets in these public settings.

@@ -10,10 +10,10 @@ export default function NotFound() {
         <div className="wrap lost-inner">
           <p className="num lost-code">404</p>
           <h1 className="h1">This slot is empty.</h1>
-          <p className="lead">The page you were looking for has moved or never existed. Nobody needs to call anyone about it.</p>
+          <p className="lead">We couldn’t find that page. Return to the homepage or follow a booking through CaseBaton.</p>
           <div className="lost-actions">
             <Button href="/" variant="light" arrow>Back to home</Button>
-            <Button href="/contact/" variant="glass">Contact us</Button>
+            <Button href="/product/" variant="glass">Explore the product</Button>
           </div>
         </div>
       </section>

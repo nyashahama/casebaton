@@ -1,7 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon, type IconName } from '../components/Icon';
 import { Page } from '../components/Layout';
-import { TheatreLight } from '../components/Light';
 import { Button, delay } from '../components/ui';
 
 import { contactEmail, formEndpoint as endpoint } from '../contact';
@@ -17,8 +16,8 @@ type TopicId = (typeof topics)[number]['id'];
 type Errors = Partial<Record<'name' | 'email' | 'facility' | 'role' | 'consent', string>>;
 
 const steps: { icon: IconName; title: string; body: string }[] = [
-  { icon: 'mail', title: 'We reply within two working days', body: 'From a named person, not a sequence.' },
-  { icon: 'calendar', title: 'A 45-minute session', body: 'We walk a fictional case through your list’s handoffs.' },
+  { icon: 'mail', title: 'Choose a focus', body: 'Ask about a cancellation, a facility pilot or a security review.' },
+  { icon: 'calendar', title: 'A 45-minute session', body: 'Follow a fictional case from a released slot to a settled payment.' },
   { icon: 'shield', title: 'No patient data', body: 'Please don’t include any patient details in this form.' },
 ];
 
@@ -26,12 +25,20 @@ export default function Contact() {
   const [topic, setTopic] = useState<TopicId>('walkthrough');
   const [role, setRole] = useState('');
   const [errors, setErrors] = useState<Errors>({});
-  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'mailed' | 'failed' | 'unavailable'>('idle');
+  const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'draft' | 'failed'>('idle');
+  const [ready, setReady] = useState(false);
+  const done = useRef<HTMLDivElement>(null);
+  const [draft, setDraft] = useState('');
 
   useEffect(() => {
+    setReady(true);
     const requested = new URLSearchParams(window.location.search).get('topic');
     if (topics.some((t) => t.id === requested)) setTopic(requested as TopicId);
   }, []);
+
+  useEffect(() => {
+    if (status === 'sent' || status === 'draft') done.current?.focus();
+  }, [status]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -55,11 +62,12 @@ export default function Contact() {
     }
     const message = String(data.get('message') ?? '');
     if (!endpoint) {
-      if (!contactEmail) { setStatus('unavailable'); return; }
       const topicLabel = topics.find((t) => t.id === topic)?.label ?? topic;
       const body = [`Request: ${topicLabel}`, `Name: ${name}`, `Role: ${role}`, `Facility: ${facility}`, `Email: ${email}`, '', message].join('\n');
-      window.location.href = `mailto:${contactEmail}?subject=${encodeURIComponent(`Walkthrough request: ${facility}`)}&body=${encodeURIComponent(body)}`;
-      setStatus('mailed');
+      const url = `mailto:${contactEmail}?subject=${encodeURIComponent(`CaseBaton — ${topicLabel} — ${facility}`)}&body=${encodeURIComponent(body)}`;
+      setDraft(url);
+      setStatus('draft');
+      window.location.href = url;
       return;
     }
     setStatus('sending');
@@ -78,12 +86,11 @@ export default function Contact() {
   return (
     <Page current="/contact/" final={false}>
       <section className="contact">
-        <TheatreLight variant="page" />
         <div className="wrap contact-grid">
           <div className="contact-intro">
             <p className="eyebrow rise">Contact</p>
             <h1 className="h1 rise" style={delay(60)}>Book a <span className="dim">walkthrough.</span></h1>
-            <p className="lead rise" style={delay(120)}>See the workflow on a fictional theatre list and talk through how your lists, bookings and funding work today.</p>
+            <p className="lead rise" style={delay(120)}>Tell us how your team handles an opening at short notice. We’ll use that scenario in the application.</p>
             <ul className="contact-steps rise" style={delay(180)}>
               {steps.map((s) => (
                 <li key={s.title}>
@@ -92,23 +99,23 @@ export default function Contact() {
                 </li>
               ))}
             </ul>
-            {contactEmail && <p className="small muted contact-email rise" style={delay(220)}>Prefer email? <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a></p>}
+            <p className="small muted contact-email rise" style={delay(220)}>Email us directly at <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a></p>
           </div>
 
           <div className="contact-card" data-reveal style={delay(120)}>
-            {status === 'sent' || status === 'mailed' ? (
-              <div className="contact-done" role="status">
+            {status === 'sent' || status === 'draft' ? (
+              <div ref={done} className="contact-done" role="status" tabIndex={-1}>
                 <span className="contact-done-icon"><Icon name="check" size={20} /></span>
-                <h2 className="h3">Thanks. We’ll be in touch.</h2>
+                <h2 className="h3">{status === 'sent' ? 'Request sent' : 'Send your email to finish'}</h2>
                 <p className="body small">
                   {status === 'sent'
-                    ? 'Your request has been sent. Expect a reply from a named person within two working days.'
-                    : <>Your email app should open with the request filled in. Send it from there. If nothing opened, write to <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</>}
+                    ? 'We’ll reply to your work email to arrange a time.'
+                    : <>Check the details in your email app, then press Send. If the draft didn’t open, <a className="link" href={draft}>open it again</a> or write to {contactEmail}.</>}
                 </p>
                 <Button href="/" variant="glass" size="sm">Back to home</Button>
               </div>
             ) : (
-              <form className="form" onSubmit={submit} noValidate>
+              <form className="form" method="post" onSubmit={submit} noValidate>
                 <fieldset className="field">
                   <legend>What would you like?</legend>
                   <div className="choices choices-col">
@@ -142,7 +149,7 @@ export default function Contact() {
 
                 <div className="field">
                   <label htmlFor="message">Anything we should know? <span className="muted">Optional</span></label>
-                  <textarea id="message" name="message" rows={4} placeholder="How your theatre lists and short-notice changes work today. No patient details, please." />
+                  <textarea id="message" name="message" rows={3} maxLength={500} placeholder="How your theatre lists and short-notice changes work today. No patient details, please." />
                 </div>
 
                 <div className="field">
@@ -153,11 +160,11 @@ export default function Contact() {
                   {errors.consent && <p id="consent-error" className="field-error">{errors.consent}</p>}
                 </div>
 
-                <button className="btn btn-light btn-lg form-submit" type="submit" disabled={status === 'sending'}>
-                  <span>{status === 'sending' ? 'Sending…' : 'Request a walkthrough'}</span>
+                <button className="btn btn-light btn-lg form-submit" type="submit" disabled={!ready || status === 'sending'}>
+                  <span>{status === 'sending' ? 'Sending…' : endpoint ? 'Send request' : 'Continue to email'}</span>
                 </button>
-                {status === 'failed' && <p className="field-error" role="alert">Something went wrong sending your request. Please try again{contactEmail ? <>, or write to <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a></> : null}.</p>}
-                {status === 'unavailable' && <p className="field-error" role="alert">This site can’t send requests yet. Nothing has left your browser.</p>}
+                {status === 'failed' && <p className="field-error" role="alert">We couldn’t send your request. Try again or write to <a className="link" href={`mailto:${contactEmail}`}>{contactEmail}</a>.</p>}
+                {!endpoint && <p className="small muted">Your email app will open a draft for you to check and send.</p>}
               </form>
             )}
           </div>

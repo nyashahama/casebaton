@@ -1,24 +1,4 @@
-/*
-  CaseBaton type and colour system.
-
-  Measured from the Pulse template (Inter Display, tight tracking,
-  #070707 ground, 6% white surfaces, one orange signal), then tuned
-  for long reading: body copy gets more size and leading than the
-  template's 14/1.2, and every numeric run is tabular.
-
-  Inter's optical-size axis (opsz 14–32) is left on auto, so large
-  headings render with Inter Display letterforms and small text with
-  the text cut, from one variable file.
-
-  Two type options are on review (see TypeSwitch in components/Layout.tsx):
-  Inter for everything, or Newsreader for headings with Inter for text
-  (html[data-type='serif']). Newsreader loads only when it is shown.
-
-  The faces are the official releases, trimmed by tools/fonts.py to
-  the characters the site sets, with every OpenType feature kept.
-  The fallbacks are sized to Inter's metrics so nothing jumps when the
-  real font arrives.
-*/
+/* Shared by the site and staff workspace. Marketing styles live in components.css. */
 
 @font-face {
   font-family: 'Inter';
@@ -200,18 +180,6 @@ h3, .h3 {
 
 /* Two-tone headings: the second phrase steps back */
 .dim { color: var(--ink-3); }
-
-/* Type option B: Newsreader headings. The second phrase steps back into
-   italic rather than only into grey. */
-html[data-type='serif'] :is(.display, h1, .h1, h2, .h2, .hero-title, .plan-title, .story-title) {
-  font-family: var(--serif);
-  font-weight: 400;
-  font-optical-sizing: auto;
-  letter-spacing: -0.012em;
-  line-height: 1.06;
-}
-html[data-type='serif'] :is(.display, h1, .h1, h2, .h2, .hero-title, .plan-title, .story-title) .dim { font-style: italic; color: rgb(255 255 255 / 0.62); }
-html[data-type='serif'] .prose h2 { line-height: 1.2; }
 
 .lead {
   font-size: var(--t-lead);

@@ -66,7 +66,7 @@ for (const route of routes) {
 }
 const home = readFileSync(join(dist, 'index.html'), 'utf8');
 if (!/cataract/i.test(home)) problems.push('copy: the home page never says "cataract"');
-for (const f of ['fonts/inter.woff2', 'fonts/newsreader.woff2', 'handbook.html', 'og.jpg']) {
+for (const f of ['fonts/inter.woff2', 'fonts/newsreader.woff2', 'handbook.html', 'og.jpg', 'media/theatre.webp', 'media/overview.mp4', 'media/overview.vtt']) {
   try { statSync(join(dist, f)); } catch { problems.push(`files: dist/${f} is missing`); }
 }
 
@@ -75,6 +75,3 @@ if (problems.length) {
   process.exit(1);
 }
 console.log('check: states match the schema; budgets, headlines and copy pass\n  JS (gzip): ' + budgets.join(' · '));
-if (!process.env.VITE_FORM_ENDPOINT && !process.env.VITE_CONTACT_EMAIL) {
-  console.warn('check: warning: neither VITE_FORM_ENDPOINT nor VITE_CONTACT_EMAIL is set, so the contact form has nowhere to send requests');
-}
