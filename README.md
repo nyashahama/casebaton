@@ -1,65 +1,68 @@
-# CaseBaton
+# ![CaseBaton · Elective theatre coordination](.github/casebaton.jpg)
 
-CaseBaton helps a private hospital fill a theatre slot that has just come free with a patient who is ready to take it, and get the change right in the hospital's own booking system.
+**CaseBaton is a full-stack application for hospital theatre teams.** When a patient cancels, staff can find someone ready to take the opening, verify the change in the hospital booking system and follow the operation through to financial settlement.
 
-When a booking for Wednesday is released, CaseBaton gives the displaced patient a follow-up owner, checks that the theatre time is really staffed and finds an opted-in patient whose clinical, anaesthesia, resource and funding checks cover the new date. It makes one expiring offer. A named hospital booker changes the booking, and CaseBaton protects both slots until both ends have been read back from the hospital record. The register and ledger then show whether an extra operation actually happened.
+[Watch the 86-second demo](site/media/overview.mp4) · [Explore the workspaces](workspace/README.md) · [Run the application](#run-the-application) · [Staff API](docs/api/README.md)
 
-The first release covers adult elective cataract surgery at one South African private facility. The hospital stays the booking authority. All data in this repository is synthetic.
+![The theatre clerk’s Today dashboard with a callback due at 14:30, a contact hold, Monday’s session and a handover](site/media/today.png)
 
-## Quick start
+*Theatre clerk · Friday at 14:08 · Fictional records.* One patient can be called about Monday. Another booking still needs a hospital reply. The clerk sees both on the same screen.
 
-You need Linux, Go, Node, PostgreSQL 18 and Python 3. `make setup` checks the supported versions and says what is missing. [Tool versions](DEVELOPMENT.md#tools-for-this-revision)
+## Follow one cancellation
+
+The first workflow covers **adult elective cataract surgery at a single South African private hospital**. A Friday cancellation frees 45 minutes on Monday. A patient booked for Wednesday would like an earlier date.
+
+| Step | What the team does in CaseBaton |
+| --- | --- |
+| 1. Release | Assign follow-up for the patient who cancelled. Confirm that the room and team are still available. |
+| 2. Check readiness | Review patients who opted in, in priority order. Check funding, the clinical plan, anaesthesia and the lens against Monday’s date. |
+| 3. Offer | Make one expiring offer. A patient who declines keeps their existing place. |
+| 4. Verify | The booker changes the hospital list and checks that Monday is booked and Wednesday is released. A missing reply keeps both places on hold in CaseBaton. |
+| 5. Call | Check contact permissions, record the outcome and assign any callback due on the next shift. |
+| 6. Reconcile | Match the operation to the theatre register, link the payment and check who used Wednesday’s slot. An earlier date alone does not establish an extra operation. |
+
+[Theatre list](site/media/sessions.png) · [Booking queue](site/media/booking.png) · [Finance](site/media/finance.png) · [Session reports](site/media/report.png) · [Audit log](site/media/audit.png)
+
+## Run the application
+
+**Explore a populated shift** with Node and npm. This mode uses fictional records in the browser.
 
 ```sh
-make setup     # install pinned dependencies
-make staff     # build, start a local database and serve http://127.0.0.1:8090/
-make test      # run every check on disposable databases (about two minutes)
+make workspace
 ```
 
-`make staff-accounts` prints the rehearsal sign-ins, and `make help` lists every target. To call the API directly, follow [Try it locally](docs/api/README.md#try-it-locally).
+Open [the clerk’s dashboard](http://127.0.0.1:5180/clerk). Select **Review move** on the contact hold, then switch to **Hospital booker** from the workspace menu. [More scenarios](workspace/README.md)
 
-## How it fits together
+**Run the Go service, React workspaces and PostgreSQL** on Linux with the [supported toolchain](DEVELOPMENT.md#tools-for-this-revision).
 
-```
-browser ── workspace/ (React) ─► casebaton-staff (Go) ──► PostgreSQL
-                                   │  staff API, list-import worker,
-                                   │  offer-expiry worker, outbox email worker
-                                   └► booking journal on independent storage
-casebaton-migrate (Go) ── applies db/migrations and provisions a facility
+```sh
+make setup
+make staff
 ```
 
-- **One Go binary per facility** serves the staff API, the background workers and the built browser app on one origin.
-- **PostgreSQL enforces the hard rules.** Row security scopes every facility table, and constraints stop two moves from claiming the same patient, room or surgeon time. Each command's write, receipt and audit event commit in one transaction.
-- **Every command is idempotent and versioned.** A lost reply can be recovered by its key, and a stale write is refused rather than merged.
-- **The hospital record wins.** CaseBaton never assumes a booking changed. Staff confirm it by reading both ends of the move back from the hospital.
+In a second terminal, run `make staff-accounts`. Open [the staff application](http://127.0.0.1:8090/) and sign in as `clerk`. Follow the [list import and funding rehearsal](DEVELOPMENT.md#run-the-staff-rehearsal). Stop the server with Ctrl+C, then run `make stop` to stop the local database.
 
-[Design v2.0 index](docs/design/README.md) · [System architecture](docs/design/05-architecture.md) · [Architecture decisions](docs/design/05-architecture.md#decision-records)
+## Verify the workflow
 
-## Repository map
+```sh
+make test                # API contracts, application logic, database rules and documentation
+make test-staff-browser  # signed-in workflows in Chrome against disposable PostgreSQL
+```
 
-| Path | What it holds |
+The [browser rehearsal](workspace/test/live.mjs) uses ten staff accounts across nine workspaces. It checks that a confirmed move links to the completed operation, settlement and revised report. It also exercises lost replies and revoked access.
+
+**Scope of the evidence.** The rehearsal uses synthetic cases, hospital responses and ledger records. A live facility must validate its identity provider, source records, clinical policies and recovery procedures. [Facility setup](docs/facility-setup.md) · [Backup and restore](docs/backup-restore.md)
+
+## Inside the repository
+
+| Area | Implementation |
 | --- | --- |
-| `cmd/casebaton-staff/` | Staff server entry point: flags, sign-in setup and workers |
-| `cmd/casebaton-migrate/` | Migration and facility provisioning command |
-| `internal/staff/` | Staff server: routes, sessions, sign-in and the API tests. Start with its [package overview](internal/staff/doc.go) and `routes.go` |
-| `internal/staff/*/` | One package per boundary: `core` (endpoint plumbing), `admin`, `outbox`, `sources`, `cases`, `offers` and `outcomes` |
-| `internal/migrate/` | Migration runner with a hash-checked ledger |
-| `db/` | SQL migrations, runtime grants, provisioning scripts and SQL tests. [Database guide](db/README.md) |
-| `workspace/` | React role workspaces served at `/`, one per staff role, built into the Go binary |
-| `staffweb/` | The earlier upload and funding screens served at `/staff`, and the Go embed of both browser builds |
-| `site/` | Static marketing site. [Site guide](site/README.md) |
-| `tools/` | Python scripts for the local database, checks and handbook |
-| `docs/` | Design, API reference, operations and the generated handbook |
-| `.github/workflows/` | CI: `make setup`, `make test` and the Chrome workflow suite on the reference platform for every pull request |
+| [Staff workspaces](workspace/) | React and TypeScript screens for clerks, managers, bookers, practices, clinicians, pharmacy, finance and administration |
+| [Staff service](cmd/casebaton-staff/) | Go HTTP server, embedded browser applications, list imports, offer expiry and staff email |
+| [Workflow packages](internal/staff/doc.go) | Access checks, command receipts, audit history, offers, booking changes, patient contact and reconciliation |
+| [Database](db/README.md) | PostgreSQL 18 migrations, facility isolation and constraints against overlapping claims. [Migration command](cmd/casebaton-migrate/) |
+| [Browser builds](staffweb/) | Go embeds for the workspace and the earlier upload and funding screens at `/staff` |
+| [Deployment](deploy/) | Single-facility Docker Compose configuration, HTTPS, backup and recovery tools |
+| [Marketing site](site/README.md) | Prerendered product tour, captioned film, field notes and pilot information |
 
-## Documentation
-
-| If you want to… | Read |
-| --- | --- |
-| Understand the problem and the design | [Overview](docs/overview.md), [Design v2.0 index](docs/design/README.md), then the [booking protocol](docs/design/07-rules.md) |
-| Build a client against the API | [Staff API](docs/api/README.md) and [OpenAPI 3.1 contract](docs/design/openapi.yaml) |
-| Change the code or schema | [Developer workflow](DEVELOPMENT.md), [Contributing](CONTRIBUTING.md) and the [database guide](db/README.md) |
-| Run it at a hospital | [Facility setup](docs/facility-setup.md), [site setup checklist](docs/design/setup.md) and [operations](docs/design/11-operations.md) |
-| Look up a term | [Glossary](docs/glossary.md) |
-
-The [documentation index](docs/README.md) lists every page. [docs/handbook.html](docs/handbook.html) is the same material as one offline page with diagrams. On GitHub, choose **Download raw file** and open it in a browser.
+[Developer setup](DEVELOPMENT.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/design/05-architecture.md) · [OpenAPI 3.1](docs/design/openapi.yaml) · [All documentation](docs/README.md) · [Offline handbook](docs/handbook.html)

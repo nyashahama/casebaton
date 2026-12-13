@@ -51,7 +51,7 @@ Every pull request runs `make setup`, `make test` and `make test-staff-browser` 
 
 Run `make setup` and `make staff`. Open `http://127.0.0.1:8090/`. In a second terminal run `make staff-accounts` for the passwords. Sign in as `clerk`. This local sign-in works only on a loopback address against the separate `casebaton_rehearsal` database. A hospital deployment needs its approved identity provider and MFA. To select a different local port, run `make staff STAFF_PORT=8091`.
 
-The rehearsal has one account for each workspace: `clerk`, `liaison`, `booker`, `supervisor`, `manager`, `surgeon`, `anaesthetist`, `pharmacy`, `finance` and `admin`. Staff email, such as an invitation sent from **Members**, is written to `.casebaton/mail/` as `.eml` files instead of being sent.
+The rehearsal uses ten accounts across nine workspaces. The supervisor shares the manager workspace. The accounts are `clerk`, `liaison`, `booker`, `supervisor`, `manager`, `surgeon`, `anaesthetist`, `pharmacy`, `finance` and `admin`. Staff email, such as an invitation sent from **Members**, is written to `.casebaton/mail/` as `.eml` files instead of being sent.
 
 Open `/staff` to rehearse the earlier upload and funding screens below.
 

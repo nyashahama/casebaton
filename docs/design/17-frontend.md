@@ -99,7 +99,7 @@ stateDiagram-v2
 | `--signal` / `--signal-wash` | `#80e4c8` / `#20443e` | Primary actions and focus |
 | `--ok` / `--warn` / `--info` / `--risk` | `#8fe3ab` / `#ffcd82` / `#b3d7ff` / `#ffa89d` | Status paired with text |
 | Light appearance | `#f6f9f8` / `#ffffff` / `#112726` | Background, raised surface and primary text |
-| `--sans` / `--mono` | `'Inter'` / `'Intel One Mono'` (`tnum`, `cv05`, `cv08`) | Self-hosted WOFF2 fonts; tabular numerals & slashed zero for case refs |
+| `--sans` / `--mono` | `'Inter'` / `var(--sans)` (`tnum`, `cv05`, `cv08`) | Self-hosted Inter with tabular numerals for case references |
 | `--side-w` / `--top-h` | `232px` / `64px` | Sticky sidebar + blurred topbar; drawer collapse at `≤ 1020px` |
 | `--r-sm` / `--r` / `--r-lg` / `--r-pill` | `8px` / `12px` / `20px` / `999px` | Consistent component radii |
 
@@ -135,5 +135,5 @@ Authored in TypeScript against React 19 types, aliased at build time to **Preact
      `CHECK (state IN (...))` clauses in `db/migrations/*.sql` (zero schema-to-marketing drift).
   2. Enforces gzipped JS budgets: **≤ 60 KB** on `/`, **≤ 20 KB** on all other pages.
   3. Verifies prerendered visible `<h1>` on every page, copy rules (no `"preview"`, home
-     mentions `"cataract"`), and required self-hosted fonts (`inter.woff2`, `intel-one-mono.woff2`),
-     `handbook.html` and `og.jpg`.
+     mentions `"cataract"`), and required self-hosted fonts (`inter.woff2`, `newsreader.woff2`),
+     `handbook.html`, `og.jpg`, theatre artwork, demo film and captions.

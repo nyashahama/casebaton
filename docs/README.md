@@ -1,6 +1,6 @@
 # CaseBaton documentation
 
-Start with the [overview](overview.md) for the problem and the design in one minute, or open the [Design v2.0 index](design/README.md) for the full 16-point engineering design suite. [handbook.html](handbook.html) holds all chapters, with all nine diagrams, as one page you can read offline. It is generated from these files with `make handbook`.
+[Run the application](../README.md#run-the-application), [try the staff API](api/README.md#try-it-locally) or [follow a booking change](overview.md). The [engineering reference](design/README.md) covers the workflow rules, architecture and operations. [handbook.html](handbook.html) holds all chapters, with all nine diagrams, as one page you can read offline. It is generated from these files with `make handbook`.
 
 ## Design v2.0
 

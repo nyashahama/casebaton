@@ -10,7 +10,7 @@ The hospital owns the booking. A named booker must make the change and check bot
 
 Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Download raw file** and open the saved HTML in a browser. The chapters and diagram sources are the editable originals.
 
-## Read the design by question
+## Explore the application
 
 - [Where does the design suite start?](design/README.md) Design v2.0 index, status, open site inputs and 16-point engineering checklist traceability.
 - [What does the coordinator see on Friday?](design/09-interaction.md) Workstations, nine role workspaces and outstanding tasks.
@@ -26,7 +26,7 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 - [What exact rules govern workers, HTTP routes and UI?](design/14-domain.md) Implementation specifications (`14-domain.md` through `18-runtime.md`).
 - [Where does the evidence come from?](design/sources.md) Published records, standards and source code.
 
-## The design in one minute
+## The workflow in one minute
 
 1. Import the hospital’s published list, or let a clerk record a verified observation. Show when the source was last checked. Reconcile ambiguous identities before using a case.
 2. Give each outstanding requirement one owner and a due time. A staff member records evidence from the responsible party. A change in date, side, procedure or provider can invalidate earlier evidence.
@@ -37,4 +37,4 @@ Read the [illustrated handbook](handbook.html) offline. On GitHub, choose **Down
 
 The local staff API supports list publication, verified intake, readiness, clinical review, offers, priority departures, hospital readback, patient-contact records, register and finance reconciliation, reports, site administration, duty handover and recovery across 77 `/v1` routes. The synthetic rehearsal covers adult elective cataract cases at one facility. Site identity, clinical policy, live hospital and ledger connections, and financial return still require facility evidence. The API reference lists the staff roles, queues, commands and receipts. [Staff API](api/README.md) · [OpenAPI 3.1](design/openapi.yaml)
 
-Go runs the staff API and three background workers. PostgreSQL holds the workflow records. The rehearsal app uses React and TypeScript with TanStack Router. Vite builds its browser assets and the Go web process serves them. [Stack decision](design/05-architecture.md#technology)
+Go runs the staff API and three background workers. PostgreSQL holds the workflow records. The staff workspace uses React and TypeScript. Vite builds its browser assets and the Go web process serves them. [Stack decision](design/05-architecture.md#technology)
