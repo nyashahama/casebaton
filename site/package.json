@@ -5,19 +5,20 @@
   "scripts": {
     "pages": "node scripts/pages.ts",
     "dev": "node scripts/pages.ts && vite",
-    "build": "node scripts/pages.ts && tsc --noEmit && vite build && vite build --ssr src/entry-server.tsx --outDir dist-ssr && node scripts/prerender.ts && node scripts/check.ts",
+    "build": "node scripts/pages.ts && tsc --noEmit && vite build && vite build --ssr src/entry-server.jsx --outDir dist-ssr && node scripts/prerender.ts && node scripts/check.ts",
     "preview": "vite preview",
-    "check": "node scripts/check.ts"
+    "check": "node scripts/check.ts",
+    "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@floating-ui/dom": "1.8.0",
+    "embla-carousel": "8.6.0",
+    "lucide": "1.91.0",
     "preact": "^11.3.0",
-    "preact-render-to-string": "^6.8.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "preact-render-to-string": "^6.8.3"
   },
   "devDependencies": {
-    "@types/react": "19.3.3",
-    "@types/react-dom": "19.3.0",
+    "playwright-core": "1.59.1",
     "typescript": "7.0.2",
     "vite": "8.4.1"
   },

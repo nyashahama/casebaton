@@ -22,7 +22,7 @@ Open http://127.0.0.1:5180 and choose a workspace. Switch roles from the menu at
 
 Roles see only what `docs/design/10-security.md` allows: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records.
 
-The workspace shares the marketing site's type, mark and icons (`@site` points at `site/src`). Workspace styles define the light and dark surfaces, status colours and focus indicators. The demo records live in `src/data/seed.ts`.
+The workspace keeps its own type, mark, icons and lamp in `src/brand/` and `public/`. Workspace styles define the light and dark surfaces, status colours and focus indicators. The demo records live in `src/data/seed.ts`.
 
 ## Run the live workspace
 

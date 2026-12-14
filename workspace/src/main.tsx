@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { StoreProvider } from './data/store';
 import { App } from './App';
-import '@site/styles/base.css';
+import './brand/base.css';
 import './styles/workspace.css';
 import './styles/shift.css';
 

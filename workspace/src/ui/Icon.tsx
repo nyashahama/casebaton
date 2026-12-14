@@ -1,6 +1,6 @@
 // The site's icon set, plus the few controls a working app needs,
 // drawn on the same 16 grid with the same 1.5 stroke.
-import { Icon as SiteIcon, type IconName as SiteName } from '@site/components/Icon';
+import { Icon as SiteIcon, type IconName as SiteName } from '../brand/Icon';
 
 const extra = {
   sun: 'M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1.1 1.1M11.9 11.9 13 13M3 13l1.1-1.1M11.9 4.1 13 3',
