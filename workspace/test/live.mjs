@@ -842,11 +842,11 @@ try {
   await clerkOffer.getByRole('button', { name: 'Record response' }).waitFor();
   assert.equal(await w2Row.count(), 0, 'The pending recipient is not an excluded candidate');
   await clerkOffer.goto(origin + '/clerk');
-  const activeOffer = clerkOffer.locator(`main a[href="${openingPath}"]`);
-  await activeOffer.getByText('Expires', { exact: true }).waitFor();
+  // The offer is work in the clerk's column: the card when it is the most urgent, else a row.
+  const activeOffer = clerkOffer.locator('main .mywork').locator('.priority, .next-row').filter({ hasText: 'Review the provisional offer' });
+  await activeOffer.getByText(/^Expires /).waitFor();
   assert.match(await activeOffer.innerText(), /W2/);
-  assert.match(await activeOffer.innerText(), /provisional offer/);
-  await activeOffer.click();
+  await clerkOffer.locator(`main .mywork a[href="${openingPath}"]`).first().click();
   await clerkOffer.getByRole('button', { name: 'Record response' }).click();
   await clerkOffer.locator('dialog select[name="decision"]').selectOption('declined');
   await clerkOffer.getByLabel('Verified respondent reference').fill('RESP-W2-DEC');
@@ -900,12 +900,12 @@ try {
   assert.ok(movedBookingId, 'Expected the booking identity registered for W-URG.');
   await clerkOffer.getByText('Booking identity registered.', { exact: false }).waitFor();
   await clerkOffer.goto(origin + '/clerk');
-  await clerkOffer.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+  await clerkOffer.getByRole('heading', { name: /^Good (morning|afternoon|evening), / }).waitFor();
   assert.equal(await clerkOffer.locator('main a[href*="/moves/"], main a[href*="/calls?c="]').count(), 0);
   assert.equal(await clerkOffer.locator('main').getByText('Booking queue').count(), 0);
   await clerkOffer.setViewportSize({ width: 320, height: 740 });
-  await clerkOffer.getByRole('navigation', { name: 'Shift work' }).getByRole('link', { name: /Waiting/ }).click();
-  const offerReceipt = clerkOffer.getByRole('link', { name: /W-URG · Offer accepted.*View receipt/ });
+  await clerkOffer.getByRole('group', { name: 'Shift work' }).getByRole('button', { name: /Waiting/ }).click();
+  const offerReceipt = clerkOffer.getByRole('link', { name: /W-URG · Offer accepted/ });
   const caution = offerReceipt.getByText('Do not call to confirm', { exact: true });
   await caution.waitFor();
   const receiptDetails = await offerReceipt.getByText(/Awaiting hospital verification/).boundingBox();

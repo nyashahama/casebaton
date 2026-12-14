@@ -1,4 +1,5 @@
-// Theatre lists in the live workspace: the demo's lists page (app.jsx) on the facility's sessions.
+// The live workspace's board pages, as the demo draws them in app.jsx: the clerk's Today (calendar
+// and work column, live-work.jsx) and Theatre lists (the calendar alone), on the facility's sessions.
 // The calendar is the desk's own (calendar.jsx). A booking opens the live case record; a day or
 // the theatre opens the demo's session details. /clerk/lists?session=… opens that list's details.
 import { useContext, useEffect, useState } from 'react'
@@ -6,6 +7,7 @@ import { Desk, Icon, Btn, Modal, Facts, Notice, Empty } from './ui.jsx'
 import { Calendar } from './calendar.jsx'
 import { tiles, person } from './model.js'
 import { LiveFrame } from './live-shell.jsx'
+import { LiveWork, LiveHandover, Checked, useHandover } from './live-work.jsx'
 import { useStore } from '../data/store'
 import { Link, navigate, replaceAddress, useSearch } from '../router'
 import { needsRecheck, visibleSessions } from '../data/session-status'
@@ -24,7 +26,8 @@ function useWidth(query) {
   return ok
 }
 
-export function LiveLists({ role }) {
+export function LiveBoard({ role, page }) {
+  const today = page === 'today'
   const { state, me, api } = useStore()
   const { expanded, setExpanded } = useContext(LiveFrame)
   const linked = useSearch().get('session')
@@ -34,7 +37,7 @@ export function LiveLists({ role }) {
   const small = useWidth('(max-width: 720px)')
   const indexOf = (id) => sessions.findIndex((s) => s.id === id)
   const upcoming = Math.max(0, sessions.indexOf(defaultSession(sessions, state.clock)))
-  const [cal, setCal] = useState(() => ({ mode: 'Week', day: indexOf(linked) >= 0 ? indexOf(linked) : upcoming }))
+  const [cal, setCal] = useState(() => ({ mode: today ? '3 days' : 'Week', day: indexOf(linked) >= 0 ? indexOf(linked) : upcoming }))
   const [open, setOpen] = useState(() => (indexOf(linked) >= 0 ? linked : null))
   // A link to one list (from an import receipt or Today) opens it, also when already on this page.
   useEffect(() => {
@@ -42,6 +45,8 @@ export function LiveLists({ role }) {
     setOpen(linked)
     setCal((c) => ({ ...c, day: indexOf(linked) }))
   }, [linked])
+  const [handover, showHandover] = useState(false)
+  const readHandover = useHandover()
   const close = () => {
     setOpen(null)
     if (linked) replaceAddress(`/${role}/lists`)
@@ -73,7 +78,27 @@ export function LiveLists({ role }) {
   const month = calendarDay(sessions[cal.day]?.start ?? state.clock)
   return (
     <Desk.Provider value={ctx}>
-      {!expanded && (
+      {!expanded && (today ? (
+        <div className="greeting">
+          <div>
+            <h1>
+              Good {greeting(state.clock)}, <em>{me.name.split(' ')[0]}.</em>
+            </h1>
+            <p>
+              {longDate(state.clock)} · <Checked />
+              <span className="mobile-clock"> · {time(state.clock)} {zone}</span>
+            </p>
+          </div>
+          <div className="shift-controls">
+            <RefreshWork />
+            {readHandover && (
+              <Btn icon="NotebookPen" x="handover-btn" aria-label="Handover" onClick={() => showHandover(true)}>
+                Handover
+              </Btn>
+            )}
+          </div>
+        </div>
+      ) : (
         <div className="greeting">
           <div>
             <h1>Theatre lists</h1>
@@ -83,7 +108,7 @@ export function LiveLists({ role }) {
             </p>
           </div>
           {(intake || upload) && (
-            <div className="shift-controls">
+            <div className="shift-controls lists-actions">
               {intake && (
                 <Link className="btn" to={`/${role}/lists/intake`} aria-label="Register from hospital record">
                   <Icon name="CirclePlus" size={17} />
@@ -99,16 +124,20 @@ export function LiveLists({ role }) {
             </div>
           )}
         </div>
-      )}
-      {sessions.length ? (
+      ))}
+      {today ? (
+        <section className={'desk ' + (expanded || cal.mode === 'Week' ? 'full' : '')}>
+          {sessions.length ? <Calendar full={expanded || cal.mode === 'Week'} /> : <NoLists linked={linked} />}
+          {!expanded && cal.mode !== 'Week' && <LiveWork role={role} readHandover={readHandover && (() => showHandover(true))} />}
+        </section>
+      ) : sessions.length ? (
         <section className="desk full">
           <Calendar full />
         </section>
       ) : (
-        <Empty title={linked ? 'This list is no longer visible' : 'No visible bookings'} icon="CalendarDays">
-          {linked ? 'It may have been withdrawn, or moved outside your access.' : 'Lists appear here once one is imported.'}
-        </Empty>
+        <NoLists linked={linked} />
       )}
+      {handover && <LiveHandover close={() => showHandover(false)} />}
       {open && indexOf(open) >= 0 && (
         <ListDetails role={role} d={d} index={indexOf(open)} zone={zone} close={close}
           day={() => {
@@ -117,6 +146,28 @@ export function LiveLists({ role }) {
           }} />
       )}
     </Desk.Provider>
+  )
+}
+
+const NoLists = ({ linked }) => (
+  <Empty title={linked ? 'This list is no longer visible' : 'No visible bookings'} icon="CalendarDays">
+    {linked ? 'It may have been withdrawn, or moved outside your access.' : 'Lists appear here once one is imported.'}
+  </Empty>
+)
+const greeting = (clock) => {
+  const hour = Math.floor((((clock % 1440) + 1440) % 1440) / 60)
+  return hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
+}
+const longDate = (clock) => {
+  const day = calendarDay(clock)
+  return `${day.longWeekday}, ${day.date} ${day.longMonth} ${day.year}`
+}
+function RefreshWork() {
+  const { api, live } = useStore()
+  return (
+    <Btn icon="RefreshCw" x="handover-btn" aria-label="Refresh work" disabled={live?.refreshing} onClick={api.refresh}>
+      {live?.refreshing ? 'Refreshing…' : 'Refresh work'}
+    </Btn>
   )
 }
 

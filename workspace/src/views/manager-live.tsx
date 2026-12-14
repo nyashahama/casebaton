@@ -13,7 +13,7 @@ import { zonedInstant, zonedLocal } from '../data/zoned';
 type Roster = ApiResult<'get', '/duty'>;
 type DutyCode = ApiBody<'/duty'>['dutyCode'];
 
-const dutyNames: Record<string, [string, string]> = {
+export const dutyNames: Record<string, [string, string]> = {
   duty_coordinator: ['Duty coordinator', 'Overdue work escalates here'],
   clinical_lead: ['Clinical lead', 'Clinical priority questions'],
   theatre_lead: ['Theatre lead', 'Releases and staffed time'],
@@ -188,17 +188,26 @@ export function HandoverText({ body }: { body: string }) {
 }
 
 /** The latest handover, for a Today page. */
-export function HandoverCard({ api }: { api: WorkspaceAPI }) {
+/** The duty roster and latest handover note, reloaded on demand. */
+export function useDuty(api: WorkspaceAPI) {
   const read = useCallback(() => api.get('/duty'), [api]);
-  const { value, error, reload } = useLoad(read);
+  return useLoad(read);
+}
+
+/** A note written on an earlier day, or before the current duty coordinator took over. */
+export function earlierHandover({ handover: note, roster }: Roster, zone: string) {
+  const coordinator = roster.find((holder) => holder.dutyCode === 'duty_coordinator');
+  return !!note && (zonedLocal(note.writtenAt, zone).slice(0, 10) < zonedLocal(Date.now(), zone).slice(0, 10)
+    || (!!coordinator && Date.parse(note.writtenAt) < Date.parse(coordinator.assignedAt)));
+}
+
+export function HandoverCard({ api }: { api: WorkspaceAPI }) {
+  const { value, error, reload } = useDuty(api);
   if (error) return <Notice tone="warn">Handover unavailable. {error} <Btn size="sm" onClick={reload}>Retry</Btn></Notice>;
   if (!value) return <p className="muted" role="status">Checking shift handover…</p>;
   if (!value.handover && !value.roster.length) return <p className="muted">No handover or duty assignments recorded yet.</p>;
   const note = value.handover;
-  const coordinator = value.roster.find((holder) => holder.dutyCode === 'duty_coordinator');
-  const zone = api.session.timeZone;
-  const earlier = note && (zonedLocal(note.writtenAt, zone).slice(0, 10) < zonedLocal(Date.now(), zone).slice(0, 10)
-    || (coordinator && Date.parse(note.writtenAt) < Date.parse(coordinator.assignedAt)));
+  const earlier = earlierHandover(value, api.session.timeZone);
   return (
     <Section title="Shift handover" note={value.handover ? `${value.handover.writtenBy}, ${dateTime(value.handover.writtenAt, api.session.timeZone)}` : undefined}>
       <Card>
@@ -224,7 +233,7 @@ export function LiveReviews({ api, role }: { api: WorkspaceAPI; role: 'manager' 
         ? 'Offering a time ahead of a higher-priority eligible patient needs a reason and a second person’s review.'
         : 'Your requests to offer an opening out of priority order, and the reviewer’s decision.'} />
       {target !== null ? <Link className="link" to={`/${role}/reviews`}>Show all reviews</Link> :
-      <div className="filters"><Segmented label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Awaiting review' }, { value: 'all', label: 'All' }]} /></div>}
+      <div className="filters"><Segmented<'open' | 'all'> label="Show" value={filter} onChange={setFilter} options={[{ value: 'open', label: 'Awaiting review' }, { value: 'all', label: 'All' }]} /></div>}
       {error && <Notice tone="risk">{error} <Btn size="sm" variant="ghost" onClick={reload}>Reload</Btn></Notice>}
       {error ? null : !value || !matches ? <p role="status">Loading reviews…</p> : !matches.length
         ? <Empty icon="search" title={target !== null ? 'This priority review is no longer available' : filter === 'open' ? 'Nothing awaiting review' : 'No priority reviews yet'} /> : (

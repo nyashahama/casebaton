@@ -10,11 +10,11 @@ import { LiveReserve } from './views/reserve-live';
 import { LiveReviews } from './views/manager-live';
 import { lazyView } from './views/lazy-view';
 import { LiveShell } from './desk/live-shell.jsx';
-import { LiveLists } from './desk/live-lists.jsx';
+import { LiveBoard } from './desk/live-board.jsx';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Btn, Notice, Toasts, UnavailablePage } from './ui/ui';
 import { CaseAssignedTasks, CaseRecord, MoveDetail, MovesList, Restricted, Worklist } from './views/common';
-import { Calls, ClerkToday, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
+import { Calls, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
 import { Duty, ManagerToday, Releases, Reports, Reviews } from './views/manager';
 import { ClinicalLists, Inbox, Patients, Resolved, TaskDetail } from './views/inbox';
 import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Reconciliation, Requests } from './views/others';
@@ -39,8 +39,8 @@ function view(role: Role, rest: string[]): ReactNode {
   const page = a ?? '';
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
-      '': () => <ClerkToday />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
-      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveLists role="clerk" />),
+      '': () => <LiveBoard role="clerk" page="today" />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
+      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveBoard role="clerk" page="lists" />),
       exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
       reviews: () => __LIVE_WORKSPACE__ ? <ClerkReviews /> : null,
     },
@@ -48,12 +48,12 @@ function view(role: Role, rest: string[]): ReactNode {
       '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
       register: () => __LIVE_WORKSPACE__ ? <LiveRegister /> : null,
       recovery: () => __LIVE_WORKSPACE__ ? <LiveRecovery /> : null,
-      worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <LiveLists role="manager" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
+      worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <LiveBoard role="manager" page="lists" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
     },
     booker: {
       '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />,
       history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />,
-      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveLists role="booker" />),
+      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveBoard role="booker" page="lists" />),
       exceptions: () => <Exceptions />,
     },
     practice: { '': () => <Inbox role="practice" />, patients: () => <Patients role="practice" />, done: () => <Resolved /> },
@@ -69,6 +69,7 @@ function view(role: Role, rest: string[]): ReactNode {
 
 // Pages already on desk screens. The rest render inside the shell's `.legacy` region.
 function deskPage(role: Role, [page, sub]: string[]) {
+  if (role === 'clerk' && !page) return true;
   return page === 'lists' && !sub && (role === 'clerk' || role === 'manager' || role === 'booker');
 }
 
