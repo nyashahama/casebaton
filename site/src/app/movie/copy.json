@@ -1,11 +1,11 @@
 [
- {"chapter":"The opening","headline":"Monday, 08:00","lines":["A patient gives up Monday’s eight o’clock slot.","That leaves forty-five minutes free in theatre."]},
- {"chapter":"The reserve list","headline":"Who can come in earlier?","lines":["CaseBaton keeps the first patient’s follow-up open.","Of five people on the reserve list, only one is ready for Monday."]},
- {"chapter":"Readiness","headline":"Four checks for Monday","lines":["The clerk can see who checked the procedure, anaesthesia, funding and lens."]},
- {"chapter":"The offer","headline":"The patient chooses","lines":["The clerk offers the earlier date.","If the patient declines, Wednesday stays booked."]},
- {"chapter":"Both dates","headline":"Both places stay on hold","lines":["If they accept, CaseBaton holds both places while the hospital makes the change."]},
- {"chapter":"Verification","headline":"The hospital checks the change","lines":["The hospital bookings team checks Monday’s booking, Wednesday’s release, and the link between them."]},
- {"chapter":"Follow-up","headline":"Two calls, two different jobs","lines":["Now the theatre team can confirm Monday.","The patient who cancelled still needs a call and a new date."]},
- {"chapter":"The register","headline":"What happened to Wednesday?","lines":["One patient had surgery sooner.","To count a second operation, the team checks Wednesday’s theatre register."]},
- {"chapter":"CaseBaton","headline":"Try the list yourself.","lines":["Open the demo and explore the list with your theatre team."]}
+ {"chapter":"The opening","headline":"Monday, 08:00","lines":["A patient cancels.","Forty-five minutes open up in theatre.","Who gets the call?"]},
+ {"chapter":"The reserve list","headline":"Who can come in earlier?","lines":["CaseBaton keeps the first patient’s follow-up open.","Of five on the reserve list, just one is ready for Monday."]},
+ {"chapter":"Readiness","headline":"Four checks for Monday","lines":["You can see who checked the procedure, anaesthesia, funding and lens."]},
+ {"chapter":"The offer","headline":"The patient chooses","lines":["The clerk offers Monday.","If the patient says no, Wednesday stays booked."]},
+ {"chapter":"Both dates","headline":"Both places stay on hold","lines":["And if they say yes?","Both dates stay on hold."]},
+ {"chapter":"Verification","headline":"The hospital checks the change","lines":["The hospital checks Monday’s booking,","Wednesday’s release","and the link between them."]},
+ {"chapter":"Follow-up","headline":"Two calls, two different jobs","lines":["Now, two calls.","One to confirm Monday.","One to rebook the patient who cancelled."]},
+ {"chapter":"The register","headline":"What happened to Wednesday?","lines":["One patient has surgery two days sooner.","A second operation only counts when the register shows it went ahead."]},
+ {"chapter":"CaseBaton","headline":"Try the list yourself.","lines":["Open the demo.","Who would you call?"]}
 ]

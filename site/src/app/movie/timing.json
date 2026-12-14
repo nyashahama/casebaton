@@ -8,8 +8,9 @@
       "start": 0.0,
       "duration": 5.9612,
       "anchors": [
-        0.42,
-        3.2263
+        0.46,
+        2.01,
+        4.53
       ],
       "headline": "Monday, 08:00",
       "chapter": "The opening"
@@ -19,8 +20,8 @@
       "start": 5.9612,
       "duration": 7.1725,
       "anchors": [
-        0.19,
-        3.2525
+        0.2138,
+        3.3288
       ],
       "headline": "Who can come in earlier?",
       "chapter": "The reserve list"
@@ -30,7 +31,7 @@
       "start": 13.1337,
       "duration": 4.4407,
       "anchors": [
-        0.19
+        0.1313
       ],
       "headline": "Four checks for Monday",
       "chapter": "Readiness"
@@ -40,8 +41,8 @@
       "start": 17.5744,
       "duration": 5.1486,
       "anchors": [
-        0.19,
-        2.2833
+        0.2706,
+        2.0156
       ],
       "headline": "The patient chooses",
       "chapter": "The offer"
@@ -51,7 +52,8 @@
       "start": 22.723,
       "duration": 4.8155,
       "anchors": [
-        0.19
+        0.312,
+        2.307
       ],
       "headline": "Both places stay on hold",
       "chapter": "Both dates"
@@ -61,7 +63,9 @@
       "start": 27.5385,
       "duration": 5.4138,
       "anchors": [
-        0.19
+        0.3015,
+        2.4515,
+        3.8665
       ],
       "headline": "The hospital checks the change",
       "chapter": "Verification"
@@ -71,8 +75,9 @@
       "start": 32.9522,
       "duration": 5.9226,
       "anchors": [
-        0.19,
-        2.7117
+        0.1728,
+        1.6978,
+        3.3328
       ],
       "headline": "Two calls, two different jobs",
       "chapter": "Follow-up"
@@ -82,8 +87,8 @@
       "start": 38.8749,
       "duration": 6.8152,
       "anchors": [
-        0.19,
-        2.347
+        0.2501,
+        2.8551
       ],
       "headline": "What happened to Wednesday?",
       "chapter": "The register"
@@ -93,7 +98,8 @@
       "start": 45.6901,
       "duration": 4.2915,
       "anchors": [
-        0.19
+        0.4349,
+        2.1799
       ],
       "headline": "Try the list yourself.",
       "chapter": "CaseBaton"
