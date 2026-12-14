@@ -2,7 +2,13 @@
 
 The desk is the workspace on the fictional Friday shift (`make workspace`). It puts the shift's decisions on one screen. The calendar shows **where** a change would happen. The work column shows **who** acts next. The handover explains **why** someone is still waiting.
 
-It is the reviewed CaseBaton workspace design (December 2026), ported from Preact to React with its behaviour unchanged. The live workspace does not use it yet: signed-in pages are in `src/App.tsx` and take the same palette and type from `src/styles/identity.css`.
+It is the reviewed CaseBaton workspace design (December 2026), ported from Preact to React with its behaviour unchanged.
+
+## In the live workspace
+
+The live workspace (`make staff`) is moving to the desk one stage at a time. So far it uses the desk's shell: `live-shell.jsx` draws the demo's sidebar, header, search dialog and Switch workspace dialog for the signed-in person, their workspaces and grants. Where the demo has no live data yet (notifications, the greeting, On duty and Handover) the shell leaves it out; those arrive with the pages that use that data. Light and dark mode and Sign out are in the Switch workspace dialog's footer, where the demo keeps its preview options. The pages inside are still the earlier live pages in `src/App.tsx`, with the desk's palette and type from `src/styles/identity.css`.
+
+Those pages render inside a `.legacy` element. Both sets of stylesheets use plain class names such as `.row` and `.top`, so the live build runs `workspace/css-regions.js`, which confines the earlier sheets to `.legacy` and the desk's sheets to everything outside it. A page that moves to a desk screen stops rendering `.legacy`. `styles/live.css` holds the few rules the live shell needs beyond the demo's, such as links in place of buttons.
 
 ## How it fits the workspace
 

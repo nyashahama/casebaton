@@ -9,7 +9,7 @@ import type { Role } from './data/types';
 import { LiveReserve } from './views/reserve-live';
 import { LiveReviews } from './views/manager-live';
 import { lazyView } from './views/lazy-view';
-import { Shell } from './shell/Shell';
+import { LiveShell } from './desk/live-shell.jsx';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Btn, Notice, Toasts, UnavailablePage } from './ui/ui';
 import { CaseAssignedTasks, CaseRecord, MoveDetail, MovesList, Restricted, TheatreLists, Worklist } from './views/common';
@@ -88,18 +88,21 @@ function LiveApp() {
     }
     document.title = roleAllowed ? `${roles[role].label} · CaseBaton` : 'Sign in · CaseBaton';
   }, [session, role, roleAllowed, lastKey]);
-  if (!live || live.pending) return <CheckingSession />;
-  if (!session) return <><SignIn /><Toasts /></>;
-  if (!session.roles.length) return <NoWorkspace name={session.name || session.subject} onSignOut={() => void live.signOut()} />;
+  // Pages outside the desk's shell still use the earlier sheets, so they render in `.legacy`.
+  if (!live || live.pending) return <div className="legacy"><CheckingSession /></div>;
+  if (!session) return <div className="legacy"><SignIn /><Toasts /></div>;
+  if (!session.roles.length) return <div className="legacy"><NoWorkspace name={session.name || session.subject} onSignOut={() => void live.signOut()} /></div>;
   if (!roleAllowed) return null;
   return <>
-    {live.navigating && <div className="route-progress" role="progressbar" aria-label="Loading the next page" />}
-    <Shell key={[session.facilityId, session.staffId, role, ...session.capabilities].join(':')} role={role}>
+    <LiveShell key={[session.facilityId, session.staffId, role, ...session.capabilities].join(':')} role={role}>
       {live.loadError ? <Notice tone="risk" action={<Btn size="sm" onClick={live.retry}>Retry</Btn>}>Workspace could not load. {live.loadError}</Notice>
         : !state.meId ? <p className="loading-work" role="status"><span>Loading workspace</span> · {session.facilityId}…</p>
           : <Suspense fallback={<p className="loading-work" role="status">Loading page…</p>}>{view(role, rest)}</Suspense>}
-    </Shell>
-    <Toasts />
+    </LiveShell>
+    <div className="legacy">
+      {live.navigating && <div className="route-progress" role="progressbar" aria-label="Loading the next page" />}
+      <Toasts />
+    </div>
   </>;
 }
 
