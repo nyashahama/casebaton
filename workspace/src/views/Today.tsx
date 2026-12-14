@@ -6,6 +6,7 @@ import { person } from '../data/seed';
 import { pendingChange } from '../data/operations';
 import { dayTime, dueTone, duration, when } from '../data/time';
 import type { State } from '../data/types';
+import type { WorkspaceAPI } from '../data/api';
 import { Link, useSearch } from '../router';
 import { Btn, Card, Icon, Notice, Section } from '../ui/ui';
 import { isOpen, ownerText, TaskSheet } from './common';
@@ -83,6 +84,12 @@ function addTasks(shift: Shift, state: State, role: ShiftRole) {
       ...(exceptions ? { action: 'View rows', to: '/clerk/exceptions' } : { action: 'Review task', task }) });
   }
   return orderShift(shift);
+}
+
+/** The shift's work for one role: live queues when signed in to the service, else the demo's. */
+export function shiftFor(state: State, role: ShiftRole, api?: WorkspaceAPI) {
+  return addTasks(api ? liveShift(state, role, iso => localMinute(iso, api.session.timeZone), api.session.capabilities)
+    : demoShift(state, role), state, role);
 }
 
 function WorkRow({ item, primary, review }: { item: ShiftItem; primary: boolean; review: Review }) {
@@ -172,8 +179,7 @@ export function Today({ role }: { role: ShiftRole }) {
     if (list && state.sessions.some(s => s.id === list)) query.set('list', list);
     return `/${role}` + (query.size ? '?' + query : '');
   }
-  const shift = addTasks(api ? liveShift(state, role, iso => localMinute(iso, api.session.timeZone), api.session.capabilities)
-    : demoShift(state, role), state, role);
+  const shift = shiftFor(state, role, api);
   const tab = view === 'waiting' || view === 'team' ? view : 'mine';
   const items = shift[tab];
   const review = useTaskReview(items.flatMap(item => item.task ? [item.task] : []));
