@@ -235,12 +235,14 @@ export function Pilot() {
               <I name="Hospital" />
               Hospital pilot
             </span>
-            <h1>What happened to Wednesday?</h1>
+            <h1>
+              What happened to <em>Wednesday?</em>
+            </h1>
             <p>
               In this example, moving N.D. to Monday saved two days of waiting. To find out whether the
               theatre did more work, follow the slot that opened up on Wednesday.
             </p>
-            <Link href="#/contact/?topic=pilot" cls="go blue">
+            <Link href="#/contact/?topic=pilot" cls="go primary">
               Plan a pilot walkthrough
             </Link>
             <small>Use fictional records for the first rehearsal.</small>

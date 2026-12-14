@@ -1,10 +1,31 @@
-# What the theatre team should see
+# Why the handoff belongs to CaseBaton
 
-[Try Monday’s opening](CaseBaton.html) · [Compare two bookings](Design.html#website/hold) · [Review the drawings](Design.html#boards/3) · [Read the proposed README](GitHub.html)
+[See the identity](Identity.html) · [Try the calendar](CaseBaton.html) · [Switch versions](Design.html#website/list) · [See the README](GitHub.html)
 
-A theatre clerk opens the page on Friday. The useful question is **who can take Monday at 08:00, and what happens to the two people involved?** The page should let the clerk answer it before signing in. A hospital manager should be able to tell whether the hospital actually completed an extra operation.
+A person gives up Monday at 08:00. Another patient could come in two days earlier. A clerk can make the offer, a booker has to check both places, and the first patient still needs a new date. **Who has the next task?** That question gives the name CaseBaton a job on the page.
 
-## What I took from YouShift
+## Three directions
+
+I kept the three mornings and five candidates from the [original calendar](reference/CaseBaton.html) in each study. This made it possible to compare the opening, the illustration and the typography while the product example stayed the same.
+
+| First drawing | What it brings to the page |
+| --- | --- |
+| [Exchange](identity/drawings/01-Exchange.svg) | Hands bring a person into the story. The angled baton works as a small symbol, a timeline marker and the point where the next person takes over. |
+| [First opening](identity/drawings/02-First-opening.svg) | The clock makes the available time immediately clear. It gives no clue about the two patients involved. |
+| [Iris](identity/drawings/03-Iris.svg) | The radial drawing suggests ophthalmology. It has less to say about the work of the clerk, practice and booker. |
+
+I chose Exchange. In the [fourth drawing](identity/drawings/04-Delivery.svg) the print sat beside the headline. In the [fifth](identity/drawings/05-Transfer.svg) it acquired dates. In the working design, selecting either date opens the corresponding appointment. The picture, calendar and next task all change together.
+
+## What should travel into the product
+
+- **The symbol.** [Twelve studies](identity/drawings/10-Symbols.svg) tested the ends, angle and gaps. Drawing seven keeps two curves open around one orange stroke. The wordmark is drawn as outlines. The same gesture shows who owns the task, marks a point in the booking history and joins the two sides of the closing mark in the film.
+- **A readable list.** Newsreader asks the public question. Inter carries every case, status and time. Keep the three mornings aligned on a large screen. Keep both places visible on a phone when the hospital has to check a move. Compare the [wide](identity/drawings/15-Calendar.svg) and [phone](identity/drawings/16-Phone.svg) examples.
+- **The colour rule.** A short stroke of orange is a pointer. A booking always has a text label. The [identity guide](Identity.html#colour) shows contrast values, including the weak contrast of small orange type on light paper. A later dashboard can keep the names, colour roles and calendar spacing without taking illustrations into dense tables.
+- **Two calls.** Keep the patient who cancelled visible after someone else takes Monday. The next action should name a person, the task and the time due when known. The [paper exercise](Before-the-list.pdf) makes a theatre team decide who calls whom.
+
+The illustrations use fine lines and one bright detail. A ledger stands for the official record, a receiver for the outstanding call and a lens for the register. The empty theatre is fictional. [Illustrations and prompts](assets/Illustrations.md) and [staff portrait sources](assets/Provenance.md) document their origin. The cover on the green folder is a visual mock-up.
+
+## What the first review learned from YouShift
 
 I inspected the public site at desktop and phone widths and tried the navigation, role controls and product demonstrations. [YouShift’s YC profile](https://www.ycombinator.com/companies/youshift) puts it in physician scheduling. The useful comparison for CaseBaton is how clearly it explains complex work.
 
@@ -16,13 +37,7 @@ I inspected the public site at desktop and phone widths and tried the navigation
 | [Payroll](https://www.youshift.com/physician-payroll-software) connects an operational record to downstream financial work. [Health systems](https://www.youshift.com/for/health-systems) speaks to a broader buying group. | A paid operation needs both a register entry and matching payment evidence. A second booking alone does not increase the completed count. A pilot buyer can change that assumption and see the count respond. |
 | The path to a [demonstration](https://www.youshift.com/demo) remains easy to find across the site. | Keep one visible way to arrange a walkthrough. Give operations, pilot and access discussions different agendas. Each opens the matching topic on the [existing enquiry form](https://casebaton.com/contact/). |
 
-The new artwork uses CaseBaton’s own fictional lists, a proposed two-tab mark, and original diagrams. The illustrated staff are fictional. [Asset sources and prompt](assets/Provenance.md) explain how they were made. No customer logos, testimonials, adoption figures or projected savings have been added.
-
-## Choosing the opening
-
-I laid out a [calendar](design/01-Calendar.svg) and a [task queue](design/02-Worklist.svg) in editable layers before making the interaction. The queue gives each exception more room. I chose the [calendar and reserve list together](design/03-Theatre-2.svg) because the visitor can see both Monday’s gap and N.D.’s existing Wednesday booking without changing screens.
-
-The [phone](design/04-Phone.svg) and [tablet](design/16-Tablet-and-phone.svg) use different arrangements. A phone shows both dates together when an offer is accepted. A tablet keeps the candidates visible when the user switches mornings. The [opening sequence](design/15-Opening-and-verification.svg) runs once, stops on interaction and respects reduced motion.
+The useful standard is how quickly a visitor can understand the work and try a representative decision. The [case comparison](Design.html#website/hold) opens the same example in either design. Changing editions resets the actions inside that example. The original is preserved verbatim in the archive.
 
 ## Three tests of the design
 
@@ -40,7 +55,7 @@ These are criteria for a review with hospital staff. I tested the software paths
 | [Floating UI](https://floating-ui.com/docs/autoupdate) 1.8.0 | Anchors an appointment or readiness detail to its control. The popover can flip or shift when space is tight. |
 | [Embla Carousel](https://www.embla-carousel.com/) 8.6.0 | Supports dragging across roles, alongside explicit role buttons and next and previous controls. |
 | [Motion](https://motion.dev/docs/animate) 15.0.2 | The small animate entry point handles brief transitions. The calendar, booking diagram and role examples retain readable resting states. |
-| [Lucide](https://lucide.dev/license) 1.91.0 and [Inter](https://rsms.me/inter/) | Icons and the existing site typeface. Text accompanies booking states. |
+| [Lucide](https://lucide.dev/license) 1.91.0, [Inter](https://rsms.me/inter/) and [Newsreader](https://github.com/productiontype/Newsreader) | Icons and two type families already present in the project. Text accompanies booking states. |
 | [Inkscape](https://inkscape.org/) and [Preact](https://preactjs.com/) | Editable layered SVG studies and an isolated working prototype. The [source](source/README.md) includes the drawings’ generators, component code, exact package lock and tests. |
 | [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) via [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) | Local synthetic voice for the film. Its score is original. The film uses timed interface scenes, an editable script, a transcript and captions. |
 
@@ -52,6 +67,6 @@ The public fictional workspace supplies the three mornings, five reserve candida
 
 ## A constraint for the site build
 
-The [existing site checker](https://github.com/nyashahama/casebaton/blob/bf919dc701823ec9d08ded84b68db1477f82bf80/site/scripts/check.ts) gives the home page 60,000 compressed JavaScript bytes and content pages 20,000. A fresh build of that revision used 21.0 KB on the home page and 19.9 KB on Product. The offline prototype packs every route, the movie and every capture into one file. Its [measured script](review/checks/bundle.json) is 120,662 compressed bytes before embedded media. FullCalendar accounts for 202,635 of the 381,853 minified script bytes. These are two different build layouts.
+The [existing site checker](https://github.com/nyashahama/casebaton/blob/bf919dc701823ec9d08ded84b68db1477f82bf80/site/scripts/check.ts) gives the home page 60,000 compressed JavaScript bytes and content pages 20,000. The offline design contains every route, the film, the handout and the full set of captures. Its [script measurement](review/checks/bundle.json) is 121,570 gzipped bytes before the embedded files. FullCalendar accounts for 202,635 of the 384,517 minified script bytes. These figures describe the local prototype.
 
-For a production port, preserve the site’s prerendered headline and route links. Render the three fixed mornings from the example at build time. Load detail interactions only where used, and fetch the film on demand. A lightweight first frame is especially important because this version of FullCalendar uses Preact 10 while the site ships Preact 11. Keep the existing enquiry transport and approved legal text. Verify each route against the actual build budget before publication. The review file is designed to run offline.
+For a production port, preserve the site’s prerendered headline and route links. Render the three fixed mornings from the example at build time. Load detail interactions only where used, and fetch the film and PDF on demand. A lightweight first frame is especially important because this version of FullCalendar uses Preact 10 while the site ships Preact 11. Keep the existing enquiry transport and approved legal text. Verify each route against the actual build budget before publication. The review file is designed to run offline.

@@ -1,24 +1,24 @@
 {
   "offlineDocument": {
-    "bytes": 14704140,
-    "gzip": 10654546
+    "bytes": 14922976,
+    "gzip": 10618735
   },
   "scriptWithoutEmbeddedMedia": {
-    "bytes": 381853,
-    "gzip": 120662
+    "bytes": 384517,
+    "gzip": 121570
   },
   "minifiedBytesByInputGroup": {
-    "CaseBaton": 98695,
-    "preact": 18837,
-    "@floating-ui": 15941,
+    "CaseBaton": 101370,
+    "preact": 18838,
+    "@floating-ui": 15935,
     "motion-dom": 7526,
     "motion-utils": 155,
     "framer-motion": 986,
     "lucide": 18577,
-    "embla-carousel": 18489,
+    "embla-carousel": 18483,
     "@fullcalendar": 202635
   },
-  "embeddedDataBytes": 13824348,
-  "decodedMovieBytes": 7891649,
+  "embeddedDataBytes": 13795763,
+  "decodedMovieBytes": 4401141,
   "captures": 24
 }

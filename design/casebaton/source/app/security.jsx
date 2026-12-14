@@ -136,12 +136,14 @@ export function Security() {
               <I name="ShieldCheck" />
               Security and privacy
             </span>
-            <h1>Who can see a patient’s case?</h1>
+            <h1>
+              Who can see a <em>patient’s case?</em>
+            </h1>
             <p>
               Change the role to see what each person needs for their work. The staff application checks both
               the facility’s permissions and the person’s assignment.
             </p>
-            <Link cls="go blue" href="#/contact/?topic=security">
+            <Link cls="go primary" href="#/contact/?topic=security">
               Plan an access review
             </Link>
             <small>Illustrative permissions for fictional staff.</small>

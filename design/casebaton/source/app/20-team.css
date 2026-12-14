@@ -1,19 +1,13 @@
 .teams {
   position: relative;
   text-align: center;
-  padding: 38px 0 125px;
+  padding: 85px 0 110px;
+  background: var(--wash);
   isolation: isolate;
 }
 .teams.standalone {
   padding: 158px 0 122px;
-}
-.team-wash:before {
-  background:
-    radial-gradient(ellipse 41% 37% at 9% 69%, #4bb3ff94, transparent 98%),
-    radial-gradient(ellipse 38% 41% at 94% 52%, #688eff80, transparent 100%),
-    radial-gradient(ellipse 66% 40% at 52% 62%, #9be5f984, transparent 91%),
-    linear-gradient(180deg, white 0%, #f5fbff 31%, #ebf6ff 70%, white 100%);
-  mask-image: linear-gradient(transparent 1%, #000 32%, #000 78%, transparent);
+  background: var(--paper);
 }
 .team-wrap {
   width: min(1158px, 100% - 7vw);
@@ -36,17 +30,17 @@
 }
 .team-frame {
   margin: 40px auto 0;
-  background: linear-gradient(150deg, #ffffffbd, #f8fbff7d 45%, #ffffffae);
+  background: #ffffff61;
   border: 1px solid white;
   box-shadow:
-    0 9px 36px #34568314,
+    0 9px 36px #123f3314,
     inset 0 2px 8px #ffffff80;
   padding: 24px;
   display: grid;
   grid-template-columns: 31% 1fr;
   gap: 2.4%;
   text-align: left;
-  border-radius: 46px;
+  border-radius: 26px;
   align-items: center;
 }
 .team-roster {
@@ -71,11 +65,11 @@
 }
 .team-roster button[aria-pressed='true'] {
   background: white;
-  border-color: #d7e5f5;
+  border-color: var(--rule);
   box-shadow:
-    0 3px 7px #33486909,
-    0 10px 18px -5px #29488018;
-  color: var(--blue);
+    0 3px 7px #123f3309,
+    0 10px 18px -5px #123f3318;
+  color: var(--action);
 }
 .team-roster .ico {
   margin-left: auto;
@@ -109,7 +103,7 @@
   background: white;
   border-radius: 31px;
   box-shadow: var(--soft);
-  border: 1px solid #e2eaf5;
+  border: 1px solid var(--line);
   min-width: 0;
 }
 .swipe {
@@ -177,23 +171,21 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #f4f7fb;
+  background: #f5f8f5;
 }
 .team-move .tool:hover {
-  background: #eaf2ff;
+  background: #edf4ef;
 }
 .visual {
-  --wash: #c4e4ff;
-  --glow: #b1f6eb;
   position: relative;
   isolation: isolate;
   width: 100%;
   aspect-ratio: 2.16/1;
   overflow: hidden;
   border-radius: 20px;
-  background:
-    radial-gradient(ellipse 60% 86% at 75% 49%, var(--glow), transparent 74%),
-    radial-gradient(ellipse 47% 76% at 28% 65%, var(--wash), transparent 83%), #eff7ff;
+  background-color: var(--scene, #e1ede6);
+  background-image: radial-gradient(#13463823 0.7px, transparent 0.95px);
+  background-size: 13px 13px;
   container-type: inline-size;
   color: var(--ink);
   text-align: left;
@@ -203,10 +195,10 @@
 .sheet {
   background: white;
   box-shadow:
-    0 0.6em 1.3em #1733650d,
-    0 1.2em 2.6em -0.4em #173e8121,
+    0 0.6em 1.3em #123f330d,
+    0 1.2em 2.6em -0.4em #123f3321,
     inset 0 0 0 1px #fff;
-  border: 1px solid #dce6f6;
+  border: 1px solid var(--rule);
   position: absolute;
   border-radius: 1.2em;
   font-size: 2.1cqw;
@@ -266,8 +258,8 @@
   justify-content: center;
   gap: 0.58em;
   box-shadow:
-    0 0.38em 0.6em #17416e0d,
-    0 0.6em 2em #17376719;
+    0 0.38em 0.6em #123f330d,
+    0 0.6em 2em #123f3319;
 }
 .seal {
   padding: 0.38em 0.95em 0.38em 0.44em;
@@ -281,19 +273,16 @@
   margin-left: 0.45em;
 }
 .seal > span {
-  color: #74849d;
+  color: var(--muted);
 }
 .seal > .initials {
   font-size: 0.9em;
-  color: var(--blue);
+  color: var(--action);
 }
 .seal .face {
-  box-shadow: 0 0 0 1px #dfe8f6;
+  box-shadow: 0 0 0 1px var(--line);
 }
-.linked {
-  --wash: #b7d7ff;
-  --glow: #ccf7ee;
-}
+
 .shadow-paper {
   position: absolute;
   inset: 12% 22%;
@@ -306,7 +295,7 @@
   left: 36%;
   right: 36%;
   top: 50%;
-  border-top: 2px dashed #6e9ce6;
+  border-top: 2px dashed #729689;
 }
 .timesheet {
   top: 26%;
@@ -334,7 +323,7 @@
 }
 .ts-1 .sheet-cap .ico,
 .ts-1 strong {
-  color: var(--blue);
+  color: var(--action);
 }
 .timesheet .sheet-foot {
   margin-top: 0.83em;
@@ -343,7 +332,7 @@
 .exchange {
   width: 3em;
   height: 3em;
-  color: var(--blue);
+  color: var(--action);
   left: calc(50% - 1.5em);
   top: calc(50% - 1.5em);
   border-radius: 50%;
@@ -361,10 +350,7 @@
 .unresolved .exchange {
   color: var(--ochre);
 }
-.call-scene {
-  --wash: #c0d3ff;
-  --glow: #d2f8fd;
-}
+
 .cal-sheet {
   padding: 1.38em;
   left: 9%;
@@ -382,7 +368,7 @@
   letter-spacing: -0.037em;
 }
 .mini-top .ico {
-  color: var(--blue);
+  color: var(--action);
 }
 .tiny-month {
   flex: 1;
@@ -392,10 +378,10 @@
   margin-top: 0.82em;
   place-items: center;
   font-size: 0.92em;
-  color: #394b66;
+  color: #2d4941;
 }
 .tiny-month span {
-  color: #5e708c;
+  color: var(--muted);
   font-weight: 445;
   font-size: 0.92em;
 }
@@ -408,12 +394,12 @@
   border-radius: 50%;
 }
 .tiny-month .today {
-  background: #e8f1ff;
-  color: var(--blue);
+  background: #edf4ef;
+  color: var(--action);
 }
 .tiny-month .spot {
   color: white;
-  background: var(--blue);
+  background: var(--action);
 }
 .ring {
   width: 49%;
@@ -453,13 +439,10 @@
 }
 .jr .call-dot,
 .orb {
-  background: #edf4ff;
-  color: var(--blue);
+  background: #edf4ef;
+  color: var(--action);
 }
-.staffing {
-  --wash: #b5ddff;
-  --glow: #e2e3ff;
-}
+
 .roster {
   width: 39%;
   left: 13%;
@@ -473,7 +456,7 @@
 }
 .roster .sheet-cap .ico,
 .roster strong {
-  color: var(--blue);
+  color: var(--action);
 }
 .roster strong {
   font-size: 2.36em;
@@ -496,7 +479,7 @@
 }
 .mini-meter {
   height: 0.48em;
-  background: #edf1fa;
+  background: #edf4ef;
   margin: 0.88em 0 0.75em;
   border-radius: 100px;
 }
@@ -516,16 +499,13 @@
   font-weight: 480;
 }
 .v-row .ico:not(.green) {
-  color: #97a8c1;
+  color: #708e84;
 }
 .staffing .seal {
   left: 29%;
   bottom: 8%;
 }
-.case-trail {
-  --wash: #c4edee;
-  --glow: #ccdfff;
-}
+
 .timeline-sheet {
   left: 19%;
   top: 10%;
@@ -555,7 +535,7 @@
   font-size: 1.04em;
 }
 .trail-line .ico {
-  color: var(--blue);
+  color: var(--action);
   width: 1.15em;
   height: 1.15em;
 }
@@ -569,18 +549,7 @@
   left: 55%;
   bottom: 7%;
 }
-.clinical {
-  --wash: #d4dcff;
-  --glow: #c5f6fe;
-}
-.clinical.anaesthetist {
-  --wash: #d8d9ff;
-  --glow: #b4e6ff;
-}
-.clinical.pharmacy {
-  --wash: #b6eddc;
-  --glow: #cbddff;
-}
+
 .mini-record {
   width: 44%;
   left: 12%;
@@ -591,7 +560,7 @@
   font-size: 1.15em;
 }
 .mini-record .sheet-cap .ico {
-  color: var(--blue);
+  color: var(--action);
   margin-right: 1.4em;
 }
 .ref {
@@ -632,10 +601,7 @@
   bottom: 9%;
   left: 31%;
 }
-.finance-scene {
-  --wash: #bcebde;
-  --glow: #c3e7ff;
-}
+
 .receipt-mini {
   top: 13%;
   left: 49%;
@@ -659,13 +625,13 @@
   height: 2.68em;
   background: repeating-linear-gradient(
     90deg,
-    #162644 0 0.09em,
+    var(--ink) 0 0.09em,
     transparent 0.1em 0.32em,
-    #162644 0.34em 0.44em,
+    var(--ink) 0.34em 0.44em,
     transparent 0.45em 0.47em,
-    #162644 0.48em 0.76em,
+    var(--ink) 0.48em 0.76em,
     transparent 0.8em 0.95em,
-    #162644 0.96em 1em,
+    var(--ink) 0.96em 1em,
     transparent 1.06em 1.21em
   );
   opacity: 0.68;
@@ -677,7 +643,7 @@
   padding: 1.4em;
 }
 .register-mini .sheet-cap .ico {
-  color: var(--blue);
+  color: var(--action);
 }
 .register-mini b {
   display: block;
@@ -689,10 +655,7 @@
   bottom: 9%;
   left: 32%;
 }
-.audit-scene {
-  --wash: #badfff;
-  --glow: #d7dcff;
-}
+
 .audit-event {
   width: 59%;
   left: 18%;
@@ -719,7 +682,7 @@
   padding: 1em 1.44em;
 }
 .audit-scene .seal > .ico {
-  color: var(--blue);
+  color: var(--action);
   margin: 0 0.15em 0 0;
 }
 @media (max-width: 1070px) {

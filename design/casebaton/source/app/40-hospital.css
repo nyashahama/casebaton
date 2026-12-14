@@ -3,14 +3,6 @@
   isolation: isolate;
   padding: 175px 0 94px;
 }
-.split-hero:before {
-  background:
-    radial-gradient(ellipse 42% 57% at 88% 52%, #78a2ffa1, transparent 95%),
-    radial-gradient(ellipse 44% 47% at 73% 63%, #65dbf399, transparent 81%),
-    radial-gradient(ellipse 31% 37% at 94% 8%, #c4f8efac, transparent),
-    radial-gradient(ellipse 40% 39% at 4% 82%, #edf8ff, transparent);
-  mask-image: linear-gradient(#000 0%, #000 76%, transparent);
-}
 .split-inner {
   display: grid;
   grid-template-columns: 44% 49%;
@@ -48,7 +40,7 @@
 .access-card,
 .agenda {
   background: white;
-  border: 1px solid #d7e4f4;
+  border: 1px solid var(--rule);
   box-shadow: var(--raised);
   border-radius: 23px;
   overflow: hidden;
@@ -77,7 +69,7 @@
   border-bottom: 1px solid var(--line);
 }
 .pilot-title .ico {
-  color: var(--blue);
+  color: var(--action);
 }
 .pilot-title b {
   font-size: 20px;
@@ -101,8 +93,8 @@
   padding: 15px 17px 17px;
   min-height: 164px;
   border-radius: 16px;
-  --bg: #f7f9fc;
-  --edge: #e2eaf5;
+  --bg: #f5f8f5;
+  --edge: var(--line);
   --tone: var(--muted);
   border: 1px solid var(--edge);
   background: var(--bg);
@@ -114,9 +106,9 @@
   --tone: var(--teal);
 }
 .sample-day.new {
-  --bg: #eff5ff;
-  --edge: #c5dbff;
-  --tone: var(--blue);
+  --bg: #f5f8f5;
+  --edge: var(--rule);
+  --tone: var(--action);
 }
 .sample-day > div {
   justify-content: space-between;
@@ -198,7 +190,7 @@
   min-height: 3em;
 }
 .capacity {
-  background: linear-gradient(130deg, #e9f6ff, #eff3ff 52%, #d1e8ff);
+  background: var(--wash);
   border-radius: 38px;
   padding: clamp(28px, 4vw, 62px);
   margin-bottom: 127px;
@@ -219,7 +211,7 @@
   font-weight: 475;
 }
 .capacity-form {
-  border: 1px solid #e5eefa;
+  border: 1px solid var(--line);
   background: white;
   box-shadow: var(--soft);
   border-radius: 23px;
@@ -247,7 +239,7 @@
 .inputs input {
   font-size: 18px;
   letter-spacing: -0.029em;
-  border: 1px solid #d4deec;
+  border: 1px solid var(--rule);
   border-radius: 11px;
   width: 100%;
   padding: 12px 14px;
@@ -256,7 +248,7 @@
   transition: border-color 0.2s;
 }
 .inputs input:hover {
-  border-color: #aebed8;
+  border-color: #a4bbac;
 }
 .inputs input[aria-invalid='true'] {
   border-color: #b64723;
@@ -268,8 +260,8 @@
   margin-top: 7px;
 }
 .capacity-result {
-  background: #f0f6ff;
-  color: var(--blue);
+  background: #f5f8f5;
+  color: var(--action);
   margin: 23px 0 15px;
   border-radius: 15px;
   padding: 18px 20px;
@@ -291,7 +283,7 @@
 .capacity-result span {
   margin-top: 5px;
   font-size: 13px;
-  color: #395378;
+  color: #2d4941;
 }
 .capacity-foot {
   gap: 15px;
@@ -316,11 +308,11 @@
   border-radius: 14px;
 }
 .person-select:focus-within {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--action);
   outline-offset: 4px;
 }
 .person-select:hover {
-  background: #f4f8ff;
+  background: #f5f8f5;
 }
 .person-select .ico {
   margin-left: auto;
@@ -379,9 +371,7 @@
   font-weight: 550;
 }
 .audit-panel {
-  background:
-    radial-gradient(ellipse 60% 84% at 32% 31%, #e5e9ff, transparent),
-    linear-gradient(135deg, #e0f6ff, #c9e8ff);
+  background: var(--wash);
   border-radius: 28px;
   padding: 58px 8%;
   display: grid;
@@ -399,7 +389,7 @@
   color: var(--muted);
 }
 .audit-strip > .ico {
-  color: var(--blue);
+  color: var(--action);
 }
 .audit-strip + .audit-strip > .ico {
   color: var(--teal);
@@ -488,12 +478,6 @@
   }
   .split-copy .kicker {
     margin-bottom: 18px;
-  }
-  .split-hero:before {
-    background:
-      radial-gradient(ellipse 74% 38% at 19% 68%, #86dcf8ab, transparent),
-      radial-gradient(ellipse 70% 45% at 89% 66%, #79a1ff99, transparent),
-      radial-gradient(ellipse 47% 16% at 96% 14%, #b7efff6e, transparent);
   }
   .pilot-widget,
   .access-shell {

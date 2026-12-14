@@ -6,7 +6,7 @@ const views = ['Research.html', 'Verification.html'];
 for (const name of views) assert.ok(fs.existsSync(root + '/' + name), name + ' is included');
 const b = await launch();
 try {
-  for (const width of [320, 390, 820, 1440]) {
+  for (const width of [320, 390, 820, 919, 920, 1440]) {
     const { page: p, done } = await isolated(b, {
       viewport: { width, height: 872 },
       reducedMotion: 'reduce',
@@ -22,7 +22,19 @@ try {
         if (link.protocol === 'file:') assert.ok(fs.existsSync(link), link.pathname);
         else assert.equal(link.protocol, 'https:');
       }
-      await p.locator('nav a').last().click();
+      const summary = p.locator('nav summary');
+      const entries = p.locator('nav a:visible');
+      const small = width <= 919;
+      assert.equal(await summary.isVisible(), small, file + ' mobile contents');
+      if (small) {
+        assert.equal(await entries.count(), 0);
+        assert.ok((await p.locator('h1').boundingBox()).y < 220);
+        await summary.focus();
+        await p.keyboard.press('Enter');
+      }
+      assert.equal(await entries.count(), await p.locator('h2').count());
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+      await entries.last().click();
       await p.locator('h2:target').waitFor();
       if (width === 1440 && file === 'Research.html') await p.screenshot({ path: 'research-check.png' });
     }

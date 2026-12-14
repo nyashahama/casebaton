@@ -28,6 +28,10 @@ const css = ['app/00-ui.css', 'app/10-desk.css', 'movie/film.css']
   .map(read)
   .join('\n')
   .replaceAll('local-inter', binary('inter.woff2', 'font/woff2'))
+  .replaceAll('local-newsreader-roman', binary('newsreader.woff2', 'font/woff2'))
+  .replaceAll('local-newsreader-italic', binary('newsreader-italic.woff2', 'font/woff2'))
+  .replaceAll('local-signature', binary('../identity/logo/signature-ink.svg', 'image/svg+xml'))
+  .replaceAll('local-hands', binary('pass.webp', 'image/webp'))
   .replaceAll('local-staff', binary('staff.webp', 'image/webp'));
 const html =
   '<!doctype html><meta charset="utf-8"><style>' +
@@ -99,13 +103,14 @@ try {
           .map((n) => n.className),
       );
       console.log('Scene', i + 1, err.length ? 'measure ' + err.join(', ') : 'within picture');
+      assert.deepEqual(err, [], 'Keep the camera and typography inside the picture');
       const shot = await frame.screenshot({ type: 'png' });
       samples.push(shot.toString('base64'));
       if (i === 0) await frame.screenshot({ type: 'jpeg', quality: 96, path: join(films, 'Poster.jpg') });
     }
     const sheet = await browser.newPage({ viewport: { width: 1440, height: 892 } });
     await sheet.setContent(
-      '<meta charset="utf-8"><style>body{display:grid;grid-template-columns:repeat(3,1fr);margin:18px;gap:18px;background:#dbe7fa;font:500 15px sans-serif;color:#283f63}img{width:100%;border-radius:10px}span{display:block;margin:8px 0 3px}</style>' +
+      '<meta charset="utf-8"><style>body{display:grid;grid-template-columns:repeat(3,1fr);margin:18px;gap:18px;background:#e4ede5;font:500 15px sans-serif;color:#09362e}img{width:100%;border-radius:10px}span{display:block;margin:8px 0 3px}</style>' +
         samples
           .map(
             (s, j) =>

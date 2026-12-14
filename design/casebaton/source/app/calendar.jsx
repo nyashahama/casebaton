@@ -27,6 +27,48 @@ export function entryState(e, dates) {
   const affected = e.due?.today || data.people.some((p) => p.id === e.id && p.fit !== 'ready');
   return affected ? 'waiting' : 'pending';
 }
+// The print and the calendar open the same records. The two dates never
+// move independently, even when the calendar is reduced to one day.
+export function Exchange({ story, open }) {
+  const dates = position(story);
+  const labels = {
+    open: 'Open slot',
+    held: 'On hold',
+    current: 'Booked',
+    booked: 'Confirmed',
+    released: 'Released',
+  };
+  return (
+    <div class="handoff-print" role="group" aria-label="Two dates for N.D.">
+      <img src={MEDIA.pass} width="1774" height="887" alt="Two hands pass an orange relay baton." />
+      <svg viewBox="0 0 592 296" aria-hidden="true">
+        <path d="M66 74H141V183M362 133V249H500" />
+        <circle cx="141" cy="183" r="3.4" />
+        <circle cx="362" cy="133" r="3.4" />
+      </svg>
+      {[current, opening].map((slot) => {
+        const state = entryState(slot, dates);
+        return (
+          <button
+            type="button"
+            class="plate-date"
+            aria-haspopup="dialog"
+            key={slot.id}
+            data-status={state}
+            onClick={(e) => open(e.currentTarget, slot, state)}
+          >
+            <span>
+              {slot.label.slice(0, -4)} · {slot.start}
+            </span>
+            <b key={state}>
+              {labels[state]} <I name="ArrowUpRight" size={14} />
+            </b>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 function Released() {
   return (
     <span class="slot-origin" aria-hidden="true">

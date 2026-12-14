@@ -140,43 +140,26 @@ export function I({ name, size = 18, stroke = 1.85, cls = '' }) {
     </svg>
   );
 }
-export function Glyphs() {
+export function Mark({ size = 32, reversed = false }) {
   return (
-    <svg width="0" height="0" class="glyphs" aria-hidden="true">
-      <defs>
-        <linearGradient id="ribbon" x1=".2" y1="0" x2=".95" y2="1">
-          <stop stop-color="#447eff" />
-          <stop offset=".52" stop-color="#154ffe" />
-          <stop offset="1" stop-color="#0737c0" />
-        </linearGradient>
-        <linearGradient id="rear" x1="0" y1="1" x2=".95" y2="0">
-          <stop stop-color="#0269E0" />
-          <stop offset=".32" stop-color="#159EFC" />
-          <stop offset=".88" stop-color="#53E2D2" />
-        </linearGradient>
-      </defs>
+    <svg width={size} height={size} viewBox="-4 -4 108 108" aria-hidden="true">
+      <g transform="rotate(-30 50 50)">
+        <path
+          d="M66 19H42Q10 19 10 51M34 81H58Q90 81 90 49"
+          stroke={reversed ? '#faf9f4' : '#09362e'}
+          strokeWidth="20"
+          strokeLinecap="round"
+          fill="none"
+        />
+        <rect x="29" y="40" width="42" height="20" rx="10" fill="#ff5b28" />
+      </g>
     </svg>
   );
 }
-export function Mark({ size = 32 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 36 36" aria-hidden="true">
-      <path
-        fill="url(#rear)"
-        d="M4.1 12.3A11.2 11.2 0 0 1 15.1 2h15a3 3 0 0 1 2.9 3.7l-1.4 5.5H18.4c-2.7 0-4.6 1.2-5.4 4.4L10.1 27.4H2.9A2.8 2.8 0 0 1 .2 24Z"
-      />
-      <path
-        fill="url(#ribbon)"
-        d="M7 19.9a10.3 10.3 0 0 1 10.2-8.6H33.3a2.6 2.6 0 0 1 2.5 3.4l-3.3 13.1A9.9 9.9 0 0 1 22.7 35H7.6a3 3 0 0 1-2.9-3.8l1.3-5.3h13.1c2.9 0 5-1.8 5.5-4.5l.4-1.5Z"
-      />
-    </svg>
-  );
-}
-export function Brand() {
+export function Brand({ reversed = false }) {
   return (
     <a class="brand" href="#/" aria-label="CaseBaton home">
-      <Mark />
-      CaseBaton
+      <img width="180" height="29" src={reversed ? MEDIA.paper : MEDIA.ink} alt="CaseBaton" />
     </a>
   );
 }

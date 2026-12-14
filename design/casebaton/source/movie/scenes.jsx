@@ -1,6 +1,7 @@
 import { h, Fragment, render } from 'preact';
+import { markAt, paths } from '../identity/mark.mjs';
 import timing from './timing.json';
-import { I, Face, Stack, Mark, Glyphs } from '../app/ui.jsx';
+import { I, Face } from '../app/ui.jsx';
 import { TheatreWeek } from '../app/calendar.jsx';
 import { start } from '../app/flow.mjs';
 import data from '../app/example.mjs';
@@ -314,7 +315,7 @@ function Register({ t }) {
         </div>
         <div>
           <small>Verified operations</small>
-          <strong style={{ color: done ? '#037b5e' : '#114efb' }}>
+          <strong style={{ color: done ? 'var(--teal)' : 'var(--ink)' }}>
             {done ? '2 completed' : '1 completed'}
           </strong>
         </div>
@@ -323,16 +324,32 @@ function Register({ t }) {
   );
 }
 function Finish({ t }) {
+  const pose = markAt(t);
+  const part = (item) => ({ transform: `translate(${item.x} 0)`, opacity: item.opacity });
   return (
     <div class="film-end">
-      <div style={appear(t, 0, 0, 20, 0.63)}>
-        <Mark size={99} />
-      </div>
-      <h1 style={appear(t, 0.2, 0, 23)}>Try the list yourself.</h1>
-      <div style={appear(t, 0.54, 0, 18)}>
-        <Stack ids={['anele', 'lerato', 'thandi', 'sipho', 'botha']} size={67} />
-      </div>
-      <b style={appear(t, 1, 0, 14)}>demo.casebaton.com</b>
+      <svg
+        width="106"
+        height="106"
+        viewBox="-4 -4 108 108"
+        style={{ overflow: 'visible' }}
+        aria-hidden="true"
+      >
+        <g transform="rotate(-30 50 50)" strokeLinecap="round" strokeWidth="20" fill="none">
+          <path d={paths.sender} stroke="var(--ink)" {...part(pose.sender)} />
+          <path d={paths.receiver} stroke="var(--ink)" {...part(pose.receiver)} />
+          <rect x="29" y="40" width="42" height="20" rx="10" fill="var(--baton)" {...part(pose.baton)} />
+        </g>
+      </svg>
+      <h1 style={appear(t, 0.18, 0, 21)}>
+        Try the list
+        <br />
+        <em>yourself.</em>
+      </h1>
+      <b style={appear(t, 0.79, 0, 13)}>
+        demo.casebaton.com <I name="ArrowUpRight" size={26} />
+      </b>
+      <div class="film-print" style={{ opacity: drift(t, 0, 0.47) }} />
     </div>
   );
 }
@@ -372,19 +389,9 @@ function Film({ time }) {
     t = time - chapter.start;
   return (
     <>
-      <Glyphs />
       <div id="cinema">
-        <div
-          class="stage-wash"
-          style={{
-            transform: `translate3d(${Math.sin(time * 0.28) * 47}px,${Math.cos(0.36 * time) * 20}px,0)`,
-          }}
-        />
         <div class="time-head">
-          <span>
-            <Mark size={35} />
-            CaseBaton
-          </span>
+          <span aria-label="CaseBaton" />
           <div class="time-count">
             {n < 8 ? (
               <>
@@ -396,6 +403,9 @@ function Film({ time }) {
               'Fictional demonstration'
             )}
           </div>
+        </div>
+        <div class="time-rule">
+          <i style={{ left: (100 * time) / timing.seconds + '%' }} />
         </div>
         <Slide key={n} chapter={chapter} t={t} />
         <div class="label-footer">

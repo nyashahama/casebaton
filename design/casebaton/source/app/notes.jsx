@@ -1,6 +1,6 @@
 import { h, Fragment } from 'preact';
-import { I, Link, Face } from './ui.jsx';
-import { Linked, MoneyScene } from './role-scenes.jsx';
+import { I, Link } from './ui.jsx';
+import { Linked } from './role-scenes.jsx';
 import { Wednesday } from './pilot.jsx';
 import { ProofButton } from './captures.jsx';
 
@@ -90,38 +90,11 @@ export const notes = [
     ],
   },
 ];
-function HoldArt() {
-  return (
-    <div class="visual hold-art">
-      <div class="hold-record sheet">
-        <div class="sheet-cap">
-          <span>Booking change · CB-021</span>
-          <I name="Clock3" />
-        </div>
-        <div class="hold-track">
-          <b>
-            Fri 20 Mar<small>10:00</small>
-          </b>
-          <I name="ArrowRight" />
-          <b>
-            Tue 17 Mar<small>12:00</small>
-          </b>
-        </div>
-        <div class="sheet-foot">
-          <I name="LockKeyhole" />
-          Both places on hold
-        </div>
-      </div>
-      <span class="seal sheet">
-        <Face id="sipho" size="2.12em" />
-        Sipho K. <span>·</span> Reply missing
-      </span>
-    </div>
-  );
-}
-function NoteImage({ index }) {
-  return index === 0 ? <Linked /> : index === 1 ? <HoldArt /> : <MoneyScene />;
-}
+const prints = [
+  [MEDIA.ledger, 'A hospital booker writes in the appointment book.'],
+  [MEDIA.receiver, 'A desk telephone off the hook.'],
+  [MEDIA.lens, 'A magnifying glass over two entries in the register.'],
+];
 export function Notes() {
   return (
     <section class="feature-wash notes">
@@ -132,10 +105,11 @@ export function Notes() {
         </div>
         <div class="note-list">
           {notes.map((note, i) => (
-            <a href={'#/notes/' + note.slug + '/'} class={'note-link' + (!i ? ' featured' : '')}>
-              <div class="note-image" aria-hidden="true">
-                <NoteImage index={i} />
-              </div>
+            <a key={note.slug} href={'#/notes/' + note.slug + '/'} class="note-link">
+              <figure class="note-image" aria-hidden="true">
+                <span>0{i + 1}</span>
+                <img class="plate" src={prints[i][0]} width="1536" height="1024" alt={prints[i][1]} />
+              </figure>
               <div class="note-tease">
                 <span>
                   {note.topic} <i>·</i> {note.date}
@@ -165,6 +139,13 @@ export function Article({ index }) {
           Field notes
         </Link>
         <h1>{note.title}</h1>
+        <img
+          class="plate article-print"
+          width="1536"
+          height="1024"
+          src={prints[index][0]}
+          alt={prints[index][1]}
+        />
         <p>{note.intro}</p>
         <div>
           {note.topic} <span>·</span> {note.date} <span>·</span> Fictional example

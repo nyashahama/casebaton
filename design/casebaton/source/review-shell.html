@@ -23,13 +23,13 @@
           14px/1.4 Inter,
           Arial,
           sans-serif;
-        color: #121e31;
+        color: #09362e;
         letter-spacing: -0.021em;
-        --blue: #114dd8;
-        --muted: #586679;
-        --line: #dfe5ee;
-        --shade: #f2f5fa;
-        --on: #eaf2ff;
+        --action: #0b5c4a;
+        --muted: #465e57;
+        --line: #d6ded6;
+        --shade: #eff4ef;
+        --on: #e4ede5;
       }
       * {
         box-sizing: border-box;
@@ -65,7 +65,7 @@
       button:focus-visible,
       select:focus-visible,
       a:focus-visible {
-        outline: 3px solid #2881f9;
+        outline: 3px solid #086952;
       }
       button,
       a,
@@ -105,8 +105,8 @@
       button:hover,
       a:hover,
       select:hover {
-        background: #f4f7fc;
-        color: var(--blue);
+        background: #ecf3ee;
+        color: var(--action);
       }
       button:disabled {
         opacity: 0.36;
@@ -146,11 +146,6 @@
         align-items: center;
         gap: 9px;
       }
-      header b {
-        font-size: 19px;
-        font-weight: 645;
-        letter-spacing: -0.058em;
-      }
       header > div > span {
         font-size: 13px;
         color: var(--muted);
@@ -158,13 +153,37 @@
         padding-left: 13px;
         margin-left: 4px;
       }
-      .brand {
-        stroke: none;
-        width: 26px;
-        height: 26px;
+      .tiny {
+        display: none;
+      }
+      #compare {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 10px;
+        background: #eff3ef;
+      }
+      #compare button {
+        padding: 6px 13px;
+        min-height: 32px;
+        font-size: 13px;
+        color: var(--muted);
+        border-radius: 7px;
+      }
+      #compare [aria-pressed='true'] {
+        background: #09362e;
+        color: #faf9f4;
+      }
+      #compare [data-edition='original'][aria-pressed='true'] {
+        background: #122039;
+      }
+      #readme,
+      #guide-title {
+        color: var(--muted);
+        font-size: 14px;
       }
       nav {
-        background: #f2f5f9;
+        background: #f0f3ef;
         padding: 4px;
         border-radius: 12px;
         gap: 3px;
@@ -178,19 +197,19 @@
       nav [aria-pressed='true'] {
         background: white;
         box-shadow:
-          0 2px 4px #243c6812,
-          0 0 0 1px #2345640b;
-        color: var(--blue);
+          0 2px 4px #10382712,
+          0 0 0 1px #1135250b;
+        color: var(--action);
       }
       #full {
         justify-self: end;
-        color: var(--blue);
+        color: var(--action);
         font-size: 13.5px;
         padding-inline: 8px;
       }
       .tools {
         min-height: 60px;
-        border-color: #d8e0ec;
+        border-color: #d6ded6;
       }
       .tools > div:last-child {
         justify-self: end;
@@ -208,7 +227,7 @@
       #device [aria-pressed='true'],
       #zoom[aria-pressed='true'] {
         background: var(--on);
-        color: var(--blue);
+        color: var(--action);
       }
       #counter {
         font-variant-numeric: tabular-nums;
@@ -226,7 +245,7 @@
         min-height: 0;
         position: relative;
         flex: 1;
-        background: #edf1f7;
+        background: #e4ede5;
       }
       #preview {
         height: 100%;
@@ -241,7 +260,7 @@
         background: white;
         height: 100%;
         width: 100%;
-        box-shadow: 0 5px 36px #1737731b;
+        box-shadow: 0 5px 36px #0c33281b;
       }
       #preview.compact {
         padding: 15px;
@@ -250,15 +269,15 @@
         width: min(100%, var(--size));
         border-radius: 18px;
         box-shadow:
-          0 0 0 1px #d1dae8,
-          0 5px 28px #1737731b;
+          0 0 0 1px #d6ded6,
+          0 5px 28px #0c33281b;
       }
       #boards {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 288px;
         grid-template-rows: 100%;
         height: 100%;
-        background: #f0f3f8;
+        background: #e4ede5;
       }
       #canvas {
         min-height: 0;
@@ -275,8 +294,8 @@
         min-width: 0;
         object-fit: contain;
         box-shadow:
-          0 2px 7px #25385814,
-          0 15px 45px #23375e0b;
+          0 2px 7px #0e312514,
+          0 15px 45px #082a1e0b;
         cursor: zoom-in;
       }
       #canvas.expanded {
@@ -303,7 +322,7 @@
       }
       #kind {
         font-size: 12px;
-        color: var(--blue);
+        color: var(--action);
         font-weight: 580;
         letter-spacing: 0.005em;
       }
@@ -318,14 +337,14 @@
       #try {
         margin-top: 26px;
         align-self: flex-start;
-        background: var(--blue);
-        border: 1px solid #084add;
+        background: var(--action);
+        border: 1px solid #09362e;
         color: white;
         padding: 10px 14px;
         gap: 12px;
       }
       #try:hover {
-        background: #073eb6;
+        background: #09362e;
       }
       #sources {
         margin-top: auto;
@@ -345,7 +364,12 @@
         display: block;
         margin-top: 12px;
       }
-      @media (max-width: 940px) {
+      @media (max-width: 1060px) {
+        #scale {
+          display: none;
+        }
+      }
+      @media (max-width: 965px) {
         header,
         .tools {
           padding-inline: 16px;
@@ -377,10 +401,11 @@
           gap: 5px;
         }
         .brand {
-          width: 24px;
-          height: 24px;
+          display: none;
         }
-        header b,
+        .tiny {
+          display: block;
+        }
         #full span {
           display: none;
         }
@@ -459,6 +484,85 @@
           font-size: 13px;
         }
       }
+      @media (max-width: 825px) {
+        nav button {
+          padding-inline: 12px;
+        }
+        .tools,
+        header {
+          padding-inline: 12px;
+          gap: 7px;
+        }
+        .select {
+          width: 206px;
+        }
+        #compare button {
+          padding-inline: 10px;
+        }
+      }
+      @media (max-width: 600px) {
+        #device {
+          display: none;
+        }
+        #compare button {
+          font-size: 12.5px;
+        }
+        .tools > div:last-child {
+          margin-left: auto;
+        }
+        .tools .select {
+          max-width: none;
+        }
+        nav button {
+          padding-inline: 9px;
+          font-size: 13px;
+        }
+        .tools {
+          gap: 4px;
+          padding-inline: 8px;
+        }
+      }
+      @media (max-width: 405px) {
+        header {
+          display: flex;
+          justify-content: space-between;
+          padding-inline: 8px;
+          gap: 3px;
+        }
+        nav button {
+          font-size: 12.5px;
+          padding-inline: 7px;
+        }
+        nav {
+          gap: 1px;
+        }
+        #compare button {
+          padding-inline: 8px;
+          font-size: 12px;
+        }
+        #full {
+          padding: 7px;
+        }
+      }
+      @media (max-width: 359px) {
+        .tiny {
+          display: none;
+        }
+        header > div {
+          display: none;
+        }
+        .tools .select select {
+          font-size: 12px;
+          padding-inline: 7px 18px;
+        }
+        nav button {
+          font-size: 12px;
+          padding-inline: 7px;
+        }
+        #compare button {
+          padding-inline: 6px;
+        }
+      }
       @media (max-height: 500px) {
         header,
         .tools {
@@ -492,30 +596,13 @@
   <body>
     <header>
       <div>
-        <svg class="brand" viewBox="0 0 36 36" aria-hidden="true">
-          <defs>
-            <linearGradient id="a" x1="0" y1="1" x2=".95" y2="0">
-              <stop stop-color="#0269e0" />
-              <stop offset=".9" stop-color="#4be6d8" />
-            </linearGradient>
-            <linearGradient id="b" x1=".2" x2=".95" y2="1">
-              <stop stop-color="#447eff" />
-              <stop offset="1" stop-color="#0737c0" />
-            </linearGradient>
-          </defs>
-          <path
-            fill="url(#a)"
-            d="M4.1 12.3A11.2 11.2 0 0 1 15.1 2h15a3 3 0 0 1 2.9 3.7l-1.4 5.5H18.4c-2.7 0-4.6 1.2-5.4 4.4L10.1 27.4H2.9A2.8 2.8 0 0 1 .2 24Z"
-          />
-          <path
-            fill="url(#b)"
-            d="M7 19.9a10.3 10.3 0 0 1 10.2-8.6H33.3a2.6 2.6 0 0 1 2.5 3.4l-3.3 13.1A9.9 9.9 0 0 1 22.7 35H7.6a3 3 0 0 1-2.9-3.8l1.3-5.3h13.1c2.9 0 5-1.8 5.5-4.5l.4-1.5Z"
-          /></svg
-        ><b>CaseBaton</b><span>Design review</span>
+        <img class="brand" src="viewer-logo" alt="CaseBaton" width="142" height="23" />
+        <img class="tiny" src="review-symbol" alt="CaseBaton" width="26" height="26" />
+        <span>Design review</span>
       </div>
       <nav aria-label="Review mode">
-        <button data-mode="website">Website</button><button data-mode="boards">Boards</button
-        ><button data-mode="github">GitHub</button>
+        <button data-mode="website">Website</button><button data-mode="identity">Identity</button
+        ><button data-mode="boards">Boards</button><button data-mode="github">GitHub</button>
       </nav>
       <a id="full" target="_blank" rel="noopener noreferrer" aria-label="Open full size in a new tab"
         ><span>Open full size</span
@@ -532,6 +619,7 @@
         ><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg
       ></label>
       <span id="readme">README.md</span>
+      <span id="guide-title">The handoff</span>
       <div id="steps">
         <button id="prev" aria-label="Previous board">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg></button
@@ -561,6 +649,10 @@
         </button>
       </div>
       <div class="row">
+        <div id="compare" role="group" aria-label="Compare website designs">
+          <button data-edition="original" aria-label="Original calendar design"><span>Original</span></button>
+          <button data-edition="website" aria-label="New CaseBaton design"><span>Exchange</span></button>
+        </div>
         <span id="scale"></span
         ><button id="zoom" aria-label="Enlarge board" title="Enlarge board">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -592,146 +684,17 @@
     </main>
     <script>
       const pages = REVIEW_PAGES;
-      const catalogue = [
-        [
-          'Calendar',
-          'Calendar study',
-          'Opening studies',
-          'Start with the gap in Monday’s list. The theatre and reserve list appear together so a clerk can compare the two.',
-          'list',
-        ],
-        [
-          'Worklist',
-          'Worklist study',
-          'Opening studies',
-          'The alternative starts with a task queue. It gives the reason for each hold, but takes longer to show the available theatre time.',
-          'today',
-        ],
-        [
-          'Theatre-2',
-          'Theatre 2',
-          'Selected direction',
-          'Keep the calendar in view while the team reviews a possible move. The dates stay in place as the decision changes.',
-          'list',
-        ],
-        [
-          'Phone',
-          'One opening on a phone',
-          'Responsive design',
-          'Start with the earlier date and the five candidates. Opening the example reveals the other time slots.',
-          'list',
-          390,
-        ],
-        [
-          'From-offer-to-callback',
-          'From offer to callback',
-          'Booking flow',
-          'A decline keeps the original place. Acceptance leaves two dates on hold until the hospital checks both entries.',
-          'list',
-        ],
-        [
-          'Team-explorer',
-          'Theatre roles',
-          'Team explorer',
-          'Change desks to see the work the next person receives. The same people and case references carry across the examples.',
-          'teams',
-        ],
-        [
-          'Hospital-pilot',
-          'A second operation?',
-          'Hospital pilot',
-          'Switch Wednesday from booked to completed. Only the operating register changes the number of procedures counted.',
-          'pilot',
-        ],
-        [
-          'Access-and-walkthrough',
-          'Access and walkthrough',
-          'Staff permissions',
-          'A finance reviewer and a surgeon need different details. The walkthrough can start with an access review.',
-          'access',
-        ],
-        [
-          'Product-screens',
-          'Inside the workspace',
-          'Application evidence',
-          'Compare the illustration with a real screen from the fictional demo. Each screen opens at its original route.',
-          'reserve',
-        ],
-        [
-          'Register',
-          'Payment evidence',
-          'Application evidence',
-          'Pick a row in the register. Follow the episode reference to the ledger and see which amounts were collected.',
-          'payments',
-        ],
-        [
-          'Repository',
-          'Repository opening',
-          'GitHub presentation',
-          'An editable cover introduces the application. The clerk workspace and the signed-in report below it show two parts of the working system.',
-          'github',
-        ],
-        [
-          'Repository-phone',
-          'Repository on a phone',
-          'GitHub presentation',
-          'A separate crop keeps the title and the booking change readable at the width of a phone.',
-          'github',
-          390,
-        ],
-        [
-          'Social',
-          'Link preview',
-          'GitHub presentation',
-          'The 1280 × 640 artwork is ready for a repository link preview. It is separate from the README patch.',
-          'github',
-        ],
-        [
-          'Role-motion',
-          'A few seconds at each desk',
-          'Motion studies',
-          'The three beats show a change, the check and the person who takes over. The scenes pause and replay.',
-          'teams',
-        ],
-        [
-          'Opening-and-verification',
-          'Two moments on the list',
-          'Motion studies',
-          'Watch the cancellation reveal the empty time, then follow the two dates through verification.',
-          'list',
-        ],
-        [
-          'Tablet-and-phone',
-          'Two narrow layouts',
-          'Responsive design',
-          'The tablet switches between mornings beside a fixed reserve list. The phone uses the actual mobile workspace capture.',
-          'list',
-          820,
-        ],
-        [
-          'Handoff',
-          'When can the clerk call?',
-          'Booking history',
-          'Compare two bookings, then choose a timestamp. A hospital reference can exist while the patient’s callback is still on hold.',
-          'changes',
-        ],
-        [
-          'Handoff-phone',
-          'The booking on a phone',
-          'Booking history',
-          'The two dates lead into the hospital record. When the reply is missing, the booker keeps the task and the clerk waits.',
-          'hold',
-          390,
-        ],
-      ];
+      const catalogue = BOARD_CATALOGUE;
       const $ = (id) => document.getElementById(id);
       const pad = (n) => String(n).padStart(2, '0');
       const frame = $('preview');
       const gallery = $('boards');
-      let mode = 'boards',
-        number = 17,
+      let mode = 'website',
+        edition = 'website',
+        number = 5,
         key = 'list',
         width = 0;
+      const site = () => (edition === 'original' ? 'reference/' : '') + 'CaseBaton.html#' + pages[key][1];
       catalogue.forEach((row, n) => $('boardList').add(new Option(pad(n + 1) + '   ' + row[1], n + 1)));
       for (const [value, [label]] of Object.entries(pages)) $('sectionList').add(new Option(label, value));
       window.addEventListener('message', (event) => {
@@ -742,8 +705,8 @@
         if (typeof example !== 'string' || !Object.hasOwn(pages, example)) return;
         key = example;
         $('sectionList').value = key;
-        $('full').setAttribute('href', 'CaseBaton.html#' + pages[key][1]);
-        history.replaceState(null, '', '#website/' + key);
+        $('full').setAttribute('href', site());
+        history.replaceState(null, '', '#' + edition + '/' + key);
       });
       function widthLabel() {
         const view = $('live');
@@ -769,7 +732,8 @@
       }
       function show() {
         const drawing = mode === 'boards',
-          git = mode === 'github';
+          git = mode === 'github',
+          guide = mode === 'identity';
         gallery.hidden = !drawing;
         frame.hidden = drawing;
         for (const b of document.querySelectorAll('[data-mode]'))
@@ -778,6 +742,11 @@
         $('device').hidden = drawing;
         $('choosePage').hidden = mode !== 'website';
         $('readme').hidden = !git;
+        $('guide-title').hidden = !guide;
+        $('compare').hidden = mode !== 'website';
+        for (const button of document.querySelectorAll('[data-edition]')) {
+          button.setAttribute('aria-pressed', String(button.dataset.edition === edition));
+        }
         $('scale').hidden = drawing;
         frame.replaceChildren();
         if (drawing) {
@@ -786,22 +755,29 @@
           $('counter').textContent = pad(number) + ' / ' + catalogue.length;
           $('prev').disabled = number === 1;
           $('next').disabled = number === catalogue.length;
-          $('drawing').src = 'design/' + pad(number) + '-' + file + '.svg';
+          $('drawing').src = 'identity/drawings/' + pad(number) + '-' + file + '.svg';
           $('drawing').alt = title + '. ' + caption;
           $('full').setAttribute('href', $('drawing').getAttribute('src'));
           $('name').textContent = title;
           $('caption').textContent = caption;
           $('kind').textContent = category;
-          $('try').firstElementChild.textContent = page === 'github' ? 'See the README' : 'Try the design';
+          $('try').firstElementChild.textContent =
+            page === 'github' ? 'See the README' : page === 'identity' ? 'See the guide' : 'Try the design';
           $('name').parentElement.scrollTop = 0;
           zoom(false);
         } else {
           $('sectionList').value = key;
-          const source = git ? 'GitHub.html' : 'CaseBaton.html#' + pages[key][1];
+          const source = git ? 'GitHub.html' : guide ? 'Identity.html' : site();
           const view = document.createElement('iframe');
           view.id = 'live';
           view.name = 'CaseBatonReview';
-          view.title = git ? 'CaseBaton README preview' : 'CaseBaton website prototype';
+          view.title = git
+            ? 'CaseBaton README preview'
+            : guide
+              ? 'CaseBaton identity guide'
+              : edition === 'original'
+                ? 'Original CaseBaton calendar'
+                : 'CaseBaton Exchange prototype';
           view.src = source;
           view.allow = 'fullscreen';
           view.addEventListener('load', widthLabel);
@@ -809,7 +785,15 @@
           $('full').setAttribute('href', source);
           device(width);
         }
-        history.replaceState(null, '', '#' + mode + '/' + (drawing ? number : git ? 'readme' : key));
+        const path =
+          mode === 'website'
+            ? edition + '/' + key
+            : drawing
+              ? 'boards/' + number
+              : git
+                ? 'github/readme'
+                : 'identity';
+        history.replaceState(null, '', '#' + path);
       }
       function select(n) {
         number = Math.min(catalogue.length, Math.max(1, n));
@@ -818,12 +802,23 @@
       function inspect() {
         const [target, size = 0] = catalogue[number - 1].slice(4);
         width = size;
-        if (target !== 'github') key = target;
-        mode = target === 'github' ? 'github' : 'website';
+        if (target === 'github' || target === 'identity') mode = target;
+        else {
+          mode = 'website';
+          key = target;
+          edition = 'website';
+        }
         show();
         document.querySelector('nav [aria-pressed=true]').focus();
       }
       $('try').onclick = inspect;
+      for (const b of document.querySelectorAll('[data-edition]')) {
+        b.onclick = () => {
+          if (mode !== 'website' || edition === b.dataset.edition) return;
+          edition = b.dataset.edition;
+          show();
+        };
+      }
       $('boardList').onchange = (e) => select(+e.target.value);
       $('sectionList').onchange = (e) => {
         key = e.target.value;
@@ -859,12 +854,15 @@
         if (mode !== 'boards') device(width);
       });
       const [initial, id] = location.hash.slice(1).split('/');
-      if (initial === 'website' && Object.hasOwn(pages, id)) {
-        mode = initial;
+      if (['website', 'original'].includes(initial) && Object.hasOwn(pages, id)) {
+        edition = initial;
         key = id;
       }
-      if (initial === 'github') mode = initial;
-      if (initial === 'boards' && Number.isInteger(+id) && +id >= 1 && +id <= catalogue.length) number = +id;
+      if (['identity', 'github'].includes(initial)) mode = initial;
+      if (initial === 'boards' && Number.isInteger(+id) && +id >= 1 && +id <= catalogue.length) {
+        mode = initial;
+        number = +id;
+      }
       show();
     </script>
   </body>

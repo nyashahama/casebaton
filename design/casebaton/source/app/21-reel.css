@@ -13,10 +13,10 @@
   height: 38px;
   border-radius: 50%;
   background: #ffffffef;
-  color: var(--blue);
+  color: var(--action);
   box-shadow:
-    0 2px 7px #1b3c7319,
-    inset 0 0 0 1px #1528490f;
+    0 2px 7px #123f3319,
+    inset 0 0 0 1px #123f330f;
   z-index: 5;
 }
 .reel .reel-control:focus-visible {
@@ -24,8 +24,8 @@
 }
 .reel-control:hover {
   box-shadow:
-    0 3px 10px #17346025,
-    inset 0 0 0 1px #1753df35;
+    0 3px 10px #123f3325,
+    inset 0 0 0 1px #123f3335;
   background: white;
 }
 .reel-control svg:not(.ico) {
@@ -90,7 +90,7 @@
   white-space: nowrap;
 }
 .reel:not([data-beat='2']) .finance-scene .seal .ico {
-  color: var(--blue);
+  color: var(--action);
 }
 .reel .linked .seal {
   bottom: 6%;

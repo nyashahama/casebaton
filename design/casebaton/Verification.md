@@ -1,97 +1,129 @@
-# Review evidence
+# What we checked
 
-**14 December 2026.** The deliverable is a local design study. The test data is fictional. The public site, staff service, GitHub default branch and existing pull request were left as found.
+This is a design review of CaseBaton. [Exchange](CaseBaton.html) is a fictional rehearsal. The [original calendar](reference/CaseBaton.html) is preserved so you can judge what changed. The [viewer](Design.html) switches editions on the same page and at the same width. Each switch starts a fresh scenario.
 
-## What passed
+## Evidence
 
-| Question | Evidence |
+| Question | Result |
 | --- | --- |
-| Does the example represent the application? | I checked 12 morning slots, five candidates, four readiness checks, two booking histories and five register rows against the pinned demo seed. The [capture manifest](source/screen/captures.json) identifies each of the 24 PNGs. |
-| Can a visitor try the difficult paths? | Eight state and calculation tests passed. The browser checks exercised all 12 appointment details, refusal, a missing reply, partial verification, both dated holds, the successful callback, reset, manual interruption and playback. The nine role scenes each ran through three states at desktop and phone widths. |
-| Do the new history links lead to the right outcome? | I checked two histories, three timestamps each, the work owner, the time due and the matching demo link. Keyboard checks included replaying older events, returning to the final event, following a field note, repeating a link and going back. [Confirmed](review/Booking-verified.png) · [Held](review/Booking-hold.png) |
-| Does it fit? | [240 layout checks](review/checks/layout.json) across 16 route variants and 15 widths from 320 to 1,920 px reported zero missing images, bad main heading counts or detected page overflows. The touch simulation changed widths during a hold without losing a check. I also inspected [desktop](review/Home-desktop.png), [tablet](review/Home-tablet.png), [phone](review/Home-phone.png) and [phone verification](review/Phone-checks.png) renders. |
-| Is it usable without automatic movement? | I exercised reduced motion, visible focus, keyboard menus, return focus, dialog dismissal, story pause and replay. The selected axe-core 4.12.0 rules reported [no violations](review/checks/axe-violations.json) in 17 states at four widths. The scan covers a sample and cannot establish accessibility conformance. |
-| Do the destination links work? | A GET-only check in Chrome confirmed [21 public destinations](review/checks/public-links.json), including the 12 original capture routes, all nine role entries, the public legal pages and three preselected contact topics. No enquiry was submitted. No staff account or patient record was used on a public host. |
-| Is the film usable? | The master, smaller player copy and repository MP4 each decode at 1,920 × 1,080 and 30 fps with 1,500 frames, 50 seconds, nine chapters and the same stereo AAC stream. The HTML player uses a separate [15-cue VTT](film/CaseBaton.vtt). The two downloadable films carry a subtitle track. The player displayed captions and supported chapter seeking in all three engines. [Frame review](review/15-Tour-export.png) · [Transcript](film/Transcript.txt) |
-| Is the application real? | The separate staff browser rehearsal passed FR-01 through FR-13 using the Go service, signed-in UI, disposable PostgreSQL and ten synthetic accounts. It included a dropped response, stale funding, masked access, revoked access and facility controls. The identity provider was a fixture. The supervisor and manager share a workspace. [Report revision 2](repository/.github/staff-report.png) |
-| Is the GitHub proposal usable? | The binary patch applied to a disposable Git archive of `bf919dc701823ec9d08ded84b68db1477f82bf80`. The 12 files matched the package byte for byte. No unrelated path changed. `make test-docs` checked 77 registered routes, 154 API components, 40 handbook chapters, nine diagrams and local links. The local README viewer passed six widths, light and dark modes, caption and transcript checks, media credits, anchors and a byte-identical README download. |
-| What does it cost to load? | The [file measurement](review/checks/bundle.json) counts the entire offline package and separates the script from the embedded media. A fresh build of `main` passed its existing checks and showed 21.0 KB of compressed home-page JavaScript. The clean build had no form environment variables. The local prototype links to the configured public contact page. |
+| Can we get the original back? | The first commit was `809fc6a9804e6b5a420b5a8af049f5578a6e9dea`. All 224 files in its manifest passed a clean archive check. The website in this comparison is byte-identical. Its SHA-256 is `8ebb80ff6d22f9fdbfd83b0faab4fe08cb2d0356bccd454f9ef81147bc39fe0f`. |
+| Does the identity work? | [The book](Identity.html) offers four finishes for both the signature and the symbol. Tests verified SVG and PNG downloads, motion preferences, colour pairs and all three task states. The [artwork](identity/README.md) includes 13 SVG assets, 21 PNGs and 18 editable studies. The browser checked light and dark tab icons. |
+| Does the calendar tell a coherent story? | Both illustrated dates open the matching calendar entries. The checks follow a refusal, the two holds, the booker’s task, the hospital reply and the clerk’s next call. [Hold](review/Booking-hold.png) · [Confirmed move](review/Booking-verified.png) |
+| Do the examples match the application? | The extract matched 12 slots, five candidates, four readiness examples and five register rows. The build verified 24 captures. Nine role examples each have three scenes and a replay. [Desktop teams](review/Teams.png) · [Phone teams](review/Teams-phone.png) |
+| Does it fit? | The [layout log](review/checks/layout.json) covers 16 pages or states at 15 widths from 320 to 1920 px. All 240 checks passed. The [home page](review/Home-desktop.png), [tablet calendar](review/Home-tablet.png), [phone calendar](review/Home-phone.png), [walkthrough](review/Walkthrough.png) and [field notes](review/Field-notes.png) were also inspected visually. |
+| Can people use the controls? | Keyboard, focus, reduced motion, replay and page recovery were exercised. axe-core 4.12 reported [zero violations](review/checks/axe-violations.json) across 17 states at four widths. This is automated coverage. |
+| Which browsers? | Chrome, Firefox and WebKit passed the core journeys, movie, comparison, identity and handout checks. WebKit exposed an early focus read and residual transitions under reduced motion. The revised test waits for focus and the design removes the transitions. Both affected suites passed on rerun. |
+| Can the paper pieces be used? | All seven [identity pages](CaseBaton-Identity.pdf) and four [A5 exercise pages](Before-the-list.pdf) were rendered and inspected. The exercise includes a working reserve-list link. The offline download matched the source PDF. |
+| Can the film be followed? | The 50-second master has 1,500 frames at 30 fps. The smaller encode shares the same audio, covers nine chapters and has 15 caption cues. Integrated level was −15.4 LUFS, peak −3.5 dBFS and video similarity to the master was 0.999037 SSIM. [Storyboard](review/13-Storyboard.png) · [Transcript](film/Transcript.txt) |
+| Where do enquiries go? | The [21 public addresses](review/checks/public-links.json) returned HTTP 200 on the check. The contact links selected their intended topics. The check made no submission. |
+| How large is this review? | The website includes all media and pages in one file of 14,922,976 bytes. The script alone compresses to 121,570 bytes. See [measurements](review/checks/bundle.json) and the [site budget](Research.html#a-constraint-for-the-site-build). |
+
+## Repository presentation
+
+The [GitHub preview](GitHub.html) was checked at six widths, in both themes, including media, credits, captions, anchors and the downloaded README. The [signed-in report](repository/.github/staff-report.png) comes from the earlier synthetic rehearsal. Its original log records FR-01 through FR-13 with ten accounts, a disposable database and a fixture identity provider. I checked the log and reused the verified report. I did not rerun the staff system for this visual revision.
+
+Both patches change the README and the same eleven media files. Each was applied in a separate disposable copy. The resulting files matched the expected bytes. The documentation checks covered 77 operations, 154 API components, 40 chapters, nine diagrams and local links. The local edition also preserved the full walkthrough paragraph and reversed cleanly.
+
+Run these read-only checks from [source](source/). Set `REPO` to the CaseBaton checkout. The second check expects the local README with SHA-256 `369c64673ea89463d222da773d2155b322307917736de31746baf37dbbfe68bf`, the walkthrough guide and its Makefile target. A mismatch means the checkout has changed. Review the difference before using a patch.
+
+```sh
+export DESIGN="$(cd .. && pwd)"
+base=bf919dc701823ec9d08ded84b68db1477f82bf80
+clean=$(mktemp -d)
+git -C "$REPO" archive "$base" | tar -xf - -C "$clean"
+git -C "$clean" apply --check --whitespace=error-all "$DESIGN/CaseBaton-README.patch"
+sha256sum "$REPO/README.md"
+git -C "$REPO" apply --check --whitespace=error-all "$DESIGN/CaseBaton-README-local.patch"
+```
 
 ## Reproduction commands
 
-Run from [source](source/). [Build instructions](source/README.md) describe the expected environment. The test environment used Node 24.15.0, npm 11.12.1, Chrome 159, Playwright Core 1.59.1 for Chrome and 1.62.1 with its bundled Firefox and WebKit, Python 3.14, Markdown 3.10.2, Inkscape 1.4.3 and FFmpeg 8.0.1. `REPO` identifies the trusted CaseBaton checkout with the normal local toolchain. `BROWSER_RUNTIMES` identifies the optional second Playwright Core entry. `AXE` points to axe.min.js.
+Run from [source](source/README.md) in a working copy of the package. The build commands overwrite the exports. Browser checks use the paths to the installed Playwright Core modules and axe script. Chrome used Playwright Core 1.59.1. Firefox and WebKit used version 1.62.1. The build used Node 24.15.0, npm 11.12.1, Chrome 159, Python Markdown, Inkscape 1.4.3, Poppler and FFmpeg 8.0.1. The extract and repository tests need the original project. No tooling is needed to open the designs.
 
-### Offline design
+### Identity, print and website
 
 ```sh
 export DESIGN="$(cd .. && pwd)"
 export PLAYWRIGHT_CORE="$REPO/staffweb/node_modules/playwright-core/index.mjs"
 npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
 node extract.mjs "$REPO" --check
+node studies/brand.mjs
+bash studies/export.sh
+node studies/studies.mjs
+node repository-art.mjs
+node identity/build.mjs
+node identity/print.mjs
 node build.mjs
+node studies/states.mjs
 node test/measure.mjs
-node --test test/flow.test.mjs
-node test/smoke.mjs
-node test/routes.mjs
-node test/theatre.mjs
-node test/contact-tabs.mjs
-node test/responsive.mjs
-node test/movie.mjs
+node --test test/flow.test.mjs test/mark.test.mjs
+node test/art.mjs
+node test/identity.mjs 320 390 730 731 768 850 851 1024 1280 1440
+node test/handout.mjs
+pdftoppm -png -scale-to 450 ../CaseBaton-Identity.pdf /tmp/casebaton-guide
+pdftoppm -png -scale-to 450 ../Before-the-list.pdf /tmp/casebaton-exercise
+```
+
+### Browser journeys
+
+`AXE` points to the local axe.min.js and `BROWSER_RUNTIMES` points to the Playwright Core module for the second pair of engines.
+
+```sh
+for suite in smoke routes theatre contact-tabs responsive movie exchange sections design comparison
+do
+  node "test/$suite.mjs" || exit 1
+done
 node test/play.mjs 1440 390 320
 node test/roles-motion.mjs 1440 390
 node test/scenes.mjs
 node test/handoff.mjs 1440 1080 1024 900 800 799 768 390 320
-node test/sections.mjs
 node test/layout.mjs 320 375 390 600 601 699 700 768 820 899 900 1024 1280 1440 1920
 node test/access.mjs 1440 768 375 320
-node test/design.mjs
-```
-
-### Other browser engines
-
-```sh
 for engine in webkit firefox
 do
-  for suite in smoke routes movie responsive sections design
+  for suite in smoke exchange routes movie responsive sections handoff identity handout design comparison
   do
-    ENGINE="$engine" PLAYWRIGHT_CORE="$BROWSER_RUNTIMES" node "test/$suite.mjs"
+    ENGINE="$engine" PLAYWRIGHT_CORE="$BROWSER_RUNTIMES" node "test/$suite.mjs" || exit 1
   done
-  ENGINE="$engine" PLAYWRIGHT_CORE="$BROWSER_RUNTIMES" node test/handoff.mjs 1440 390
 done
+node test/public-links.mjs
+"$REPO/.venv/bin/python" read-notes.py
+node test/notes.mjs
 ```
 
-The shared browser harness rejects HTTP and HTTPS requests during offline tests. WebKit blocks local files under its emulated offline switch, so its tests use request interception alone. The other two engines also have the offline switch enabled. Only the explicit public-destination check below visits the public hosts.
+### Film and GitHub
 
-### Source and publication checks
+The rendering commands rebuild the film. Run the website build again after replacing any of the embedded assets. The repository kit tests the clean patch in a temporary archive and runs `make test-docs` there.
 
 ```sh
-git -C "$REPO" ls-remote origin refs/heads/main
-git -C "$REPO" diff --exit-code bf919dc701823ec9d08ded84b68db1477f82bf80 HEAD -- workspace/
-python3 test/site.py "$REPO"
-node test/public-links.mjs
-bash test/rehearse.sh "$REPO" signed-in
+node movie/render.mjs --board
+node movie/render.mjs
+bash movie/web-copy.sh
+check=$(mktemp -d)
+bash test/video.sh "$check"
+cmp "$check/CaseBaton.audio" "$check/overview.audio"
+node build.mjs
 node repo-images.mjs
-node repo-media.mjs signed-in
+node repo-media.mjs
 python3 repository-kit.py "$REPO"
 node repo-verify.mjs
 ```
 
-The site and staff scripts use separate temporary archives of the pinned commit. The staff script checks lockfiles and copies the corresponding local build dependencies. It builds the embedded browser UI and the Go binary with the archive revision before `make -o build test-staff-browser`. The README kit runs `git apply --check`, applies only to a disposable copy, compares the result and calls `make test-docs`. The tested base and the clean presentation worktree had identical workspace code. The commands above require the private checkout. Ordinary design review does not.
+### Recovery and integrity
 
-### Film and visual checks
+From the top of the unpacked folder, check the included files before rebuilding. To restore the earlier edition into its own directory use a checkout with the local tag.
 
 ```sh
-node movie/render.mjs --board
-bash test/video.sh video-checked
-cmp video-checked/CaseBaton.audio video-checked/overview.audio
-node test/look.mjs 'home|1440|1190|1|/|top' 'phone|390|1130|1|/|top'
+sha256sum -c SHA256SUMS
+original=$(mktemp -d)
+git -C "$REPO" archive design/casebaton-calendar-v1:design/casebaton | tar -xf - -C "$original"
+(cd "$original" && sha256sum -c SHA256SUMS)
+cmp "$original/CaseBaton.html" reference/CaseBaton.html
 ```
 
-FFmpeg measured −15.4 LUFS integrated loudness and −3.5 dBFS peak. The smaller encode scored 0.997602 SSIM against the master. I checked the script against a local automated transcription using `qa-env/bin/python test/speech.py "$DESIGN"/film/CaseBaton.mp4` with `ASR_MODEL` pointing to the local English base model. Normalised sequence similarity was 0.9742. The remaining differences included compound-word and British/US spelling variants. This is an automated speech check.
+## Limits
 
-### What remains unverified
-
-- No physical handset, screen reader or hospital staff usability session was available. The working example is a simulation and the staff rehearsal used synthetic records. No hospital, clinical or financial performance claim follows from these results.
-- The proposed mark, typography, illustrations, examples, copy and walkthrough agendas are design decisions for review. The public privacy and terms destinations remain authoritative.
-- The offline file includes all routes and the video. It is not suitable for deployment as the site bundle. [Research notes](Research.md) describe the production constraints.
-- [GitHub.html](GitHub.html) simulates the README layout. GitHub’s own sanitizer, the uploaded social card and an actual hosted rendering of the proposed revision have not been tested. The patch targets the pinned default branch and is separate from draft PR 97.
+- All patients and staff in the examples are fictional. The calendar cannot make a real booking. The product captures are separate from the proposed components.
+- Phone and tablet views use browser emulation. No physical device, screen reader, print proof, hospital usability test or trademark clearance is included.
+- The logo, illustrations, wording, agendas and colour system are proposals. The [artwork record](assets/Illustrations.md) identifies the generated images and the paper mock-up.
+- The local viewer approximates GitHub. A hosted README, social card, production bundle and live site update remain outside this review. The staff dashboard is unchanged.

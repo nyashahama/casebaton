@@ -19,7 +19,7 @@
 }
 .see-role:hover,
 .scale-shot:hover {
-  color: var(--blue);
+  color: var(--action);
 }
 .gallery {
   width: min(1260px, 100vw - 60px);
@@ -58,20 +58,20 @@
   gap: 7px;
 }
 .shot-viewport {
-  background: #e9f1fb;
+  background: #edf4ef;
   max-width: 100%;
   overflow: auto;
   padding: 15px;
   display: block;
   box-shadow:
-    inset 0 1px #dbe6f3,
-    inset 0 -1px #dbe6f3;
+    inset 0 1px var(--rule),
+    inset 0 -1px var(--rule);
 }
 .shot-viewport .capture {
   max-width: none;
   height: auto;
   margin: auto;
-  box-shadow: 0 4px 18px #24437a20;
+  box-shadow: 0 4px 18px #123f3320;
   border-radius: 10px;
 }
 .shot-viewport.fitted .capture {
@@ -98,23 +98,6 @@
   text-align: center;
   position: relative;
   isolation: isolate;
-}
-.product-top:before,
-.register-zone:before,
-.split-hero:before,
-.feature-wash:before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  pointer-events: none;
-  inset: 0;
-}
-.product-top:before {
-  background:
-    radial-gradient(ellipse 40% 36% at 12% 51%, #6bc6ffb5, transparent),
-    radial-gradient(ellipse 48% 41% at 95% 54%, #7e96ffc2, transparent),
-    radial-gradient(ellipse 55% 35% at 48% 57%, #b5f2ebbe, transparent),
-    linear-gradient(170deg, #f1ffff 1%, white 26%, #eff7ff 57%, white 96%);
 }
 .product-top .section-intro {
   max-width: 1100px;
@@ -147,7 +130,7 @@
 .product-inner {
   border-radius: 23px;
   background: white;
-  border: 1px solid #dae5f1;
+  border: 1px solid var(--rule);
   overflow: hidden;
   box-shadow: var(--raised);
   text-align: left;
@@ -178,7 +161,7 @@
   cursor: zoom-in;
   width: 100%;
   border-block: 1px solid var(--line);
-  background: #eef6f8;
+  background: #edf4ef;
 }
 .open-shot:focus-visible {
   outline-offset: -4px;
@@ -194,7 +177,7 @@
   font-size: 16px;
   letter-spacing: -0.019em;
   line-height: 1.5;
-  color: #27364c;
+  color: #2d4941;
 }
 .shot-caption small {
   display: block;
@@ -209,11 +192,6 @@
   padding: 54px 0 127px;
   position: relative;
   isolation: isolate;
-}
-.register-zone:before {
-  background:
-    radial-gradient(ellipse 36% 42% at 81% 57%, #86d7fa99, transparent),
-    radial-gradient(ellipse 29% 34% at 91% 39%, #8fa9ff66, transparent);
 }
 .register-zone .section-intro {
   max-width: 970px;
@@ -275,20 +253,20 @@
   font-size: 14px;
 }
 .register-line[aria-pressed='true'] {
-  background: #eff5ff;
-  border-color: #c4d8ff;
+  background: #f5f8f5;
+  border-color: var(--rule);
 }
 .register-line[aria-pressed='true'] b {
-  color: var(--blue);
+  color: var(--action);
 }
 .register-line:hover {
-  background: #f5f9ff;
+  background: #f5f8f5;
 }
 .receipt {
   background: white;
   padding: 25px 31px 30px;
   border-radius: 23px;
-  border: 1px solid #dae4f1;
+  border: 1px solid var(--rule);
   box-shadow: var(--raised);
 }
 .receipt-top {
@@ -299,7 +277,7 @@
   margin-left: auto;
 }
 .receipt-top .ico {
-  color: var(--royal);
+  color: var(--accent);
 }
 .receipt h3 {
   font-size: 20px;
@@ -318,7 +296,7 @@
   min-height: 22px;
 }
 .receipt dl {
-  border-top: 1.5px dashed #d6e1f2;
+  border-top: 1.5px dashed var(--rule);
   padding-top: 16px;
   margin: 23px 0;
 }
@@ -333,15 +311,15 @@
 }
 .inline-demo {
   border-radius: 13px;
-  background: #eef5ff;
+  background: #edf4ef;
   padding: 14px 16px;
-  color: var(--blue);
+  color: var(--action);
   min-height: 51px;
   font-weight: 550;
   font-size: 15px;
 }
 .inline-demo:hover {
-  background: #e2efff;
+  background: #edf4ef;
 }
 .data-note {
   text-align: center;
@@ -402,9 +380,6 @@
   }
   .register-zone .section-intro {
     margin-bottom: 37px;
-  }
-  .register-zone:before {
-    background: radial-gradient(ellipse 80% 31% at 65% 71%, #8dd6ffc7, transparent);
   }
   .register-line {
     min-height: 55px;

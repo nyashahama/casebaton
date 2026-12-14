@@ -46,7 +46,7 @@ try {
     await desk.locator('.progress-line').waitFor({ state: 'detached' });
     await p.keyboard.press('Escape');
     await click('.main-action');
-    await click('.pair-btn .blue');
+    await click('.pair-btn .primary');
     await click('.pair-btn .ghost');
     await state('declined');
     await date('opening', 'open');
@@ -56,7 +56,7 @@ try {
     assert.match(await desk.locator('.popover').innerText(), /Wednesday/);
     await click('.popover button');
     await click('.side .ghost');
-    await click('.side .blue');
+    await click('.side .primary');
     await state('hospital');
     await click('.no-reply');
     await state('missing');

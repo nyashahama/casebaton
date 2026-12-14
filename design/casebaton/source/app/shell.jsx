@@ -1,6 +1,6 @@
 import { h, Fragment } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Brand, I, Link, Stack, demo, useQuery } from './ui.jsx';
+import { Brand, I, Link, demo, useQuery } from './ui.jsx';
 import { departments } from './team.jsx';
 
 const groups = {
@@ -199,14 +199,14 @@ export function Header({ watch, route }) {
               </a>
               {group('Resources')}
             </div>
-            <Link href="#/contact/" cls="go blue book" onClick={close} onFocus={close}>
+            <Link href="#/contact/" cls="go primary book" onClick={close} onFocus={close}>
               Book a walkthrough
             </Link>
           </>
         ) : (
           <>
             <Link href="#/contact/" cls="book-small" icon={false} onClick={close}>
-              Book a demo
+              Walkthrough
             </Link>
             <button
               type="button"
@@ -294,14 +294,30 @@ export function Questions({
 export function Closing({ topic = 'walkthrough' }) {
   return (
     <section class="closing">
-      <Stack size={53} ids={['anele', 'lerato', 'thandi', 'sipho', 'botha']} />
-      <h2>Bring your theatre team.</h2>
-      <p>Walk through a cancellation together using a fictional list.</p>
-      <div class="cta-pair">
-        <Link cls="go blue" href={'#/contact/?topic=' + topic}>
-          Book a walkthrough
-        </Link>
-        <Link href={demo()}>Open the demo</Link>
+      <div class="wrap last-scene">
+        <div>
+          <h2>
+            Bring your <em>theatre team.</em>
+          </h2>
+          <p>
+            Rehearse Monday’s cancellation on a fictional list. See who checks the dates and makes each call.
+          </p>
+          <div class="cta-pair">
+            <Link cls="go primary" href={'#/contact/?topic=' + topic}>
+              Book a walkthrough
+            </Link>
+            <Link href={demo()} cls="link">
+              Open the demo
+            </Link>
+          </div>
+        </div>
+        <img
+          class="plate"
+          width="1536"
+          height="1024"
+          src={MEDIA.theatre}
+          alt="An empty operating theatre in the morning light."
+        />
       </div>
     </section>
   );
@@ -329,7 +345,7 @@ export function Footer() {
       <div class="wrap">
         <div class="footer-top">
           <div class="footer-about">
-            <Brand />
+            <Brand reversed />
             <p>Elective theatre coordination for cataract teams in South Africa.</p>
           </div>
           {cols.map(([title, ...links]) => (

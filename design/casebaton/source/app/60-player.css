@@ -49,10 +49,10 @@
 .movie-chapters button[aria-pressed='true'],
 .movie-chapters button:hover {
   background: #edf4ff;
-  color: var(--blue);
+  color: var(--action);
 }
 .movie-chapters button[aria-pressed='true'] span {
-  color: var(--blue);
+  color: var(--action);
 }
 .movie-chapters button:focus-visible {
   outline-offset: -3px;
@@ -74,7 +74,7 @@
   min-height: 42px;
 }
 .movie-end button:hover {
-  color: var(--blue);
+  color: var(--action);
 }
 .transcript {
   border-top: 1px solid var(--line);

@@ -1,7 +1,7 @@
 import { setView } from './preview-link.mjs';
-import { h } from 'preact';
+import { h, Fragment } from 'preact';
 import { useState, useRef } from 'preact/hooks';
-import { I, Link, Button, Stack, contact, useMotion } from './ui.jsx';
+import { I, Link, Button, Stack, Mark, contact, useMotion } from './ui.jsx';
 
 const plans = {
   walkthrough: {
@@ -69,8 +69,20 @@ const durations = [10, 20, 15];
 function download(topic) {
   const plan = plans[topic];
   const doc = `<!doctype html><html lang="en-ZA"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CaseBaton · ${plan.label}</title>
- <style>body{font:16px/1.5 Inter,Arial,sans-serif;margin:clamp(20px,6vw,65px) auto;padding:0 22px;max-width:680px;color:#132139}header,section{border-bottom:1px solid #d9e1ef;padding:15px 0}header{display:flex;justify-content:space-between;font-weight:bold}h1,h2,h3{letter-spacing:-.035em;line-height:1.14;margin:0 0 10px}h1{font-size:clamp(29px,7vw,42px);margin-top:30px}h2{font-size:20px}h3{margin-top:25px}p{margin:5px 0 10px;color:#435572}b,a{color:#1354df}aside{margin-top:27px;font-size:14px}section{display:grid;grid-template-columns:75px 1fr;break-inside:avoid}@media print{body{margin:0;padding:0;font-size:11pt}a{color:inherit}aside{font-size:10pt}}@page{size:A4;margin:19mm}</style></head>
- <body><header><b>CaseBaton</b><span>${plan.label} · 45 minutes</span></header>
+ <style>
+  *{box-sizing:border-box}body{font:16px/1.5 Arial,sans-serif;margin:clamp(18px,5.5vw,47px) auto;padding:0 22px;max-width:742px;color:#09362e}
+  header,section{border-bottom:1px solid #c4d5c9;padding:19px 0}header{display:flex;justify-content:space-between;gap:18px;align-items:center;font-weight:500;font-size:14px}
+  header img{width:clamp(120px,31vw,155px);height:auto}header span{text-align:right}
+  h1,h2,h3{letter-spacing:-.025em;line-height:1.14;margin:0 0 8px}h1{font:normal clamp(32px,6.5vw,53px)/1.05 Georgia,serif;letter-spacing:-.04em;margin-top:38px}
+  h2{font-size:19px}h3{font:normal 26px/1.1 Georgia,serif;margin-top:34px}p{margin:3px 0 12px;color:#3c554d}section p{margin:0}
+  a,b{color:#0b5c4a}aside{margin-top:28px;font-size:14px}section{display:grid;grid-template-columns:clamp(60px,12vw,96px) 1fr;break-inside:avoid}
+  header+ h1+p{border-bottom:2px solid #09362e;padding-bottom:22px;margin:12px 0 0}
+  section:last-of-type{border-bottom:1px dashed #608976}section b{font-size:14px}
+  @media(max-width:420px){body{padding:0 16px;font-size:15px}header span{font-size:12px}h2{font-size:17px}}
+  @media print{body{margin:0;padding:0;font-size:11pt;max-width:none}a{color:inherit}aside{font-size:10pt}h1{font-size:30pt}}
+  @page{size:A4;margin:19mm}
+ </style></head>
+ <body><header><img width="155" height="25" alt="CaseBaton" src="${MEDIA.ink}"><span>${plan.label} · 45 minutes</span></header>
  <h1>${plan.title}</h1><p>Invite the ${plan.invite.toLowerCase().replace('it lead', 'IT lead')}.</p>
  ${plan.steps.map(([title, sub], j) => `<section><b>${durations[j]} min</b><div><h2>${title}</h2><p>${sub}</p></div></section>`).join('')}
  <h3>At the end of the walkthrough</h3><p>${plan.decision}</p>
@@ -95,60 +107,88 @@ export function Contact({ initial }) {
     set(t);
   };
   return (
-    <section class="split-hero booking">
-      <div class="wrap split-inner">
-        <div class="split-copy">
-          <span class="kicker">
-            <I name="Video" size={19} />
-            45-minute session
-          </span>
-          <h1>Book a walkthrough.</h1>
-          <p>Choose what your team wants to see. We’ll work through the same fictional list together.</p>
-          <div class="plan-pick" role="group" aria-label="Walkthrough topic">
-            {Object.entries(plans).map(([id, x]) => (
-              <button aria-pressed={topic === id} onClick={() => choose(id)} type="button" key={id}>
-                <I name={x.icon} size={18} />
-                {x.label}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div class="agenda-unit">
-          <div class="shell">
-            <div class="agenda" data-plan={topic}>
-              <div class="agenda-heading">
-                <I name="CalendarRange" size={24} />
-                <h2>Your walkthrough</h2>
-                <span>45 min</span>
-              </div>
-              <div class="invite">
-                <Stack ids={plan.team} size={34} />
-                <p>{plan.invite}</p>
-              </div>
-              <ol ref={body}>
-                {plan.steps.map(([title], i) => (
-                  <li key={i}>
-                    <span>{durations[i]} min</span>
-                    <b>{title}</b>
-                  </li>
-                ))}
-              </ol>
-              <div class="agenda-actions">
-                <Link href={contact(topic)} cls="go blue">
-                  Open enquiry form
-                </Link>
-                <Button cls="link download" icon="Download" lead onClick={() => download(topic)}>
-                  Download agenda
-                </Button>
-              </div>
+    <>
+      <section class="split-hero booking">
+        <div class="wrap split-inner">
+          <div class="split-copy">
+            <span class="kicker">
+              <I name="Video" size={19} />
+              45-minute session
+            </span>
+            <h1>
+              Book a <em>walkthrough.</em>
+            </h1>
+            <p>Choose what your team wants to see. We’ll work through a fictional theatre list together.</p>
+            <div class="plan-pick" role="group" aria-label="Walkthrough topic">
+              {Object.entries(plans).map(([id, x]) => (
+                <button aria-pressed={topic === id} onClick={() => choose(id)} type="button" key={id}>
+                  <I name={x.icon} size={18} />
+                  {x.label}
+                  <span class="index-tab" aria-hidden="true" />
+                </button>
+              ))}
             </div>
           </div>
-          <p class="widget-note">
-            <I name="LockKeyhole" size={15} />
-            The form opens on casebaton.com. Please leave patient details out of your enquiry.
-          </p>
+          <div class="agenda-unit">
+            <div class="shell">
+              <div class="agenda" data-plan={topic}>
+                <div class="agenda-heading">
+                  <Mark size={32} />
+                  <h2>{plan.label}</h2>
+                  <span>45 min</span>
+                </div>
+                <div class="invite">
+                  <Stack ids={plan.team} size={34} />
+                  <p>{plan.invite}</p>
+                </div>
+                <ol ref={body}>
+                  {plan.steps.map(([title], i) => (
+                    <li key={i}>
+                      <span>{durations[i]} min</span>
+                      <b>{title}</b>
+                    </li>
+                  ))}
+                </ol>
+                <div class="agenda-actions">
+                  <Link href={contact(topic)} cls="go primary">
+                    Open enquiry form
+                  </Link>
+                  <Button cls="link download" icon="Download" lead onClick={() => download(topic)}>
+                    Download agenda
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <p class="widget-note">
+              <I name="LockKeyhole" size={15} />
+              The form opens on casebaton.com. Please leave patient details out of your enquiry.
+            </p>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+      <section class="paper-session">
+        <div class="wrap">
+          <img
+            width="1536"
+            height="1024"
+            src={MEDIA.walkthrough}
+            alt="Before the list, an illustrated walkthrough booklet on a green folder."
+          />
+          <div>
+            <h2>
+              Before <em>the list.</em>
+            </h2>
+            <p>
+              Try the exercise with your team. Start with Monday’s cancellation and decide who will call each
+              patient.
+            </p>
+            <a href={MEDIA.handout} download="CaseBaton-Before-the-list.pdf">
+              Download the handout <I name="Download" size={17} />
+            </a>
+            <small>4 pages &nbsp;·&nbsp; A5 PDF &nbsp;·&nbsp; Fictional cases</small>
+          </div>
+        </div>
+      </section>
+    </>
   );
 }

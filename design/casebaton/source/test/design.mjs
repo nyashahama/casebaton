@@ -29,7 +29,11 @@ try {
     const checkBoard = async (id) => {
       await board.waitFor();
       await board.evaluate((n) => n.decode());
-      assert.ok((await board.getAttribute('src')).startsWith('design/' + String(id).padStart(2, '0') + '-'));
+      assert.ok(
+        (await board.getAttribute('src')).startsWith(
+          'identity/drawings/' + String(id).padStart(2, '0') + '-',
+        ),
+      );
       assert.ok((await board.getAttribute('alt')).length > 10);
       assert.ok((await board.evaluate((n) => n.naturalWidth)) > 300);
       const dest = await p.locator('#full').getAttribute('href');
@@ -39,13 +43,13 @@ try {
     await checkBoard(17);
     if (width === 1440) {
       const list = fs
-        .readdirSync(root + '/design')
+        .readdirSync(root + '/identity/drawings')
         .filter((f) => f.endsWith('.svg'))
         .sort();
       for (const [i, file] of list.entries()) {
         await p.locator('#boardList').selectOption(String(i + 1));
         await checkBoard(i + 1);
-        assert.equal(await board.getAttribute('src'), 'design/' + file);
+        assert.equal(await board.getAttribute('src'), 'identity/drawings/' + file);
       }
       await p.locator('#boardList').blur();
       await p.keyboard.press('ArrowLeft');

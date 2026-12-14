@@ -8,6 +8,12 @@ const read = (p) => readFileSync(p, 'utf8');
 const uri = (file, type) => 'data:' + type + ';base64,' + readFileSync(file).toString('base64');
 // Link every screenshot back to the exact route from its capture.
 const imageData = { paths: {} };
+for (const key of ['pass', 'ledger', 'receiver', 'lens', 'theatre', 'walkthrough']) {
+  imageData[key] = uri(join(out, 'assets', key + '.webp'), 'image/webp');
+}
+for (const variant of ['ink', 'paper']) {
+  imageData[variant] = uri(join(out, 'identity/logo/signature-' + variant + '.svg'), 'image/svg+xml');
+}
 for (const { file, path, sha256 } of JSON.parse(read('screen/captures.json'))) {
   const key = file.slice(0, -4),
     name = key.replace(/-mobile$/, '');
@@ -23,6 +29,7 @@ for (const { file, path, sha256 } of JSON.parse(read('screen/captures.json'))) {
   imageData.paths[name] = path;
   imageData[key] = uri('screen/' + file, 'image/png');
 }
+imageData.handout = uri(join(out, 'Before-the-list.pdf'), 'application/pdf');
 const film = join(out, 'film', 'CaseBaton-web.mp4');
 if (existsSync(film) && !process.env.OMIT_FILM) {
   imageData.video = uri(film, 'video/mp4');
@@ -48,6 +55,8 @@ const css = readdirSync('app')
   .map((f) => read('app/' + f))
   .join('\n')
   .replaceAll('local-inter', uri(join(out, 'assets', 'inter.woff2'), 'font/woff2'))
+  .replaceAll('local-newsreader-roman', uri(join(out, 'assets', 'newsreader.woff2'), 'font/woff2'))
+  .replaceAll('local-newsreader-italic', uri(join(out, 'assets', 'newsreader-italic.woff2'), 'font/woff2'))
   .replaceAll('local-staff', uri(join(out, 'assets', 'staff.webp'), 'image/webp'));
 const modules = [
   ...new Set(
@@ -70,6 +79,7 @@ const notices = modules.map((n) => {
   return n + ' ' + pkg.version + '\n' + read(license);
 });
 notices.push('Inter variable\n' + read(join(out, 'assets/inter-OFL.txt')));
+notices.push('Newsreader variable\n' + read(join(out, 'assets/newsreader-OFL.txt')));
 const combined = notices.join('\n\n-----------------------------------------\n\n');
 writeFileSync(join(out, 'Notices.txt'), combined);
 const esc = (s) => s.replace(/<\/script/gi, '<\\/script');
@@ -80,7 +90,7 @@ const html = `<!doctype html>
 <meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>CaseBaton — Theatre coordination</title>
-<link rel="icon" type="image/svg+xml" href="${symbol}"><meta name="theme-color" content="#f5fbff">
+<link rel="icon" type="image/svg+xml" href="${symbol}"><meta name="theme-color" content="#faf9f4">
 <style>${css}</style></head><body><div id="app"></div>
 <noscript>This offline example uses JavaScript. All records are fictional.</noscript>
 <script id="notices" type="text/plain">${esc(combined)}</script>
@@ -95,7 +105,10 @@ console.log(
 );
 
 const review = read('review-shell.html')
-  .replace('tab-icon', symbol)
+  .replaceAll('tab-icon', symbol)
+  .replace('viewer-logo', imageData.ink)
+  .replace('review-symbol', uri(join(out, 'identity/logo/symbol-ink.svg'), 'image/svg+xml'))
+  .replace('BOARD_CATALOGUE', JSON.stringify(JSON.parse(read('studies/catalogue.json'))))
   .replace('REVIEW_PAGES', JSON.stringify(JSON.parse(read('app/pages.json'))))
   .replace('local-inter', uri(join(out, 'assets', 'inter.woff2'), 'font/woff2'));
 writeFileSync(join(out, 'Design.html'), review);

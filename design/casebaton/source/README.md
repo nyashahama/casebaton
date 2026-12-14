@@ -1,6 +1,6 @@
 # Editable CaseBaton study
 
-The working design runs entirely from [CaseBaton.html](../CaseBaton.html). [Design.html](../Design.html) lets you resize it alongside 18 editable boards and the local README preview. Unzip the full folder before opening the viewer. No build is needed to review it.
+The working design runs entirely from [CaseBaton.html](../CaseBaton.html). [Design.html](../Design.html) keeps the selected page and viewport when you switch between Exchange and the original calendar. It also opens the [identity guide](../Identity.html), 18 layered studies and the local README preview. Unzip the full folder before opening the viewer. No build is needed to review it.
 
 ## Rebuild the offline design
 
@@ -10,11 +10,11 @@ Run these commands inside `source`. They write to the parent folder. Make a work
 export DESIGN="$(cd .. && pwd)"
 npm ci --ignore-scripts --no-audit --no-fund --prefer-offline
 node build.mjs
-node --test test/flow.test.mjs
+node --test test/flow.test.mjs test/mark.test.mjs
 node test/measure.mjs
 ```
 
-The build reads the included WOFF2, WebP, caption track, film, poster and the 24 captures. It verifies the PNG hashes before embedding them. It writes the review window, the single-file prototype and `Notices.txt`. It makes no change to the CaseBaton checkout. Open `CaseBaton.html` directly in a desktop browser. On a device that blocks scripts in local files, use the desktop viewer’s phone width.
+The build reads the included fonts, illustrations, logo, handout PDF, caption track, film, poster and 24 captures. It verifies the PNG hashes before embedding them. It writes the review window, the single-file prototype and `Notices.txt`. It writes only to this review folder. Open `CaseBaton.html` directly in a desktop browser. On a device that blocks scripts in local files, use the desktop viewer’s phone width.
 
 ## Where to edit
 
@@ -30,18 +30,31 @@ The build reads the included WOFF2, WebP, caption track, film, poster and the 24
 | [review-shell.html](review-shell.html), [app/pages.json](app/pages.json), [app/preview-link.mjs](app/preview-link.mjs) | Review window, named destinations and its link to the current example |
 | [extract.mjs](extract.mjs), [app/example.mjs](app/example.mjs), [capture.mjs](capture.mjs) | Fictional data and capture provenance |
 
-## Drawing files
+## Identity and print
 
-Open the SVGs in [design](../design/) in Inkscape. The layers remain editable. Use Inter on the design machine if its SVG editor does not load embedded fonts. The web font and its licence are in [assets](../assets/). The original board generators use [draw.mjs](draw.mjs), which provides named layers, drawing primitives, type, filters and the mark. Running the commands below regenerates the boards and overwrites manual edits to the SVGs.
+[Lettering and shape studies](studies/letters.mjs) contain the outlines. [Mark timing](identity/mark.mjs) supplies the guide, animated SVG and film. The [palette](identity/palette.json) supplies the interactive colour table. [The guide](identity/book.html) and [its print styles](identity/book.css) are editable HTML and CSS. The [handout](identity/handout.html) uses the A5 cover and its own print layout.
+
+Use the [layered SVGs](../identity/drawings/) directly in Inkscape. The typefaces are Newsreader and Inter. Embedded fonts work in the browser. For native editing, install the corresponding fonts locally if your editor needs them. The logo outlines do not need any installed fonts. The last four boards contain raster captures from the working example on separate layers from the typography. Edit the examples in [app](app/), then capture them again.
+
+To redraw every master and export the book, use an existing Chrome and Playwright Core installation, Inkscape and FFmpeg. Set the environment variables as described below. The scripts overwrite generated files, so use a copy for edits to the SVGs.
 
 ```sh
-for study in boards chosen story detail-study screens-study repository-art motion-study slot-study tablet-study handoff-study
-do
-  node "$study.mjs"
-done
+node studies/brand.mjs
+bash studies/export.sh
+node studies/studies.mjs
+node repository-art.mjs
+node identity/build.mjs
+node identity/print.mjs
+node build.mjs
+node studies/states.mjs
+node test/art.mjs
+node test/identity.mjs
+node test/comparison.mjs
 ```
 
-With Inkscape on the path, `bash render.sh 03-Theatre-2 17-Handoff` exports PNGs. With the browser tooling described below, `node review.mjs 03-Theatre-2:.76 17-Handoff:.804` checks text geometry and exports browser previews. Both write into `review/`. The gallery always uses the SVGs.
+[Board catalogue](studies/catalogue.json) holds captions, routes and widths. The first nine plates explore directions and applications. Plates 10 to 14 present the symbol studies, repository crops and cover. Plates 15 to 18 show the final desktop and phone interaction states. `bash render.sh 06-The-mark 10-Symbols` exports specific boards through Inkscape. The PDF export transcodes embedded raster images at their original resolution and keeps the surrounding type and symbols as vectors.
+
+The original [calendar edition](../reference/CaseBaton.html) is an immutable comparison fixture. From the CaseBaton repository root, the first study and its editable source can be extracted to a new file with `git archive --format=zip --output=calendar-v1.zip design/casebaton-calendar-v1:design/casebaton`.
 
 ## Browser and application evidence
 

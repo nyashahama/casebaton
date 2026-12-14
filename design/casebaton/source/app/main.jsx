@@ -7,7 +7,7 @@ import { Security } from './security.jsx';
 import { Teams } from './team.jsx';
 import { h, render, Fragment } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { screenDemo, I, Button, Link, Glyphs } from './ui.jsx';
+import { screenDemo, I, Button, Link } from './ui.jsx';
 import { Desk } from './desk.jsx';
 import { Header, Footer, Questions, Closing } from './shell.jsx';
 import { Product } from './product.jsx';
@@ -41,31 +41,25 @@ function Home({ watch }) {
   return (
     <>
       <section class="hero">
-        <div class="intro">
-          <h1>
-            Fill open theatre slots with
-            <br class="desktop-break" /> patients who are ready.
-          </h1>
-          <p>
-            <span class="wide-copy">
-              CaseBaton helps cataract teams offer earlier dates, check the hospital booking and follow up
-              with both patients when a case is cancelled.
-            </span>
-            <span class="small-copy">
-              When a cataract case is cancelled, offer an earlier date, verify the booking and follow up with
-              both patients.
-            </span>
-          </p>
-          <div class="cta-pair">
-            <Link href={screenDemo('opening')} cls="go blue">
-              Open the demo
-            </Link>
-            <Button icon="CirclePlay" lead onClick={watch}>
-              Watch the tour
-            </Button>
+        <Desk>
+          <div class="headline">
+            <h1>
+              A theatre slot opens. <em>Who gets the call?</em>
+            </h1>
+            <p>
+              CaseBaton helps cataract teams offer an earlier date, check the hospital booking and follow up
+              with both patients.
+            </p>
+            <div class="cta-pair">
+              <Link href={screenDemo('opening')} cls="go primary">
+                Open the demo
+              </Link>
+              <Button icon="CirclePlay" lead onClick={watch}>
+                Watch the tour
+              </Button>
+            </div>
           </div>
-        </div>
-        <Desk />
+        </Desk>
       </section>
       <Teams />
       <section class="wrap overview-band">
@@ -139,7 +133,7 @@ function Missing() {
       <h1>That page has moved.</h1>
       <p>Try the theatre list or open the workspace.</p>
       <div class="cta-pair">
-        <Link cls="go blue" href="#/">
+        <Link cls="go primary" href="#/">
           Back to the list
         </Link>
         <Link href="#/product/">See the workspace</Link>
@@ -234,7 +228,6 @@ function App() {
   }
   return (
     <>
-      <Glyphs />
       <a
         href="#main"
         class="skip"

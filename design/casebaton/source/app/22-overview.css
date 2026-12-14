@@ -17,16 +17,6 @@
   isolation: isolate;
   position: relative;
 }
-.today-paper:before {
-  content: '';
-  position: absolute;
-  inset: -20%;
-  z-index: -1;
-  max-width: 117%;
-  background:
-    radial-gradient(ellipse 44% 52% at 62% 49%, #5687ff91, transparent),
-    radial-gradient(ellipse 42% 48% at 36% 65%, #59e7ff85, transparent);
-}
 .today-paper .shell {
   border-radius: 27px;
   padding: 9px;
@@ -34,7 +24,7 @@
 .workspace-preview {
   position: relative;
   display: block;
-  border: 1px solid #dbe5f2;
+  border: 1px solid var(--rule);
   overflow: hidden;
   border-radius: 19px;
   cursor: zoom-in;
@@ -47,14 +37,14 @@
   right: 14px;
   bottom: 14px;
   background: white;
-  border: 1px solid #dfe6f5;
+  border: 1px solid var(--line);
   width: 39px;
   height: 39px;
   border-radius: 12px;
   box-shadow: var(--raised);
 }
 .workspace-preview:hover span {
-  color: var(--blue);
+  color: var(--action);
 }
 .missing-page {
   padding: 170px 0 110px;
@@ -81,9 +71,6 @@
     max-width: 480px;
     margin: 14px auto 9px;
   }
-  .today-paper:before {
-    inset: -15% max(-4%, -19px);
-  }
 }
 .workspace-preview picture {
   display: block;
@@ -93,9 +80,6 @@
     width: min(337px, 100%);
     margin-inline: auto;
   }
-  .today-paper:before {
-    inset: -3% -5%;
-  }
   .overview-copy h2 {
     font-size: clamp(31px, 8.3vw, 38px);
   }
@@ -104,7 +88,7 @@
   .intro .cta-pair {
     gap: 8px;
   }
-  .intro .cta-pair .go {
+  .intro .cta-pair .go.primary {
     font-size: 13.5px;
     padding-inline: 11px;
     gap: 6px;

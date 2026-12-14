@@ -36,8 +36,8 @@ try {
   await p.locator('.phone-days [data-ref="CB-029"].selected').waitFor();
   await click('[aria-label="Back to list"],.side .go');
   await click('.main-action');
-  await click('.side .pair-btn .blue');
-  await click('.side .pair-btn .blue');
+  await click('.side .pair-btn .primary');
+  await click('.side .pair-btn .primary');
   await p.locator('[data-view=hospital]').waitFor();
   await click('.proof input');
   await p.locator('.proof .verified').waitFor();

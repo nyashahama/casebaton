@@ -2,11 +2,11 @@
 
 The clerk’s Today screen and reserve list come from the fictional workspace. The staff report comes from a separate signed-in browser rehearsal with synthetic data. Its figures describe that test run. They do not measure a hospital’s results.
 
-The banner and [50-second overview](media/overview.mp4) illustrate how a change to a theatre list works. The staff faces in the illustrations are generated portraits of fictional people. The narration uses [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) with the bf_emma voice. The score was composed for this demonstration.
+The banner and [50-second overview](media/overview.mp4) illustrate how a change to a theatre list works. The handoff illustration and the fictional staff portraits were created with OpenAI ImageGen. The narration uses [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) with the bf_emma voice. The score was composed for this demonstration.
 
 [English captions](media/overview.vtt) · [Transcript](media/transcript.md)
 
-The artwork uses [Inter](https://rsms.me/inter/) under the [SIL Open Font License](https://github.com/rsms/inter/blob/master/LICENSE.txt) and [Lucide](https://lucide.dev/license) icons under the following notices.
+The artwork uses [Inter](https://rsms.me/inter/) and [Newsreader](https://github.com/productiontype/Newsreader) under the [SIL Open Font License](https://openfontlicense.org/). The interface uses [Lucide](https://lucide.dev/license) icons under the following notices.
 
 ~~~~text
 ISC License

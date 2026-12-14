@@ -50,8 +50,8 @@ try {
     await p.locator('.popover').waitFor();
     await check('popover');
     await p.keyboard.press('Escape');
-    await click('.pair-btn .blue');
-    await click('.pair-btn .blue');
+    await click('.pair-btn .primary');
+    await click('.pair-btn .primary');
     await p.locator('[data-view=hospital]').waitFor();
     await check('verification');
     await click('[aria-label="Expand example"]');

@@ -1,8 +1,11 @@
 # CaseBaton preview assets
 
-[Staff directory](staff-original.png) was generated for this round with the built-in ImageGen tool. The nine portraits are fictional. They illustrate team roles in the rehearsal. No staff member, customer or patient is being identified. [The same asset encoded as WebP](staff.webp) is displayed through small round masks. Patients appear as case numbers and initials only.
+[Staff directory](staff-original.png) was generated for the original calendar study with the built-in ImageGen tool. The nine portraits are fictional. They illustrate team roles in the rehearsal. No staff member, customer or patient is being identified. [The same asset encoded as WebP](staff.webp) is displayed through small round masks. Patients appear as case numbers and initials only.
 
-[Inter Variable](inter.woff2) and its [SIL Open Font License](inter-OFL.txt) are from the existing CaseBaton site. The proposed [paired ribbon symbol](casebaton.svg) and all interface compositions were designed for this study. The component packages and their licences are listed with the source. No YouShift media, product UI, logo, text or source files are included.
+[Inter Variable](inter.woff2) and its [SIL Open Font License](inter-OFL.txt) are from the existing CaseBaton site. The [Newsreader regular](newsreader.woff2) and [italic](newsreader-italic.woff2) files also come from the CaseBaton site under the [SIL Open Font License](newsreader-OFL.txt).
+
+The [Exchange symbol](../identity/logo/symbol-ink.svg) and [wordmark](../identity/logo/wordmark.svg) use custom vector outlines. The [drawing source](../source/studies/letters.mjs) includes the lettering and twelve symbol studies. The mark is a design proposal. No trade mark search is implied. See also the [original illustrations and prompts](Illustrations.md).
+The component packages and their licences are listed with the source. No YouShift media, product UI, logo, text or source files are included.
 
 ## Prompt for the contact sheet
 

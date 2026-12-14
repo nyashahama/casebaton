@@ -7,6 +7,7 @@ import {
   Tool,
   Face,
   Stack,
+  Mark,
   Dialog,
   Popover,
   useMotion,
@@ -25,7 +26,7 @@ import {
   chapters,
   chapterIndex,
 } from './flow.mjs';
-import { TheatreWeek, PhoneSlot, SlotPopover } from './calendar.jsx';
+import { TheatreWeek, PhoneSlot, SlotPopover, Exchange } from './calendar.jsx';
 
 const reasons = ['Ready to offer', 'Funding', 'Anaesthesia', 'Transport', 'Not opted in'];
 const more = [
@@ -87,7 +88,7 @@ function Opener({ act }) {
           </button>
         ))}
       </div>
-      <Button icon="ArrowRight" cls="go blue main-action" onClick={() => act('select', { id: 'CB-024' })}>
+      <Button icon="ArrowRight" cls="go primary main-action" onClick={() => act('select', { id: 'CB-024' })}>
         Review offer for N.D.
       </Button>
     </>
@@ -123,7 +124,7 @@ function Ready({ act, show }) {
       </div>
       <div class="pair-btn">
         <Tool label="Back to list" icon="ArrowLeft" onClick={() => act('back')} />
-        <Button cls="go blue" icon="ArrowRight" onClick={() => act('offer')}>
+        <Button cls="go primary" icon="ArrowRight" onClick={() => act('offer')}>
           Continue to offer
         </Button>
       </div>
@@ -195,7 +196,7 @@ function Answer({ act }) {
         <Button cls="go ghost" onClick={() => act('no')}>
           Declines
         </Button>
-        <Button cls="go blue" onClick={() => act('yes')}>
+        <Button cls="go primary" onClick={() => act('yes')}>
           Accepts
         </Button>
       </div>
@@ -253,7 +254,7 @@ function Hospital({ story, act }) {
         No hospital reply?
         <I name="ChevronRight" size={14} />
       </button>
-      <Button cls="go blue" icon="ArrowRight" disabled={!canProceed(story)} onClick={() => act('calls')}>
+      <Button cls="go primary" icon="ArrowRight" disabled={!canProceed(story)} onClick={() => act('calls')}>
         Show callbacks
       </Button>
     </>
@@ -309,7 +310,7 @@ function Calls({ act }) {
       </div>
       <div class="pair-btn">
         <Tool label="Start again" icon="RotateCcw" onClick={() => act('reset')} />
-        <Link cls="go blue" href={demo('clerk')}>
+        <Link cls="go primary" href={demo('clerk')}>
           Open the clerk demo
         </Link>
       </div>
@@ -336,7 +337,35 @@ function Side({ story, act, show }) {
     </div>
   );
 }
-function Detail({ meta, close }) {
+// Keep follow-up for J.R. visible even while the other booking is held.
+function currentTask(story) {
+  switch (story.view) {
+    case 'unavailable': {
+      const j = data.people.findIndex((p) => p.id === story.id);
+      return more[j].slice(1);
+    }
+    case 'readiness':
+      return ['thandi', 'Check that N.D. can come on Monday.'];
+    case 'answer':
+      return ['thandi', 'Offer the earlier date to N.D.'];
+    case 'declined':
+      return ['thandi', 'Keep Wednesday booked and review the list again.'];
+    case 'missing':
+      return ['sipho', 'Check both dates before trying the change again.'];
+    case 'hospital':
+      return [
+        'sipho',
+        canProceed(story)
+          ? 'Pass the verified change back to Thandi.'
+          : 'Check both dates and match the hospital entries.',
+      ];
+    case 'calls':
+      return ['thandi', 'Check permission, then confirm Monday with N.D.'];
+    default:
+      return ['thandi', 'Review the reserve list for Monday at 08:00.'];
+  }
+}
+function Detail({ meta, close, story }) {
   if (meta.kind === 'check') {
     const { check, j } = meta;
     return (
@@ -357,21 +386,40 @@ function Detail({ meta, close }) {
       </Popover>
     );
   }
-  if (meta.kind === 'staff')
+  if (meta.kind === 'staff') {
+    const [owner, task] = currentTask(story);
     return (
       <Popover anchor={meta.anchor} title="Theatre team" close={close}>
         <div class="pop-day">{data.place}</div>
-        {['thandi', 'lerato', 'sipho'].map((id) => (
-          <div class="pop-person">
-            <Face id={id} size={34} />
-            <div>
-              <strong>{data.persons[id].name}</strong>
-              <small>{data.persons[id].title}</small>
-            </div>
+        <div class="current-task">
+          <Face id={owner} size={35} />
+          <div>
+            <strong>{data.persons[owner].name}</strong>
+            <small>{data.persons[owner].title}</small>
+            <p>{task}</p>
           </div>
-        ))}
+        </div>
+        <div class="also-due">
+          <b>J.R. still needs a new date</b>
+          <p>
+            Thandi calls by {data.release.callDue} on Friday. {data.release.dateOwner} follows up by{' '}
+            {data.release.dateDue}.
+          </p>
+        </div>
+        {['thandi', 'lerato', 'sipho']
+          .filter((id) => id !== owner)
+          .map((id) => (
+            <div class="pop-person">
+              <Face id={id} size={34} />
+              <div>
+                <strong>{data.persons[id].name}</strong>
+                <small>{data.persons[id].title}</small>
+              </div>
+            </div>
+          ))}
       </Popover>
     );
+  }
   return <SlotPopover meta={meta} close={close} />;
 }
 const nextTime = (s) =>
@@ -382,7 +430,7 @@ const nextTime = (s) =>
     : s.view === 'opening'
       ? 3000
       : 4300;
-export function Desk({ initialStep = 0 }) {
+export function Desk({ initialStep = 0, children }) {
   const [story, set] = useState(() => jump(initialStep)),
     [meta, details] = useState(null),
     [playing, play] = useState(false),
@@ -496,6 +544,7 @@ export function Desk({ initialStep = 0 }) {
     ob.observe(frame.current);
     return () => ob.disconnect();
   }, [playing, large]);
+  const [owner] = currentTask(story);
   const body = (
     <div
       data-theatre=""
@@ -510,19 +559,28 @@ export function Desk({ initialStep = 0 }) {
     >
       <div class="desk-head">
         <span class="cal-icon">
-          <I name="CalendarDays" size={21} />
+          <Mark size={32} />
         </span>
         <h2>Theatre 2</h2>
         <span class="range">16 – 18 March 2026</span>
         <button
           type="button"
           class="staff-btn"
-          aria-label="Theatre team"
+          aria-label={`Theatre team · With ${data.persons[owner].name}`}
           aria-haspopup="dialog"
           onClick={(e) => show({ kind: 'staff', anchor: e.currentTarget })}
         >
-          <Stack size={mobile ? 28 : 34} />
-          <span>{tablet ? 'Team' : 'Theatre team'}</span>
+          <Stack
+            size={mobile ? 28 : 33}
+            ids={['lerato', 'sipho', 'thandi']
+              .filter((id) => id !== owner)
+              .slice(-2)
+              .concat(owner)}
+          />
+          <span class="active-owner" key={owner}>
+            With {data.persons[owner].name}
+          </span>
+          <I name="ChevronDown" size={14} />
         </button>
         <div class="head-tools">
           <Tool label="Reset example" icon="RotateCcw" onClick={() => act('reset')} />
@@ -595,24 +653,38 @@ export function Desk({ initialStep = 0 }) {
       <span class="sr" role="status">
         {labelForDate[story.view]}
       </span>
-      {meta && <Detail meta={meta} close={() => details(null)} />}
+      {meta && <Detail meta={meta} story={story} close={() => details(null)} />}
     </div>
   );
   return (
-    <div class="theatre-unit" ref={frame}>
-      {large ? (
-        <>
-          <div class="desk-placeholder" />
-          <Dialog cls="big-desk" title="Theatre 2 · Fictional records" top={false} close={toggle}>
-            {body}
-          </Dialog>
-        </>
-      ) : (
-        <div class="shell">{body}</div>
+    <>
+      {children && (
+        <div class="intro">
+          {children}
+          <Exchange
+            story={story}
+            open={(...args) => {
+              settle();
+              open(...args);
+            }}
+          />
+        </div>
       )}
-      <div class="demo-caption">
-        Interactive example <span>·</span> Fictional records
+      <div class="theatre-unit" ref={frame}>
+        {large ? (
+          <>
+            <div class="desk-placeholder" />
+            <Dialog cls="big-desk" title="Theatre 2 · Fictional records" top={false} close={toggle}>
+              {body}
+            </Dialog>
+          </>
+        ) : (
+          <div class="shell">{body}</div>
+        )}
+        <div class="demo-caption">
+          Interactive example <span>·</span> Fictional records
+        </div>
       </div>
-    </div>
+    </>
   );
 }

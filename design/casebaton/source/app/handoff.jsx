@@ -94,7 +94,7 @@ function Converge({ vertical }) {
         stroke="currentColor"
         strokeWidth="7"
         strokeLinecap="round"
-        strokeDasharray=".01 180"
+        strokeDasharray="7 180"
       />
     </svg>
   );

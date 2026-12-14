@@ -1,6 +1,8 @@
-set -e
+#!/usr/bin/env bash
+set -euo pipefail
 export OMP_NUM_THREADS=2
+root="${DESIGN:-..}"
 for name in "$@"; do
-  inkscape --export-filename="$DESIGN/review/$name.png" --export-width=1180 "$DESIGN/design/$name.svg" >"ink-$name.log" 2>&1
+  inkscape --export-filename="$root/review/$name.png" --export-width=1180 "$root/identity/drawings/$name.svg"
   echo "Rendered $name"
 done

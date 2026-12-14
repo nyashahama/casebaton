@@ -2,12 +2,12 @@
 .transfer {
   position: relative;
   isolation: isolate;
-  padding: 50px 0 107px;
+  padding: 110px 0 80px;
   overflow: clip;
 }
 .transfer .section-intro {
   max-width: 960px;
-  margin-bottom: 52px;
+  margin-bottom: 36px;
   padding: 0 18px;
 }
 .transfer h2 {
@@ -30,37 +30,24 @@
   margin: auto;
   --task: #914200;
   --lit: #fff3e3;
-  --signal: #ae6e18;
+  --signal: #ffc584;
   font-variant-numeric: tabular-nums;
 }
 .transfer-map[data-transfer='ready'] {
   --task: #056b53;
   --lit: #e3faf2;
-  --signal: #1eac94;
+  --signal: #96e6c4;
 }
+/* Give the booking map one continuous background. Its history stays on paper. */
 .transfer-live {
   position: relative;
   margin: auto;
-  max-width: 1320px;
-  --shine: 255 216 161;
-}
-.transfer-live[data-light='waiting'] {
-  --shine: 170 180 255;
-}
-.transfer-live[data-light='ready'] {
-  --shine: 109 230 206;
-}
-.transfer-live:before {
-  content: '';
-  position: absolute;
-  inset: -34% 0;
-  mask-image: radial-gradient(ellipse 52% 51% at 50% 50%, black 51%, transparent 99%);
-  background:
-    radial-gradient(ellipse 42% 55% at 30% 62%, #94dfff8a, transparent),
-    radial-gradient(ellipse 42% 57% at 71% 56%, rgb(var(--shine) / 0.51), transparent),
-    radial-gradient(ellipse 29% 51% at 53% 39%, #90b3ff84, transparent);
-  z-index: -1;
-  pointer-events: none;
+  width: min(1176px, calc(100% - 54px));
+  padding: 48px 0;
+  background-color: #103c33;
+  background-image: radial-gradient(#ffffff25 0.8px, transparent 1px);
+  background-size: 17px 17px;
+  border-radius: 21px;
 }
 .transfer-map :is(b, time) {
   font-weight: 550;
@@ -75,7 +62,7 @@
 .transfer-slip,
 .transfer-task,
 .transfer-record {
-  border: 1px solid #dbe6f6;
+  border: 1px solid var(--rule);
   background: white;
   box-shadow: var(--soft);
   border-radius: 20px;
@@ -83,16 +70,16 @@
 }
 .transfer-slip {
   --c: var(--muted);
-  --tab: #f3f6fb;
+  --tab: #f5f8f5;
   border-radius: 17px;
   box-shadow:
     0 6px 0 -1px white,
-    0 6px 0 #dce6f6,
-    0 10px 28px #2546781e;
+    0 6px 0 var(--rule),
+    0 10px 28px #123f331e;
 }
 .transfer-slip.proposed {
-  --tab: #eaf2ff;
-  --c: var(--blue);
+  --tab: #edf4ef;
+  --c: var(--action);
 }
 .transfer-slip > div,
 .transfer-slip > b,
@@ -138,9 +125,10 @@
 .transfer-join {
   height: 100%;
   width: 100%;
-  color: var(--royal);
+  color: #c1dfd3;
 }
 .transfer-signal {
+  color: var(--baton);
   opacity: 0;
 }
 .transfer-record {
@@ -218,7 +206,7 @@
 .transfer-to span {
   border-radius: 50%;
   background: white;
-  border: 1px solid #d4dff1;
+  border: 1px solid var(--rule);
   color: var(--task);
   box-shadow: var(--raised);
 }
@@ -257,7 +245,7 @@
   position: relative;
   display: flex;
   width: min(592px, 100% - 24px);
-  margin: 46px auto 0;
+  margin: 30px auto 0;
 }
 .transfer-history button {
   flex: 1;
@@ -274,7 +262,7 @@
   content: '';
   position: absolute;
   inset: 12px calc(100% / 6) auto;
-  background: linear-gradient(to right, #b6ccff var(--portion), var(--line) var(--portion));
+  background: linear-gradient(to right, var(--rule) var(--portion), var(--line) var(--portion));
   height: 2px;
   pointer-events: none;
 }
@@ -283,7 +271,7 @@
   width: 14px;
   margin: 6px auto 7px;
   border: 2px solid white;
-  background: #bdc9dc;
+  background: #a4bbac;
   border-radius: 50%;
   z-index: 1;
   transition:
@@ -292,12 +280,12 @@
     background 0.2s;
 }
 .transfer-history [data-past='true'] span {
-  background: #85aaf9;
+  background: #a4bbac;
 }
 .transfer-history :is([aria-pressed='true'], button:hover) span {
-  background: var(--royal);
-  transform: scale(1.33);
-  box-shadow: 0 0 0 4px #1e6dff15;
+  background: var(--baton);
+  transform: rotate(-30deg) scale(1.6, 0.79);
+  box-shadow: 0 0 0 4px #123f3315;
 }
 .transfer-history b {
   font-size: 15.5px;
@@ -310,7 +298,7 @@
 }
 .transfer-history :is([aria-pressed='true'], button:hover),
 .transfer-history :is([aria-pressed='true'], button:hover) time {
-  color: var(--blue);
+  color: var(--action);
 }
 .transfer-link {
   display: flex;
@@ -326,7 +314,7 @@
   font-size: 15px;
 }
 .transfer-link span {
-  border-right: 1px solid #dce6f6;
+  border-right: 1px solid var(--rule);
   padding-right: 17px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -456,11 +444,14 @@
   }
   .transfer-live {
     max-width: 650px;
+    padding-block: 29px;
+    width: calc(100% - 24px);
+    border-radius: 15px;
   }
-  .transfer-live:before {
-    inset: -10% 0;
-    mask-image: linear-gradient(transparent, black 24%, black 77%, transparent);
+  .transfer-live .transfer-map {
+    width: min(405px, 100% - 30px);
   }
+
   .transfer-dates {
     grid-template-columns: 1fr 1fr;
     gap: 18px;
