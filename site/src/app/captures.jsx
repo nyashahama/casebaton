@@ -35,7 +35,7 @@ export const screens = {
     'Reports',
     'Theatre manager',
     'manager',
-    'Compare operations per staffed session with the minutes used again. The figures here illustrate five fictional weeks.',
+    'Follow one week in Theatre 2. See which cases are ready, which dates are on hold and where a hospital reply is missing.',
     'ChartColumn',
   ],
   audit: [

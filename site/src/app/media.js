@@ -1,10 +1,6 @@
-// Where every picture, film and download on the site lives. The files are
-// in site/public; their sources are in design/casebaton (see
-// design/casebaton/assets/Provenance.md and Illustrations.md).
-//
-// `paths` names the route in the public demo that each product capture was
-// taken from (design/casebaton/source/screen/captures.json), so a capture
-// can link to the live screen it shows.
+// The website serves media from site/public. The illustrations are documented
+// in design/casebaton/assets. Each screenshot below links to the same route
+// in the standalone React demo that supplied the desktop and phone captures.
 
 const screens = [
   'today', 'sessions', 'booking', 'finance', 'audit', 'report', 'manager',

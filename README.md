@@ -7,9 +7,9 @@
 
 **CaseBaton helps hospital teams fill cancelled theatre slots.** Staff can find a patient who is ready for an earlier date, verify the change against the hospital’s booking system and follow both patients through their next steps.
 
-The application includes **nine staff workspaces**, a Go service, PostgreSQL, background workers and a reporting workflow that connects completed operations to payments. The first workflow covers adult elective cataract surgery for a single South African private facility.
+The application includes **nine React workspaces**, a Go service, PostgreSQL, background workers and a reporting workflow that connects completed operations to payments. The first workflow covers adult elective cataract surgery for a single South African private facility.
 
-[Explore Monday’s opening](https://demo.casebaton.com/clerk/openings/O-1) · [50-second tour (MP4)](.github/media/overview.mp4) · [Read the transcript](.github/media/transcript.md) · [Run the full application](#run-the-full-application) · [Staff API](docs/api/README.md)
+[CaseBaton](https://casebaton.com/) · [Explore Monday’s opening](https://demo.casebaton.com/clerk/openings/O-1) · [50-second tour (MP4)](.github/media/overview.mp4) · [Read the transcript](.github/media/transcript.md) · [Run the full application](#run-the-full-application) · [Staff API](docs/api/README.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset=".github/media/today-mobile.png">
@@ -24,7 +24,7 @@ The [public demo](https://demo.casebaton.com/) starts with a fictional Friday sh
 
 | Open this workspace | What to look for |
 | --- | --- |
-| [Theatre clerk](https://demo.casebaton.com/clerk/openings/O-1) | Monday at 08:00 is open. Only CB-024 has opted in and meets every check for that slot. Try a decline to see what happens to Wednesday. |
+| [Theatre clerk](https://demo.casebaton.com/clerk/openings/O-1) | Follow the dotted line from Monday’s 08:00 opening to CB-024 on Wednesday. Try a decline, then check which date stays booked. |
 | [Practice coordinator](https://demo.casebaton.com/practice) | Find CB-012, the patient who cancelled. Their place on the waiting list and the task to agree a new date remain open. |
 | [Hospital booker](https://demo.casebaton.com/booker) | Compare CB-018, ready for a change, with CB-021, where the reply is missing. Both places for CB-021 stay on hold. |
 | [Finance reviewer](https://demo.casebaton.com/finance) | Compare a completed case awaiting payment with one still missing its ledger entry. |
