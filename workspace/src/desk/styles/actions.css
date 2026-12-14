@@ -22,6 +22,20 @@
   overflow-wrap: anywhere;
   container: record / inline-size;
 }
+.call-reminder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.call-reminder.overdue {
+  color: var(--warn-fg, #975218);
+}
 .panel-body > * {
   flex-shrink: 0;
 }

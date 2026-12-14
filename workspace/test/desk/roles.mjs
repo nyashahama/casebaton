@@ -110,6 +110,9 @@ export async function checkRoles(desk) {
   await p.getByRole('heading', { name: 'Audit log' }).first().waitFor();
   await see(/Suspended member/);
   console.log('✓ Recorded actions and the current page survive a reload in the same tab');
+  await p.goto(desk.base + '/practice');
+  await p.locator('main').waitFor();
+  assert.equal(new URL(p.url()).pathname, '/admin', 'A direct address cannot reopen a suspended workspace');
 
   await p.start('/clerk/openings/O-1');
   await see('Who can take this slot?');

@@ -41,7 +41,7 @@ function Preview() {
         It’s Friday 13 March, just after 2 pm. J.R. has given up Monday’s first slot. Open the orange 08:00
         block and see who could take it.
       </p>
-      <Notice tone="neutral" icon="Laptop" title="Interactive design">
+      <Notice tone="neutral" icon="Laptop" title="Fictional shift">
         Everyone here is fictional. Actions stay in this tab. No calls, messages or changes reach a hospital.
         Reset the shift to start again.
       </Notice>

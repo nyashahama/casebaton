@@ -1,20 +1,19 @@
 // The CaseBaton desk: one screen for the shift. The calendar shows where a change would happen,
 // the work column shows who acts next, and details open beside the calendar or in a dialog.
-// The address names the workspace and page (/clerk/openings). Selected records, dialogs and
-// calendar views stay in memory.
+// Shared links can also select a particular record or theatre list.
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import { Icon, Ib, Btn, Desk, useDesk, canFocus, Mark, Avatar, Who, Modal } from './ui.jsx'
 import { Calendar } from './calendar.jsx'
 import { MyWork } from './next.jsx'
 import { Detail, Popups } from './detail.jsx'
 import { Page } from './pages.jsx'
-import { start, play, person, me, casesFor } from './model.js'
-import { navItems, groups, homes, roles, counts, navFor, pathFor } from './structure.js'
+import { start, play, person, me } from './model.js'
+import { navItems, groups, homes, roles, counts, navFor, pathFor, linkedRecord } from './structure.js'
 import { time, dayLabel, longDay } from '../data/time'
 import { staff, FACILITY } from '../data/seed'
 import { useStore } from '../data/store'
 import { preference, remember } from '../data/preferences'
-import { navigate, replaceAddress } from '../router'
+import { navigate, replaceAddress, replaceSearch, useSearch } from '../router'
 import { useRoute } from '../roles'
 function useWidth(query) {
   const mq = matchMedia(query)
@@ -245,28 +244,39 @@ function Main() {
 export function DeskApp() {
   const store = useStore()
   const { role, rest } = useRoute()
-  const staffId = role ? roles.find((p) => p.role === role).id : null
-  const signedIn = staffId && store.state.meId === staffId
+  const staffId = roles.find((p) => p.role === role)?.id
+  const allowed = store.state.members.some((m) => m.staffId === staffId && m.status === 'active')
+  const signedIn = allowed && store.state.meId === staffId
+  // Recreate transient panels for a browser history entry, while preserving the
+  // tab's shift and normal in-app handovers between roles.
+  const [visit, setVisit] = useState(0)
+  useEffect(() => {
+    const restore = () => setVisit((n) => n + 1)
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
   useEffect(() => {
     if (!role) replaceAddress('/clerk')
+    else if (!allowed) replaceAddress('/' + store.me.role)
     else if (!signedIn) store.act.signIn(staffId)
-  }, [role, signedIn])
-  return signedIn ? <Workspace role={role} page={rest[0]} record={rest[1]} /> : null
+  }, [role, signedIn, allowed, staffId])
+  return signedIn ? <Workspace key={visit} role={role} page={rest[0]} record={rest[1]} /> : null
 }
-// An address can name one record to open with the page: /clerk/openings/O-1 or /booker/cases/CB-021.
-const linked = { cases: 'case', openings: 'opening', moves: 'move', calls: 'call', tasks: 'task', exceptions: 'exception' }
-const exists = (d, kind, id) =>
-  kind === 'case' ? casesFor(d).some((c) => c.id === id) : d[kind + 's']?.some((x) => x.id === id)
 function Workspace({ role, page, record }) {
   const store = useStore()
   const d = { ...store.state, staff, FACILITY }
-  const nav = navFor(role, page)
-  const [stack, setStack] = useState(() =>
-    record && linked[page] && exists(d, linked[page], record) ? [{ kind: linked[page], id: record }] : [],
-  )
+  const search = useSearch()
+  const section = navFor(role, page)
+  const [stack, setStack] = useState(() => {
+    const link = linkedRecord(d, page, record)
+    return link ? [link] : []
+  })
+  // Show both dates when someone opens the website's reserve-list link.
+  // Closing the record still returns to the list of all openings.
+  const nav = record && section === 'openings' && stack.length ? 'today' : section
   useEffect(() => {
-    if (record && !stack.length) replaceAddress(pathFor(role, nav))
-  }, [record, stack.length])
+    if (record && !linkedRecord(d, page, record)) replaceAddress(pathFor(role, section))
+  }, [record, page, role, section])
   const [overlay, setOverlay] = useState(null)
   const [collapsed, setCollapsed] = useState(false)
   const [night, choose] = useState(() => preference('casebaton.theme') === 'dark')
@@ -276,7 +286,18 @@ function Workspace({ role, page, record }) {
   }
   const [seen, setSeen] = useState(false)
   const [expanded, setExpand] = useState(false)
-  const [cal, setCal] = useState({ mode: nav === 'lists' ? 'Week' : '3 days', day: 0 })
+  const [cal, selectCalendar] = useState(() => {
+    const day = d.sessions.findIndex((s) => s.id === search.get('session'))
+    if (nav === 'lists' && day >= 0) return { mode: 'Day', day }
+    return { mode: nav === 'lists' ? 'Week' : '3 days', day: 0 }
+  })
+  const setCal = (next) => {
+    selectCalendar(next)
+    if (nav !== 'lists') return
+    if (['Day', 'Agenda'].includes(next.mode)) search.set('session', d.sessions[next.day].id)
+    else search.delete('session')
+    replaceSearch(search)
+  }
   const small = useWidth('(max-width: 720px)'),
     medium = useWidth('(max-width: 1019px)'),
     slim = useWidth('(max-width: 1209px)')
@@ -298,8 +319,11 @@ function Workspace({ role, page, record }) {
     const target = el?.isConnected ? el : selector ? document.querySelector(selector) : null
     if (target && !overlay) target.focus({ preventScroll: true })
   }, [stack, overlay])
-  const clear = () => setStack([])
-  const back = () => setStack((a) => a.slice(0, -1))
+  const clear = () => {
+    setStack([])
+    if (record) replaceAddress(pathFor(role, section))
+  }
+  const back = () => stack.length > 1 ? setStack((a) => a.slice(0, -1)) : clear()
   const modal = (kind, id, opts = {}) => {
     if (!overlay) launcher.current = document.activeElement
     setOverlay({ kind, id, ...opts })
@@ -323,15 +347,16 @@ function Workspace({ role, page, record }) {
   const depart = () => {
     origin.current = null
     close()
-    clear()
+    setStack([])
     setExpand(false)
     setNote(null)
     window.scrollTo(0, 0)
   }
   const go = (k, opts = {}, as = who.role) => {
     depart()
-    navigate(pathFor(as, k))
-    if (k === 'lists' || k === 'today') setCal({ mode: k === 'lists' ? 'Week' : '3 days', day: 0, ...opts })
+    const query = k === 'lists' && opts.mode === 'Day' ? '?session=' + d.sessions[opts.day].id : ''
+    navigate(pathFor(as, k) + query)
+    if (k === 'lists' || k === 'today') selectCalendar({ mode: k === 'lists' ? 'Week' : '3 days', day: 0, ...opts })
   }
   function act(action, ...args) {
     const { staff: _, FACILITY: __, ...next } = play(d, action, ...args)
