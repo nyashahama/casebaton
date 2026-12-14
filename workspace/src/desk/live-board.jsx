@@ -1,16 +1,15 @@
-// The live workspace's board pages, as the demo draws them in app.jsx: the clerk's Today (calendar
-// and work column, live-work.jsx) and Theatre lists (the calendar alone), on the facility's sessions.
-// The calendar is the desk's own (calendar.jsx). A booking opens the live case record; a day or
-// the theatre opens the demo's session details. /clerk/lists?session=… opens that list's details.
+// Today and Theatre lists share the desk calendar. The directory and the scoped
+// opening queue are the only sources for a signed-in user's calendar.
 import { useContext, useEffect, useState } from 'react'
 import { Desk, Icon, Btn, Modal, Facts, Notice, Empty } from './ui.jsx'
 import { Calendar } from './calendar.jsx'
-import { tiles, person } from './model.js'
+import { calendarLists } from '../data/live-calendar'
+import { localMinute } from '../data/live'
 import { LiveFrame } from './live-shell.jsx'
 import { LiveWork, LiveHandover, Checked, useHandover } from './live-work.jsx'
 import { useStore } from '../data/store'
 import { Link, navigate, replaceAddress, useSearch } from '../router'
-import { needsRecheck, visibleSessions } from '../data/session-status'
+import { needsRecheck } from '../data/session-status'
 import { calendarDay, dayTime, defaultSession, longDay, time } from '../data/time'
 
 const zoneName = (zone) => (zone === 'Africa/Johannesburg' ? 'SAST' : zone)
@@ -31,19 +30,19 @@ export function LiveBoard({ role, page }) {
   const { state, me, api } = useStore()
   const { expanded, setExpanded } = useContext(LiveFrame)
   const linked = useSearch().get('session')
-  const sessions = visibleSessions(state.sessions, role, me.id, !!api)
-  const d = { ...state, sessions }
-  const zone = zoneName(api?.session.timeZone ?? 'Africa/Johannesburg')
+  const sessions = calendarLists(state.sessions, state, (iso) => localMinute(iso, api.session.timeZone))
+  const zone = zoneName(api.session.timeZone)
   const small = useWidth('(max-width: 720px)')
   const indexOf = (id) => sessions.findIndex((s) => s.id === id)
   const upcoming = Math.max(0, sessions.indexOf(defaultSession(sessions, state.clock)))
-  const [cal, setCal] = useState(() => ({ mode: today ? '3 days' : 'Week', day: indexOf(linked) >= 0 ? indexOf(linked) : upcoming }))
+  const [selection, select] = useState(() => ({ mode: today ? '3 days' : 'Week', id: linked }))
+  const cal = { mode: selection.mode, day: indexOf(selection.id) < 0 ? upcoming : indexOf(selection.id) }
+  const setCal = ({ mode, day }) => select({ mode, id: sessions[day]?.id })
   const [open, setOpen] = useState(() => (indexOf(linked) >= 0 ? linked : null))
   // A link to one list (from an import receipt or Today) opens it, also when already on this page.
   useEffect(() => {
-    if (indexOf(linked) < 0) return
     setOpen(linked)
-    setCal((c) => ({ ...c, day: indexOf(linked) }))
+    if (linked) select((c) => ({ ...c, id: linked }))
   }, [linked])
   const [handover, showHandover] = useState(false)
   const readHandover = useHandover()
@@ -52,21 +51,22 @@ export function LiveBoard({ role, page }) {
     if (linked) replaceAddress(`/${role}/lists`)
   }
   const ctx = {
-    d,
+    d: state,
+    lists: sessions,
     small,
     cal,
     setCal,
     stack: [],
     zone,
-    late: (s) => needsRecheck(s, state.clock),
+    late: (s) => !s.openingOnly && needsRecheck(s, state.clock),
     expanded,
     expand: () => {
       setExpanded(!expanded)
       window.scrollTo(0, 0)
     },
-    // Bookings open the live case record until its desk panel is wired.
     inspect: (kind, id) => {
       if (kind === 'case') navigate(`/${role}/cases/${id}`, true)
+      if (kind === 'opening' && role === 'clerk') navigate('/clerk/openings/' + id, true)
     },
     modal: (kind, id) => {
       if (kind === 'session') setOpen(id)
@@ -86,7 +86,7 @@ export function LiveBoard({ role, page }) {
             </h1>
             <p>
               {longDate(state.clock)} · <Checked />
-              <span className="mobile-clock"> · {time(state.clock)} {zone}</span>
+              <span className="mobile-clock"> {zone}</span>
             </p>
           </div>
           <div className="shift-controls">
@@ -139,7 +139,7 @@ export function LiveBoard({ role, page }) {
       )}
       {handover && <LiveHandover close={() => showHandover(false)} />}
       {open && indexOf(open) >= 0 && (
-        <ListDetails role={role} d={d} index={indexOf(open)} zone={zone} close={close}
+        <ListDetails role={role} s={sessions[indexOf(open)]} zone={zone} close={close}
           day={() => {
             setCal({ mode: 'Day', day: indexOf(open) })
             close()
@@ -171,13 +171,10 @@ function RefreshWork() {
   )
 }
 
-// The demo's session details (utility.jsx, Session) for a live list.
-function ListDetails({ role, d, index, zone, close, day }) {
-  const { api } = useStore()
-  const s = tiles(d)[index]
-  const surgeon = person(s.surgeonId)
+function ListDetails({ role, s, zone, close, day }) {
+  const { api, state } = useStore()
   const count = (tone) => s.items.filter((t) => tone.includes(t.tone)).length
-  const stale = needsRecheck(s, d.clock)
+  const stale = !s.openingOnly && needsRecheck(s, state.clock)
   return (
     <Modal title={longDay(s.start)} sub={s.theatre + ' · ' + time(s.start) + '–' + time(s.end) + ' ' + zone} close={close}
       footer={<>
@@ -194,7 +191,7 @@ function ListDetails({ role, d, index, zone, close, day }) {
       <span className="who">
         <Icon name="Stethoscope" size={20} />
         <span>
-          <strong>{surgeon?.name || s.surgeonId || 'Surgeon unavailable'}</strong>
+          <strong>{s.surgeonId || 'Surgeon unavailable'}</strong>
           <small>Surgeon</small>
         </span>
       </span>
@@ -204,10 +201,13 @@ function ListDetails({ role, d, index, zone, close, day }) {
         ))}
       </div>
       <Facts items={[
-        ['List version', s.version ? 'v' + s.version : 'Not published'],
-        ['Checked', dayTime(s.checkedAt)],
-        ['Ready', count(['ready']) + ' of ' + s.items.length + (s.items.length === 1 ? ' booking' : ' bookings')],
-        ['Need a check', count(['check'])],
+        ...(s.openingOnly ? [] : [
+          ['List version', s.version ? 'v' + s.version : 'Not published'],
+          ['Checked', dayTime(s.checkedAt)],
+          ['Funding verified', count(['ready']) + ' of ' + s.slots.length + (s.slots.length === 1 ? ' booking' : ' bookings')],
+          ['Need a check', count(['check'])],
+        ]),
+        ['Open slots', count(['opening'])],
         ['Held', count(['held', 'pending'])],
       ]} />
       {stale && (

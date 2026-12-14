@@ -57,11 +57,13 @@ workflow endpoints. The Go service enforces scope and validates the evidence
 submitted with each command. The browser keeps live records in memory.
 `make workspace` starts the desk on the fictional shift instead.
 
-The live workspace uses the desk's sidebar, header, search and Switch
-workspace dialogs (`src/desk/live-shell.jsx`). The pages inside keep their own layout
-(`src/App.tsx`, `src/views/`) and take the desk's palette and type from
-`src/styles/identity.css`; they move to desk screens one flow at a time (see
-`src/desk/README.md`). Each build loads only its own screens: `src/main.tsx`
+The signed-in application shares the desk's navigation, calendar and
+controls with the demo. The clerk's Today, Theatre lists and Openings screens
+read from the facility service. The opening panel requests evidence, checks
+the priority order and records the response. See the [desk guide](src/desk/README.md)
+for how the screens fit together.
+
+Each build loads only its own screens: `src/main.tsx`
 imports `src/live-root.ts` for the live workspace and `src/desk/root.js` for
 the demo.
 

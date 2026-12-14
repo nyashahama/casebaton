@@ -5,10 +5,15 @@ import { Icon } from '../ui/Icon';
 // One owner per screen. A workstation that blocks storage still gets the
 // selected palette for this screen, and drops it when the session ends.
 export function useAppearance() {
-  const [light, setLight] = useState(() => preference('casebaton.appearance') === 'light');
+  const [light, setLight] = useState(() => preference('casebaton.appearance') !== 'dark');
   useLayoutEffect(() => {
-    if (light) document.documentElement.dataset.appearance = 'light';
-    return () => { delete document.documentElement.dataset.appearance; };
+    const { dataset } = document.documentElement;
+    dataset.theme = light ? 'day' : 'dark';
+    if (light) dataset.appearance = 'light';
+    return () => {
+      delete dataset.appearance;
+      delete dataset.theme;
+    };
   }, [light]);
   return {
     light,

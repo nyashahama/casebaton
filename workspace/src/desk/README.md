@@ -1,16 +1,17 @@
 # The desk
 
-The desk is the workspace on the fictional Friday shift (`make workspace`). It puts the shift's decisions on one screen. The calendar shows **where** a change would happen. The work column shows **who** acts next. The handover explains **why** someone is still waiting.
+The desk puts the shift's decisions on one screen. The calendar shows where a change would happen. The work column shows who acts next. The handover explains why someone is still waiting. The standalone React demo uses one fictional shift. The signed-in application uses the facility's records and permissions.
 
-It is the reviewed CaseBaton workspace design (December 2026), ported from Preact to React with its behaviour unchanged.
+## In the signed-in workspace
 
-## In the live workspace
+`live-shell.jsx` shows only the workspaces and actions available to the signed-in user. It provides search, appearance, workspace switching and sign out.
 
-The live workspace (`make staff`) is moving to the desk one stage at a time. So far it uses the desk's shell: `live-shell.jsx` draws the demo's sidebar, header, search dialog and Switch workspace dialog for the signed-in person, their workspaces and grants. Where the demo has no live data yet (notifications, the greeting, On duty and Handover) the shell leaves it out; those arrive with the pages that use that data. Light and dark mode and Sign out are in the Switch workspace dialog's footer, where the demo keeps its preview options. The clerk's Today is the desk's board (`live-board.jsx`): the calendar beside the work column (`live-work.jsx`), which draws the live shift as the demo's My work, with Waiting and Team behind a switch, contact holds, and the handover from the duty roster. Theatre lists for the clerk, manager and booker are the board's lists page: the calendar on the facility's sessions, with the demo's session details. A booking opens the live case record until its desk panel is wired. The other pages are still the earlier live pages in `src/App.tsx` (`deskPage` names the ones that have moved), with the desk's palette and type from `src/styles/identity.css`.
+- `live-board.jsx` shows Today for the clerk and Theatre lists for the clerk, manager and booker. `live-work.jsx` shows assigned work, waiting replies, team work, contact holds and handover.
+- `src/data/live-calendar.ts` matches bookings and openings by session. The signed-in calendar aligns actual slot boundaries across rooms. Funding status describes one check. A stale hospital list needs a recheck even when funding was verified.
+- `live-openings.jsx` uses the service's candidate order, evidence requests, priority decisions and offer receipts. The clerk reviews the full list before an offer. Acceptance holds the dates for the booker.
+- `src/App.tsx` selects the page for each role. The specialist forms in `src/views/` use the same palette and type through `src/styles/identity.css`.
 
-The calendar reads everything it shows from `d.sessions`: one column per list in start order, the dates, the theatre (or each list's theatre when there are several), and an axis from the hour at or before the earliest list to past the latest end, in 45-minute rows. The demo's five Theatre 2 lists from 08:00 are one case of that.
-
-Those pages render inside a `.legacy` element. Both sets of stylesheets use plain class names such as `.row` and `.top`, so the live build runs `workspace/css-regions.js`, which confines the earlier sheets to `.legacy` and the desk's sheets to everything outside it. A page that moves to a desk screen stops rendering `.legacy`. `styles/live.css` holds the few rules the live shell needs beyond the demo's, such as links in place of buttons.
+Those forms render inside a `.legacy` element. Both sets of stylesheets use plain class names such as `.row` and `.top`, so the live build runs `workspace/css-regions.js`, which confines the earlier sheets to `.legacy` and the desk's sheets to everything outside it. A page that moves to a desk screen stops rendering `.legacy`. `styles/live.css` holds the few rules the live shell needs beyond the demo's, such as links in place of buttons.
 
 ## How it fits the workspace
 
@@ -20,7 +21,7 @@ Those pages render inside a `.legacy` element. Both sets of stylesheets use plai
 | Actions | `src/data/demo-actions.ts` | The one set of demo actions. The store and the desk both use it. |
 | Rules | `model.js` | `play(records, action, ...args)` checks that the person may act, applies the action to a copy and returns it. The desk commits the copy to the store. `tiles`, `queue` and `eligible` derive the calendar and the work column. |
 | Pages | `structure.js` | The pages in each workspace and their addresses: `/clerk`, `/clerk/worklist`, `/booker/history`. |
-| Addresses | `app.jsx`, `src/router.tsx` | The address names the workspace and page. `/clerk/openings/O-1` also opens that record. Selected records, dialogs and calendar views stay in memory. |
+| Addresses | `app.jsx`, `src/router.tsx` | A record link such as `/clerk/openings/O-1` opens the reserve list beside the calendar. `/clerk/lists?session=mon` selects Monday. Access follows the demo role and active membership. |
 | Screens | the other `.jsx` files | Shell and header (`app.jsx`), calendar (`calendar.jsx`), work column (`next.jsx`), details (`detail.jsx` and the record files), pages (`pages.jsx` and the list files), dialogs (`utility.jsx`). |
 | Styles | `styles/` | `theme.css` holds the palette, type and dark theme. The other sheets follow the screens. `mobile.css` covers tablets and phones. |
 

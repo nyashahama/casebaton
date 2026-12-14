@@ -13,12 +13,15 @@ import { LiveShell } from './desk/live-shell.jsx';
 import { LiveBoard } from './desk/live-board.jsx';
 import { CheckingSession, NoWorkspace, SignIn } from './shell/SignIn';
 import { Btn, Notice, Toasts, UnavailablePage } from './ui/ui';
-import { CaseAssignedTasks, CaseRecord, MoveDetail, MovesList, Restricted, Worklist } from './views/common';
-import { Calls, Exceptions, ImportList, OpeningDetail, Openings, Reserve } from './views/clerk';
-import { Duty, ManagerToday, Releases, Reports, Reviews } from './views/manager';
+import { CaseAssignedTasks, CaseRecord, Restricted, Worklist } from './views/common';
+import { LiveCalls } from './views/operation-contact';
+import { Duty, ManagerToday, Reports, Reviews } from './views/manager';
 import { ClinicalLists, Inbox, Patients, Resolved, TaskDetail } from './views/inbox';
-import { Audit, BookingQueue, Connectors, FormerSlots, LensSchedule, Members, Reconciliation, Requests } from './views/others';
+import { Audit, Connectors, FormerSlots, LensSchedule, Members, Reconciliation, Requests } from './views/others';
 
+const LiveOpenings = lazyView(() => import('./desk/live-openings.jsx').then(module => module.LiveOpenings));
+const LiveExceptions = lazyView(() => import('./views/operation-source').then(module => module.LiveExceptions));
+const LiveImportList = lazyView(() => import('./views/operation-source').then(module => module.LiveImportList));
 const LiveIntake = lazyView(() => import('./views/intake-live').then(module => module.LiveIntake));
 const LiveRegister = lazyView(() => import('./views/register-live').then(module => module.LiveRegister));
 const LiveRecovery = lazyView(() => import('./views/recovery-live').then(module => module.LiveRecovery));
@@ -30,31 +33,43 @@ function Intake() {
 
 function view(role: Role, rest: string[]): ReactNode {
   const [a, b] = rest;
-  if (__LIVE_WORKSPACE__ && a === 'cases' && b && rest[2] === 'tasks' && (role === 'clerk' || role === 'booker')) {
+  if (a === 'cases' && b && rest[2] === 'tasks' && (role === 'clerk' || role === 'booker')) {
     return <CaseAssignedTasks key={b} id={b} />;
   }
   if (a === 'cases' && b) return ['pharmacy', 'finance', 'admin'].includes(role) ? <Restricted role={role} /> : <CaseRecord key={b} id={b} role={role} />;
-  if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return (__LIVE_WORKSPACE__ ? <LiveMoveDetail key={b} id={b} /> : <MoveDetail key={b} id={b} role={role} />);
+  if (a === 'moves' && b && ['clerk', 'manager', 'booker'].includes(role)) return <LiveMoveDetail key={b} id={b} />;
   if (a === 'tasks' && b && ['practice', 'surgeon', 'anaesthetist', 'pharmacy'].includes(role)) return <TaskDetail key={b} id={b} role={role} />;
   const page = a ?? '';
   const table: Record<Role, Record<string, () => ReactNode>> = {
     clerk: {
-      '': () => <LiveBoard role="clerk" page="today" />, worklist: () => <Worklist />, openings: () => (b ? <OpeningDetail key={b} id={b} /> : <Openings />),
-      moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />, calls: () => <Calls />, lists: () => (b === 'import' ? <ImportList /> : b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveBoard role="clerk" page="lists" />),
-      exceptions: () => <Exceptions />, reserve: () => __LIVE_WORKSPACE__ ? <LiveReserve /> : <Reserve />,
-      reviews: () => __LIVE_WORKSPACE__ ? <ClerkReviews /> : null,
+      '': () => <LiveBoard key="today" role="clerk" page="today" />,
+      worklist: () => <Worklist />,
+      openings: () => <LiveOpenings id={b} />,
+      moves: () => <LiveMovesList />,
+      calls: () => <LiveCalls />,
+      lists: () => b === 'import' ? <LiveImportList /> : b === 'intake' ? <Intake /> : <LiveBoard key="lists" role="clerk" page="lists" />,
+      exceptions: () => <LiveExceptions />,
+      reserve: () => <LiveReserve />,
+      reviews: () => <ClerkReviews />,
     },
     manager: {
-      '': () => <ManagerToday />, releases: () => __LIVE_WORKSPACE__ ? <LiveReleases /> : <Releases />, duty: () => <Duty />, reviews: () => <Reviews />, reports: () => <Reports />,
-      register: () => __LIVE_WORKSPACE__ ? <LiveRegister /> : null,
-      recovery: () => __LIVE_WORKSPACE__ ? <LiveRecovery /> : null,
-      worklist: () => <Worklist />, exceptions: () => <Exceptions />, lists: () => <LiveBoard role="manager" page="lists" />, moves: () => __LIVE_WORKSPACE__ ? <LiveMovesList /> : <MovesList />,
+      '': () => <ManagerToday />,
+      releases: () => <LiveReleases />,
+      duty: () => <Duty />,
+      reviews: () => <Reviews />,
+      reports: () => <Reports />,
+      register: () => <LiveRegister />,
+      recovery: () => <LiveRecovery />,
+      worklist: () => <Worklist />,
+      exceptions: () => <LiveExceptions />,
+      lists: () => <LiveBoard role="manager" page="lists" />,
+      moves: () => <LiveMovesList />,
     },
     booker: {
-      '': () => __LIVE_WORKSPACE__ ? <LiveBookingQueue /> : <BookingQueue />,
-      history: () => __LIVE_WORKSPACE__ ? <LiveMovesList title="Completed moves" filter="done" /> : <MovesList title="Completed moves" filter="done" />,
-      lists: () => (b === 'intake' && __LIVE_WORKSPACE__ ? <Intake /> : <LiveBoard role="booker" page="lists" />),
-      exceptions: () => <Exceptions />,
+      '': () => <LiveBookingQueue />,
+      history: () => <LiveMovesList title="Completed moves" filter="done" />,
+      lists: () => b === 'intake' ? <Intake /> : <LiveBoard role="booker" page="lists" />,
+      exceptions: () => <LiveExceptions />,
     },
     practice: { '': () => <Inbox role="practice" />, patients: () => <Patients role="practice" />, done: () => <Resolved /> },
     surgeon: { '': () => <Inbox role="surgeon" />, lists: () => <ClinicalLists role="surgeon" />, patients: () => <Patients role="surgeon" /> },
@@ -69,7 +84,7 @@ function view(role: Role, rest: string[]): ReactNode {
 
 // Pages already on desk screens. The rest render inside the shell's `.legacy` region.
 function deskPage(role: Role, [page, sub]: string[]) {
-  if (role === 'clerk' && !page) return true;
+  if (role === 'clerk' && (!page || page === 'openings')) return true;
   return page === 'lists' && !sub && (role === 'clerk' || role === 'manager' || role === 'booker');
 }
 

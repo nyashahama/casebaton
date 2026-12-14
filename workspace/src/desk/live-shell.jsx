@@ -1,8 +1,6 @@
-// The desk's shell around the live workspace, as in the demo (app.jsx): sidebar, header, search
-// and the Switch workspace dialog, for the signed-in person, their workspaces and grants. The pages inside are still the earlier live pages
-// (src/App.tsx). They render in a `.legacy` element, which keeps their stylesheets and the
-// desk's apart (workspace/css-regions.js), until each page moves to a desk screen.
-import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
+// The signed-in shell uses the facility's grants and the current user's workspaces.
+// css-regions.js scopes the specialist forms under .legacy.
+import { createContext, useEffect, useRef, useState } from 'react'
 import { Icon, Ib, Modal, Empty, matches } from './ui.jsx'
 import { navItems, homes } from './structure.js'
 import { useStore } from '../data/store'
@@ -94,13 +92,6 @@ export function LiveShell({ role, desk = false, children }) {
   useEffect(() => {
     if (!medium && overlay === 'nav') close()
   }, [medium])
-  // The desk's palette follows the same appearance as the earlier pages: dark unless chosen light.
-  useLayoutEffect(() => {
-    document.documentElement.dataset.theme = appearance.light ? 'day' : 'dark'
-    return () => {
-      document.documentElement.dataset.theme = 'dark'
-    }
-  }, [appearance.light])
   useEffect(() => {
     const onKey = (e) => {
       if (e.defaultPrevented || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'k') return

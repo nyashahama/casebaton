@@ -12,7 +12,4 @@ import './desk/styles/pages.css';
 import './desk/styles/mobile.css';
 import './desk/styles/live.css';
 
-// The earlier pages are dark unless the person chooses light; the desk's palette follows.
-document.documentElement.dataset.theme = 'dark';
-
 export { App as Root } from './App';
