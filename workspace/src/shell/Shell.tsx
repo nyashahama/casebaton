@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Mark } from '@site/components/ui';
+import { Mark } from '../brand/ui';
 import { Btn, Dot, Icon, Modal } from '../ui/ui';
 import { ListSearch } from '../ui/ListSearch';
 import { Link, navigate, originPath } from '../router';

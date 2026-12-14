@@ -1,6 +1,6 @@
-import { TheatreLight } from '@site/components/Light';
-import { Mark } from '@site/components/ui';
-import '@site/styles/light.css';
+import { TheatreLight } from '../brand/Light';
+import { Mark } from '../brand/ui';
+import '../brand/light.css';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ApiError } from '../data/api';
 import { Btn, Field, Icon, Notice } from '../ui/ui';

@@ -14,12 +14,7 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["vite/client"],
-    "paths": {
-      "@site/*": ["../site/src/*"],
-      "react": ["./node_modules/@types/react"],
-      "react/*": ["./node_modules/@types/react/*"]
-    }
+    "types": ["vite/client"]
   },
-  "include": ["src", "test/api-contract.types.ts", "../site/src/components/Icon.tsx", "../site/src/components/ui.tsx"]
+  "include": ["src", "test/api-contract.types.ts"]
 }

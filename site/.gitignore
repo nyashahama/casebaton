@@ -3,6 +3,7 @@ dist
 index.html
 404.html
 product/
+teams/
 security/
 pilot/
 notes/
@@ -10,5 +11,6 @@ contact/
 legal/
 dist-ssr
 public/handbook.html
+public/notices.txt
 public/robots.txt
 public/sitemap.xml

@@ -1,6 +1,21 @@
-@import './base.css';
-@import './components.css';
-@import './light.css';
-@import './app.css';
-@import './home.css';
-@import './pages.css';
+/* The CaseBaton identity: Ink #09362E, Paper #FAF9F4, Sage #E4EDE5,
+   Action #0B5C4A and one Baton orange #FF5B28 used only as a pointer
+   beside a written task. Newsreader for editorial headlines, Inter for
+   every case, time and owner. See design/casebaton/identity/README.md.
+   Files are numbered in cascade order. */
+@import './00-ui.css';
+@import './01-hero.css';
+@import './04-shell.css';
+@import './10-desk.css';
+@import './11-opening.css';
+@import './12-tablet.css';
+@import './20-team.css';
+@import './21-reel.css';
+@import './22-overview.css';
+@import './30-screens.css';
+@import './31-handoff.css';
+@import './40-hospital.css';
+@import './50-public.css';
+@import './51-print.css';
+@import './52-enquiry.css';
+@import './60-player.css';

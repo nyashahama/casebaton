@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { Dot, Pill } from '@site/components/ui';
+import { Dot, Pill } from '../brand/ui';
 import { Icon, type IconName } from './Icon';
 import { Link } from '../router';
 import { dueLabel, dueTone, when, ago } from '../data/time';

@@ -1,0 +1,96 @@
+.overview-band {
+  display: grid;
+  grid-template-columns: 0.84fr 1.3fr;
+  gap: 6%;
+  padding: 52px 0 104px;
+  align-items: center;
+}
+.overview-band h2 {
+  max-width: 9.8em;
+  text-wrap: balance;
+  font-size: clamp(36px, 3.7vw, 53px);
+}
+.overview-band p {
+  margin: 17px 0 12px;
+}
+.today-paper {
+  isolation: isolate;
+  position: relative;
+}
+.today-paper .shell {
+  border-radius: 27px;
+  padding: 9px;
+}
+.workspace-preview {
+  position: relative;
+  display: block;
+  border: 1px solid var(--rule);
+  overflow: hidden;
+  border-radius: 19px;
+  cursor: zoom-in;
+}
+.workspace-preview > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  background: white;
+  border: 1px solid var(--line);
+  width: 39px;
+  height: 39px;
+  border-radius: 12px;
+  box-shadow: var(--raised);
+}
+.workspace-preview:hover span {
+  color: var(--action);
+}
+.missing-page {
+  padding: 170px 0 110px;
+  text-align: center;
+}
+.missing-page p {
+  margin: 18px auto 28px;
+}
+@media (max-width: 900px) {
+  .overview-band {
+    grid-template-columns: 1fr;
+    gap: 34px;
+    padding: 15px 0 60px;
+    max-width: 600px;
+  }
+  .overview-copy {
+    text-align: center;
+  }
+  .overview-copy h2 {
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  .overview-copy p {
+    max-width: 480px;
+    margin: 14px auto 9px;
+  }
+}
+.workspace-preview picture {
+  display: block;
+}
+@media (max-width: 600px) {
+  .today-paper {
+    width: min(337px, 100%);
+    margin-inline: auto;
+  }
+  .overview-copy h2 {
+    font-size: clamp(31px, 8.3vw, 38px);
+  }
+}
+@media (max-width: 354px) {
+  .intro .cta-pair {
+    gap: 8px;
+  }
+  .intro .cta-pair .go.primary {
+    font-size: 13.5px;
+    padding-inline: 11px;
+    gap: 6px;
+  }
+}

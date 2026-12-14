@@ -38,7 +38,7 @@ build: staffweb/dist/index.html staffweb/dist/workspace/index.html ## Build bin/
 staffweb/dist/index.html: $(wildcard staffweb/src/*) staffweb/index.html staffweb/package-lock.json staffweb/vite.config.js staffweb/tsconfig.json
 	npm --prefix staffweb run build
 
-staffweb/dist/workspace/index.html: staffweb/dist/index.html $(shell find workspace/src site/src site/public -type f) workspace/index.html workspace/package-lock.json workspace/vite.config.ts workspace/tsconfig.json
+staffweb/dist/workspace/index.html: staffweb/dist/index.html $(shell find workspace/src workspace/public -type f) workspace/index.html workspace/package-lock.json workspace/vite.config.ts workspace/tsconfig.json
 	CASEBATON_LIVE=1 npm --prefix workspace run build -- --base /workspace/ --outDir ../staffweb/dist/workspace --emptyOutDir
 
 # Keep the web process in the foreground. Ctrl+C stops the rehearsal.

@@ -89,7 +89,7 @@ stateDiagram-v2
   into exact integer minor units (`minorUnits`) and formats with `BigInt`
   (`formatPostingAmount`), blocking path traversal via strict UUID checks (`isRecordId`).
 
-### Design tokens (`site/src/styles/base.css` + `workspace/src/styles/workspace.css`)
+### Design tokens (`workspace/src/brand/base.css` + `workspace/src/styles/workspace.css`)
 
 | Token | Value | Purpose |
 | --- | --- | --- |
@@ -124,16 +124,21 @@ paper, `#242722` ink, Georgia serif headings, breakpoints `730px`/`500px`).
 
 ## 3. Marketing site (`site/`, standalone prerendered MPA)
 
-Authored in TypeScript against React 19 types, aliased at build time to **Preact 11** +
-`preact-render-to-string` for minimal bundles across 12 prerendered routes (`/`, `/product/`,
+Written for **Preact 11** directly (JSX compiles to Preact's runtime) and prerendered with
+`preact-render-to-string` across 21 routes (`/`, `/product/`, nine `/teams/<role>/`,
 `/security/`, `/pilot/`, `/notes/`, 3 field notes, `/contact/`, `/legal/privacy/`,
-`/legal/terms/`, `/404`).
+`/legal/terms/`, `/404`). The pages are the production port of the approved identity study in
+`design/casebaton/` (see `site/README.md`).
 
 - Copies `../docs/handbook.html` into `public/handbook.html` during `scripts/pages.ts`.
 - **Automated build gate (`site/scripts/check.ts`):**
   1. Verifies `site/src/content/states.ts` (`offerStates`, `moveStates`) matches the exact
      `CHECK (state IN (...))` clauses in `db/migrations/*.sql` (zero schema-to-marketing drift).
-  2. Enforces gzipped JS budgets: **≤ 60 KB** on `/`, **≤ 20 KB** on all other pages.
+  2. Enforces gzipped JS budgets: **≤ 60 KB** on `/` (the theatre calendar), **≤ 40 KB** on
+     pages built around a working example, **≤ 20 KB** on the legal pages and `/404`.
   3. Verifies prerendered visible `<h1>` on every page, copy rules (no `"preview"`, home
-     mentions `"cataract"`), and required self-hosted fonts (`inter.woff2`, `intel-one-mono.woff2`),
+     mentions `"cataract"`), and required self-hosted fonts (`inter.woff2`, `newsreader.woff2`),
      `handbook.html` and `og.jpg`.
+- **Browser tests (`site/test/site.test.mjs`, `npm test` after a build):** every route hydrates
+  without console errors or sideways scrolling at 1440 and 390 px, the calendar journey
+  (decline, accept, missing reply, three checks, callbacks), deep links and the enquiry form.

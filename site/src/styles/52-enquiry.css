@@ -1,0 +1,237 @@
+/* The walkthrough request form on /contact/. Fields follow the capacity
+   calculator's inputs; choices are chips that fill with Ink when chosen. */
+.enquiry {
+  padding: clamp(64px, 7vw, 104px) 0;
+  border-top: 1px solid var(--rule);
+}
+.enquiry-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: clamp(32px, 6vw, 88px);
+  align-items: start;
+}
+.enquiry-copy h2 {
+  font: 450 clamp(44px, 4.4vw, 66px)/1.04 var(--display);
+  letter-spacing: -0.043em;
+  margin-bottom: 30px;
+}
+.enquiry-copy h2 em {
+  font-weight: 415;
+}
+.enquiry-copy ul {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+.enquiry-copy li {
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.enquiry-copy li .ico {
+  color: var(--action);
+  margin-top: 2px;
+}
+.enquiry-copy li b {
+  display: block;
+  color: var(--ink);
+  font-weight: 585;
+}
+.enquiry-mail {
+  margin-top: 26px;
+  font-size: 16px;
+}
+.enquiry-mail a,
+.enquiry .consent a {
+  color: var(--action);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.enquiry-card {
+  background: white;
+  border: 1px solid #cfdbd2;
+  border-radius: 14px;
+  box-shadow: var(--raised);
+  padding: clamp(22px, 3vw, 36px);
+}
+.enquiry form {
+  display: grid;
+  gap: 22px;
+}
+.enquiry .field {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.enquiry .field-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.enquiry legend,
+.enquiry .field > label:not(.consent) {
+  display: block;
+  font-weight: 560;
+  font-size: 14.5px;
+  letter-spacing: -0.022em;
+  margin-bottom: 8px;
+  padding: 0;
+}
+.enquiry .field label small {
+  font-size: 12.5px;
+  font-weight: 440;
+  color: var(--muted);
+  margin-left: 4px;
+}
+.enquiry input[type='text'],
+.enquiry input[type='email'],
+.enquiry textarea {
+  width: 100%;
+  font-size: 17px;
+  font-weight: 480;
+  letter-spacing: -0.024em;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  padding: 12px 14px;
+  background: white;
+  transition: border-color 0.2s;
+}
+.enquiry textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.enquiry textarea::placeholder {
+  color: #7b8f88;
+}
+.enquiry input:hover,
+.enquiry textarea:hover {
+  border-color: #a4bbac;
+}
+.enquiry input:focus-visible,
+.enquiry textarea:focus-visible {
+  outline: 3px solid #729689;
+  outline-offset: 1px;
+}
+.enquiry [aria-invalid='true'] {
+  border-color: #b64723;
+}
+.enquiry-topics,
+.enquiry-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.enquiry-topics {
+  flex-direction: column;
+}
+.enquiry-topics label,
+.enquiry-roles label {
+  position: relative;
+  cursor: pointer;
+}
+.enquiry-topics input,
+.enquiry-roles input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.enquiry-topics span,
+.enquiry-roles span {
+  display: block;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 15px;
+  font-weight: 510;
+  transition:
+    background-color 0.18s,
+    border-color 0.18s,
+    color 0.18s;
+}
+.enquiry-roles span {
+  border-radius: 99px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+.enquiry-topics label:hover span,
+.enquiry-roles label:hover span {
+  border-color: #a4bbac;
+}
+.enquiry-topics input:checked + span,
+.enquiry-roles input:checked + span {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: white;
+}
+.enquiry-topics input:focus-visible + span,
+.enquiry-roles input:focus-visible + span {
+  outline: 3px solid #729689;
+  outline-offset: 2px;
+}
+.enquiry .consent {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+  cursor: pointer;
+}
+.enquiry .consent input {
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--ink);
+}
+.field-error {
+  color: #9e3a1a;
+  font-size: 14px;
+  margin-top: 8px;
+}
+.enquiry button[type='submit'] {
+  justify-self: start;
+}
+.enquiry-done {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  padding: 18px 0;
+}
+.enquiry-done > span {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--action);
+}
+@media (max-width: 899px) {
+  .enquiry-inner {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 560px) {
+  .enquiry .field-row {
+    grid-template-columns: 1fr;
+  }
+  .enquiry button[type='submit'] {
+    justify-self: stretch;
+  }
+}
+/* Wraps every control so the whole form can stay disabled until its
+   script is ready; it adds no box of its own. */
+.enquiry-fields {
+  display: contents;
+}
+.enquiry-waiting {
+  color: var(--muted);
+  font-size: 14px;
+}

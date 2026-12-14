@@ -6,7 +6,7 @@
 // Set SITE_URL (for example https://example.co.za) when building for a
 // real domain: it makes canonical, preview-image and sitemap URLs
 // absolute, which LinkedIn and other link previews need.
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { routes } from '../src/routes.ts';
@@ -22,12 +22,28 @@ const handbook = join(root, '..', 'docs', 'handbook.html');
 if (existsSync(handbook)) copyFileSync(handbook, join(root, 'public', 'handbook.html'));
 else console.warn('pages: ../docs/handbook.html not found; the handbook link will 404');
 
+// Licences for the software and fonts the site ships, linked from the
+// website terms.
+const shipped = ['preact', 'lucide', '@floating-ui/core', '@floating-ui/dom', '@floating-ui/utils', 'embla-carousel'];
+const notices = shipped.map((name) => {
+  const dir = join(root, 'node_modules', name);
+  const { version } = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  // embla-carousel publishes no licence file; its MIT text is in licenses/.
+  const licence = [join(dir, 'LICENSE'), join(dir, 'LICENSE.md'), join(root, 'licenses', `${name}.txt`)].find(existsSync);
+  if (!licence) throw new Error(`pages: no licence file for ${name}`);
+  return `${name} ${version}\n\n${readFileSync(licence, 'utf8').trim()}`;
+});
+for (const font of ['inter', 'newsreader']) {
+  notices.push(`${font[0].toUpperCase() + font.slice(1)}\n\n${readFileSync(join(root, 'public', 'fonts', `${font}-OFL.txt`), 'utf8').trim()}`);
+}
+writeFileSync(join(root, 'public', 'notices.txt'), notices.join('\n\n' + '-'.repeat(60) + '\n\n') + '\n');
+
 const organization = {
   '@context': 'https://schema.org',
   '@type': 'Organization',
   name: 'CaseBaton',
   description: 'Coordination software for elective theatre lists at South African private hospitals.',
-  ...(site ? { url: site + '/', logo: site + '/mark.svg' } : {}),
+  ...(site ? { url: site + '/', logo: site + '/brand/symbol-ink.svg' } : {}),
 };
 
 for (const route of routes) {
@@ -35,7 +51,7 @@ for (const route of routes) {
   const head = [
     `<title>${esc(route.title)}</title>`,
     `<meta name="description" content="${esc(route.description)}" />`,
-    `<meta name="theme-color" content="#070707" />`,
+    `<meta name="theme-color" content="#faf9f4" />`,
     site && indexable ? `<link rel="canonical" href="${abs(route.path)}" />` : '',
     `<meta property="og:type" content="${route.page === 'note' ? 'article' : 'website'}" />`,
     `<meta property="og:site_name" content="CaseBaton" />`,
@@ -45,17 +61,15 @@ for (const route of routes) {
     `<meta property="og:image" content="${abs('/og.jpg')}" />`,
     `<meta property="og:image:width" content="1200" />`,
     `<meta property="og:image:height" content="630" />`,
-    `<meta property="og:image:alt" content="CaseBaton: a surgical lamp over the words Fill the opening. Protect the booking." />`,
+    `<meta property="og:image:alt" content="CaseBaton: two hands pass an orange baton between two dates on a theatre list." />`,
     `<meta name="twitter:card" content="summary_large_image" />`,
-    `<link rel="icon" href="/mark.svg" type="image/svg+xml" />`,
+    `<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />`,
+    `<link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />`,
     `<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />`,
-    `<link rel="preload" href="/lamp.svg" as="image" type="image/svg+xml" />`,
-    route.preload ? `<link rel="preload" as="image" href="${route.preload}" imagesrcset="${route.preload.replace('.webp', '-small.webp')} 1280w, ${route.preload} 2560w" imagesizes="100vw" fetchpriority="high" />` : '',
+    `<link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin />`,
+    route.preload ? `<link rel="preload" as="image" href="${route.preload}" fetchpriority="high" />` : '',
     indexable ? '' : `<meta name="robots" content="noindex" />`,
     route.page === 'home' ? `<script type="application/ld+json">${JSON.stringify(organization)}</script>` : '',
-    // Review only: apply the type option (?type=serif, remembered) before first paint.
-    `<script>try{var t=new URLSearchParams(location.search).get('type');if(t)localStorage.setItem('cb-type',t);t=localStorage.getItem('cb-type');if(t==='serif')document.documentElement.dataset.type='serif'}catch(e){}</script>`,
-    `<script>document.documentElement.classList.add('js');setTimeout(function(){if(!window.__casebaton)document.documentElement.classList.remove('js')},3000)</script>`,
   ].filter(Boolean).map((line) => `    ${line}`).join('\n');
 
   const html = `<!doctype html>
@@ -67,7 +81,7 @@ ${head}
   </head>
   <body data-page="${route.page}"${route.slug ? ` data-slug="${route.slug}"` : ''}>
     <div id="root"><!--app--></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
 `;

@@ -5954,7 +5954,7 @@ reports when needed. Navigation and sign-out stay available if a chunk fails to 
   into exact integer minor units (<code>minorUnits</code>) and formats with <code>BigInt</code>
   (<code>formatPostingAmount</code>), blocking path traversal via strict UUID checks (<code>isRecordId</code>).</li>
 </ul>
-<h4 id="17-frontend--design-tokens-sitesrcstylesbasecss-workspacesrcstylesworkspacecss">Design tokens (<code>site/src/styles/base.css</code> + <code>workspace/src/styles/workspace.css</code>)</h4>
+<h4 id="17-frontend--design-tokens-workspacesrcbrandbasecss-workspacesrcstylesworkspacecss">Design tokens (<code>workspace/src/brand/base.css</code> + <code>workspace/src/styles/workspace.css</code>)</h4>
 <div class="table-scroll" tabindex="0" role="region" aria-label="Table beginning with Token"><table>
 <thead>
 <tr>
@@ -6030,19 +6030,24 @@ paper, <code>#242722</code> ink, Georgia serif headings, breakpoints <code>730px
   <code>staffweb/embed.go</code> (<code>//go:build staffui</code>) embeds the entire <code>dist/</code> tree into <code>bin/casebaton-staff</code>.</li>
 </ul>
 <h3 id="17-frontend--3-marketing-site-site-standalone-prerendered-mpa">3. Marketing site (<code>site/</code>, standalone prerendered MPA)</h3>
-<p>Authored in TypeScript against React 19 types, aliased at build time to <strong>Preact 11</strong> +
-<code>preact-render-to-string</code> for minimal bundles across 12 prerendered routes (<code>/</code>, <code>/product/</code>,
+<p>Written for <strong>Preact 11</strong> directly (JSX compiles to Preact's runtime) and prerendered with
+<code>preact-render-to-string</code> across 21 routes (<code>/</code>, <code>/product/</code>, nine <code>/teams/&lt;role&gt;/</code>,
 <code>/security/</code>, <code>/pilot/</code>, <code>/notes/</code>, 3 field notes, <code>/contact/</code>, <code>/legal/privacy/</code>,
-<code>/legal/terms/</code>, <code>/404</code>).</p>
+<code>/legal/terms/</code>, <code>/404</code>). The pages are the production port of the approved identity study in
+<code>design/casebaton/</code> (see <code>site/README.md</code>).</p>
 <ul>
 <li>Copies <code>../docs/handbook.html</code> into <code>public/handbook.html</code> during <code>scripts/pages.ts</code>.</li>
 <li><strong>Automated build gate (<code>site/scripts/check.ts</code>):</strong></li>
 <li>Verifies <code>site/src/content/states.ts</code> (<code>offerStates</code>, <code>moveStates</code>) matches the exact
      <code>CHECK (state IN (...))</code> clauses in <code>db/migrations/*.sql</code> (zero schema-to-marketing drift).</li>
-<li>Enforces gzipped JS budgets: <strong>≤ 60 KB</strong> on <code>/</code>, <strong>≤ 20 KB</strong> on all other pages.</li>
+<li>Enforces gzipped JS budgets: <strong>≤ 60 KB</strong> on <code>/</code> (the theatre calendar), <strong>≤ 40 KB</strong> on
+     pages built around a working example, <strong>≤ 20 KB</strong> on the legal pages and <code>/404</code>.</li>
 <li>Verifies prerendered visible <code>&lt;h1&gt;</code> on every page, copy rules (no <code>"preview"</code>, home
-     mentions <code>"cataract"</code>), and required self-hosted fonts (<code>inter.woff2</code>, <code>intel-one-mono.woff2</code>),
+     mentions <code>"cataract"</code>), and required self-hosted fonts (<code>inter.woff2</code>, <code>newsreader.woff2</code>),
      <code>handbook.html</code> and <code>og.jpg</code>.</li>
+<li><strong>Browser tests (<code>site/test/site.test.mjs</code>, <code>npm test</code> after a build):</strong> every route hydrates
+  without console errors or sideways scrolling at 1440 and 390 px, the calendar journey
+  (decline, accept, missing reply, three checks, callbacks), deep links and the enquiry form.</li>
 </ul></article><article id="18-runtime"><h2 id="18-runtime--18-runtime-cli-packaging-verification-and-load-testing">18 Runtime, CLI, packaging, verification and load testing</h2>
 <p>This chapter fixes every flag, environment variable, database privilege guard, container
 isolation boundary, operator CLI runbook, automated check and load-test specification for
