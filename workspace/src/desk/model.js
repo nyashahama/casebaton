@@ -9,6 +9,8 @@ export const start = () => initialState()
 export const people = staff
 export const person = (id) => people.find((p) => p.id === id)
 export const me = (d) => person(d.meId)
+// A case as the calendar and lists name it: CB-021 · TM in the demo, a hospital reference live.
+export const caseName = (c) => [c.label ?? c.id, c.initials].filter(Boolean).join(' · ')
 export const liveMove = (m) => !['confirmed', 'rejected'].includes(m.state)
 export const incomplete = (t) => t.state !== 'resolved' && t.state !== 'withdrawn'
 export const pending = (o) => o?.offers.find((f) => f.state === 'pending')

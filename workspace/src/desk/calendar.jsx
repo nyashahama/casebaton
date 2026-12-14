@@ -1,9 +1,30 @@
 import { useState, useRef, useLayoutEffect } from 'react'
 import { Icon, Ib, Avatar, Tag, useDesk, symbols } from './ui.jsx'
-import { time, dayTime, dayLabel } from '../data/time'
-import { tiles, person, underReview, eligible, pending } from './model.js'
-const shortDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
-const fullDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday']
+import { time, dayTime, dayLabel, calendarDay, longDay } from '../data/time'
+import { tiles, person, underReview, eligible, pending, caseName } from './model.js'
+// The calendar shows the sessions in d.sessions, one column each, in start order. Its days,
+// dates, theatre and time axis come from those sessions: the fictional shift's five Theatre 2
+// lists from 08:00, or a facility's live lists.
+const STEP = 45
+// The axis starts on the hour at or before the earliest list and runs past the latest end.
+function frame(sessions) {
+  const of = (m) => ((m % 1440) + 1440) % 1440
+  const ends = sessions.flatMap((s) => [of(s.start) + s.end - s.start, ...s.slots.map((t) => of(t.start) + t.minutes)])
+  const origin = Math.floor(Math.min(...sessions.map((s) => of(s.start))) / 60) * 60
+  return { origin, rows: Math.max(1, Math.ceil((Math.max(...ends) - origin) / STEP)), of }
+}
+// One theatre names itself. A calendar across theatres names each list's theatre on its day.
+const theatreOf = (sessions) => {
+  const names = [...new Set(sessions.map((s) => s.theatre))]
+  return names.length === 1 ? names[0] : null
+}
+function dateRange(from, to) {
+  const a = calendarDay(from),
+    b = calendarDay(to)
+  if (a.date === b.date && a.longMonth === b.longMonth) return [a.date + ' ' + a.longMonth, b.year]
+  if (a.longMonth === b.longMonth) return [a.date + ' – ' + b.date + ' ' + a.longMonth, b.year]
+  return [a.date + ' ' + a.longMonth + ' – ' + b.date + ' ' + b.longMonth, b.year]
+}
 const legends = [
   ['ready', 'Ready'],
   ['check', 'Needs a check'],
@@ -14,8 +35,11 @@ const legends = [
   ['pending', 'Offer out'],
 ]
 const fmt = (v) => time(v)
-function Bar({ first, last, count, mode, slide, choose, expand, full, small }) {
-  const { d, modal } = useDesk()
+function Bar({ first, last, count, total, days, mode, slide, choose, expand, full, small }) {
+  const { modal } = useDesk()
+  const theatre = theatreOf(days) ?? 'Theatres'
+  const [range, year] = dateRange(days[0].start, days.at(-1).start)
+  const month = calendarDay(days[0].start)
   const [menu, set] = useState(false)
   const button = useRef(null)
   useLayoutEffect(() => {
@@ -40,24 +64,23 @@ function Bar({ first, last, count, mode, slide, choose, expand, full, small }) {
     <div className="board-bar row">
       <button
         className="room"
-        onClick={() => modal('session', d.sessions[first].id)}
-        aria-label="Theatre 2 session details"
+        onClick={() => modal('session', days[0].id)}
+        aria-label={theatre + ' session details'}
       >
-        Theatre 2<Icon name="ChevronDown" size={16} />
+        {theatre}<Icon name="ChevronDown" size={16} />
       </button>
       <i className="sep" />
       <div className="cal-date">
         {small ? (
-          'March 2026'
+          month.longMonth + ' ' + month.year
         ) : (
           <>
-            {first + 16}
-            {first !== last ? ' – ' + (last + 16) : ''} March<span className="yyyy"> 2026</span>
+            {range}<span className="yyyy"> {year}</span>
           </>
         )}
       </div>
       <div className="arrows row">
-        {count !== 5 && (
+        {count < total && (
           <>
             <Ib
               icon="ChevronLeft"
@@ -70,7 +93,7 @@ function Bar({ first, last, count, mode, slide, choose, expand, full, small }) {
               icon="ChevronRight"
               label="Next day"
               size={17}
-              disabled={last === 4}
+              disabled={last === total - 1}
               onClick={() => slide(1)}
             />
           </>
@@ -111,11 +134,11 @@ function Bar({ first, last, count, mode, slide, choose, expand, full, small }) {
     </div>
   )
 }
-function Ball({ s, selected, linked, hover, muted, open, small }) {
+function Ball({ s, axisStart, selected, linked, hover, muted, open, small }) {
   const { start, minutes, tone, c, label } = s
   const a = fmt(start),
-    v = ((start % 1440) - 480) / 45
-  const spec = c ? c.id + ' · ' + c.initials : label
+    v = ((((start % 1440) + 1440) % 1440) - axisStart) / STEP
+  const spec = c ? caseName(c) : label
   return (
     <button
       role="button"
@@ -123,7 +146,7 @@ function Ball({ s, selected, linked, hover, muted, open, small }) {
       aria-pressed={selected}
       data-time={start}
       className={['ball', tone, selected ? 'chosen' : '', linked ? 'linked' : '', muted ? 'dim' : ''].join(' ')}
-      style={{ '--at': v, '--span': minutes / 45 }}
+      style={{ '--at': v, '--span': minutes / STEP }}
       onFocus={() => hover(s)}
       onBlur={() => hover(null)}
       onMouseEnter={() => hover(s)}
@@ -150,18 +173,22 @@ function Ball({ s, selected, linked, hover, muted, open, small }) {
     </button>
   )
 }
-function DayHead({ s, i, select }) {
-  const { small } = useDesk()
-  const late = s.checkedAt < 0
+function DayHead({ s, theatre, select }) {
+  const { small, late = (x) => x.checkedAt < 0 } = useDesk()
+  const day = calendarDay(s.start)
+  const surgeon = person(s.surgeonId)
   return (
     <button
       className="dayhead"
       onClick={select}
-      aria-label={fullDays[i] + ' ' + (16 + i) + ' March session details'}
+      aria-label={longDay(s.start) + (theatre ? '' : ' ' + s.theatre) + ' session details'}
     >
       <span className="row">
-        <strong>{small ? fullDays[i] : shortDays[i] + ' ' + (i + 16)}</strong>
-        {late && (
+        <strong>
+          {small ? day.longWeekday : day.weekday + ' ' + day.date}
+          {!theatre && ' · ' + s.theatre}
+        </strong>
+        {late(s) && (
           <span className="slip">
             <Icon name="TriangleAlert" size={15} />
             Recheck
@@ -169,8 +196,8 @@ function DayHead({ s, i, select }) {
         )}
       </span>
       <span className="row doctor">
-        <Avatar id={s.surgeonId} size={23} />
-        {person(s.surgeonId).name}
+        {surgeon ? <Avatar id={s.surgeonId} size={23} /> : <Icon name="Stethoscope" size={16} />}
+        {surgeon?.name || s.surgeonId || 'Surgeon unavailable'}
       </span>
     </button>
   )
@@ -278,14 +305,17 @@ function Connector({ pair, revision }) {
   )
 }
 export function Calendar({ full }) {
-  const { d, inspect, stack, modal, cal, setCal, small, expand, expanded } = useDesk()
+  const { d, inspect, stack, modal, cal, setCal, small, expand, expanded, zone = 'SAST' } = useDesk()
   const [hovered, hover] = useState(null)
   const [filter, setFilter] = useState('')
   const board = useRef(null)
   const firstSet = tiles(d),
     mode = small && cal.mode !== 'Agenda' ? 'Day' : cal.mode
-  const count = mode === 'Week' ? 5 : mode === '3 days' ? 3 : 1
-  const first = Math.min(cal.day, 5 - count),
+  const total = firstSet.length
+  const count = Math.min(total, mode === 'Week' ? 5 : mode === '3 days' ? 3 : 1)
+  const { origin: axisStart, rows } = frame(firstSet)
+  const theatre = theatreOf(firstSet)
+  const first = Math.max(0, Math.min(cal.day, total - count)),
     last = first + count - 1
   const days = firstSet.slice(first, last + 1)
   const hasStack = stack.length > 0,
@@ -325,11 +355,11 @@ export function Calendar({ full }) {
     setFilter('')
   }
   const shift = (day) => {
-    setCal({ ...cal, day: Math.max(0, Math.min(5 - count, day)) })
+    setCal({ ...cal, day: Math.max(0, Math.min(total - count, day)) })
     setFilter('')
     hover(null)
   }
-  const numbers = [0, 1, 2, 3, 4, 5, 6, 7]
+  const numbers = Array.from({ length: rows + 1 }, (_, i) => i)
   const smallDays = mode === 'Day' || mode === 'Agenda'
   const rev = first + '-' + mode + '-' + expanded
   const legend = legends.filter(([k]) => shown.some((s) => s.tone === k))
@@ -337,7 +367,7 @@ export function Calendar({ full }) {
   function relate(s) {
     return s.start === fy || (hovered?.c && hovered.c.id === s.c?.id && hovered.start !== s.start)
   }
-  const layoutWeek = count === 5
+  const layoutWeek = mode === 'Week'
   return (
     <div
       className={
@@ -377,17 +407,17 @@ export function Calendar({ full }) {
       }}
     >
       <Bar
-        {...{ first, last, count, mode, choose, small }}
+        {...{ first, last, count, total, days, mode, choose, small }}
         slide={(n) => shift(first + n)}
         expand={expand}
         full={expanded}
       />
       {smallDays && (
         <div className="strip">
-          {shortDays.map((s, i) => (
-            <button key={s} aria-pressed={first === i} onClick={() => shift(i)}>
-              <span>{s}</span>
-              <strong>{16 + i}</strong>
+          {firstSet.map((s, i) => (
+            <button key={s.id} aria-pressed={first === i} onClick={() => shift(i)}>
+              <span>{calendarDay(s.start).weekday}</span>
+              <strong>{calendarDay(s.start).date}</strong>
             </button>
           ))}
         </div>
@@ -397,16 +427,16 @@ export function Calendar({ full }) {
           <div className="cal-head">
             <button className="timezone" aria-label="List details" onClick={() => modal('session', days[0].id)}>
               <Icon name="Clock3" size={16} />
-              <small>SAST</small>
+              <small>{zone}</small>
             </button>
-            {days.map((s, i) => (
-              <DayHead key={s.id} s={s} i={i + first} select={() => modal('session', s.id)} />
+            {days.map((s) => (
+              <DayHead key={s.id} s={s} theatre={theatre} select={() => modal('session', s.id)} />
             ))}
           </div>
-          <div className="grid">
+          <div className="grid" style={{ '--rows': rows }}>
             <div className="axis">
               {numbers.map((i) => (
-                <span key={i} style={{ '--at': i }}>{fmt(480 + 45 * i)}</span>
+                <span key={i} style={{ '--at': i }}>{fmt(axisStart + STEP * i)}</span>
               ))}
             </div>
             {days.map((s, j) => (
@@ -415,6 +445,7 @@ export function Calendar({ full }) {
                   <Ball
                     key={item.start}
                     s={item}
+                    axisStart={axisStart}
                     selected={selected === item.start || (selected === item.opening?.id && selected != null)}
                     linked={relate(item)}
                     hover={hover}
@@ -430,7 +461,7 @@ export function Calendar({ full }) {
         </div>
       ) : (
         <div className="agenda">
-          <DayHead s={days[0]} i={first} select={() => modal('session', days[0].id)} />
+          <DayHead s={days[0]} theatre={theatre} select={() => modal('session', days[0].id)} />
           {days[0].items.map((s) => (
             <button key={s.start} className="agitem" onClick={() => open(s)}>
               <span>
@@ -438,8 +469,8 @@ export function Calendar({ full }) {
                 <small>{s.minutes} min</small>
               </span>
               <span>
-                <b>{s.c ? s.c.id + ' · ' + s.c.initials : s.label}</b>
-                <small>{s.c ? s.c.eye + ' eye' : 'Theatre 2'}</small>
+                <b>{s.c ? caseName(s.c) : s.label}</b>
+                <small>{s.c ? s.c.eye + ' eye' : days[0].theatre}</small>
               </span>
               <Tag tone={s.tone}>{s.label}</Tag>
               <Icon name="ChevronRight" size={16} />

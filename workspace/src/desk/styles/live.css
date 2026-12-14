@@ -15,3 +15,21 @@
 .live-main {
   outline: none;
 }
+
+/* Page actions are links styled as the desk's buttons. */
+:where(.live) a.btn {
+  color: inherit;
+  text-decoration: none;
+}
+@media (max-width: 720px) {
+  .live .greeting {
+    flex-wrap: wrap;
+  }
+  .live .greeting .shift-controls {
+    width: 100%;
+    gap: 10px;
+  }
+  .live .greeting .shift-controls .btn {
+    flex: 1;
+  }
+}

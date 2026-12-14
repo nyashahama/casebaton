@@ -27,6 +27,7 @@ function parts(minutes: number) {
     date: date.getUTCDate(),
     month: date.toLocaleString('en-ZA', { month: 'short', timeZone: 'UTC' }),
     longMonth: date.toLocaleString('en-ZA', { month: 'long', timeZone: 'UTC' }),
+    year: date.getUTCFullYear(),
   };
 }
 
@@ -34,7 +35,10 @@ export const time = (m: number) => { const p = parts(m); return `${p.hh}:${p.mm}
 export function sessionTime({ start, end }: { start: number; end: number }) {
   return end === start ? time(start) : `${time(start)}–${time(end)}`;
 }
-export const calendarDay = (m: number) => { const { weekday, date } = parts(m); return { weekday, date }; };
+export const calendarDay = (m: number) => {
+  const { weekday, longWeekday, date, longMonth, year } = parts(m);
+  return { weekday, longWeekday, date, longMonth, year };
+};
 export const dayLabel = (m: number) => { const p = parts(m); return `${p.weekday} ${p.date} ${p.month}`; };
 export const longDay = (m: number) => { const p = parts(m); return `${p.longWeekday} ${p.date} ${p.longMonth}`; };
 export const dayTime = (m: number) => `${dayLabel(m)} · ${time(m)}`;
