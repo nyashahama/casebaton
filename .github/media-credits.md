@@ -1,6 +1,6 @@
 # CaseBaton media
 
-The clerk’s Today screen and reserve list come from the fictional workspace. The staff report comes from a separate signed-in browser rehearsal with synthetic data. Its figures describe that test run. They do not measure a hospital’s results.
+The clerk’s Today screen and reserve list are browser captures of the React demo at `/clerk` and `/clerk/openings/O-1`. The staff report comes from a separate signed-in browser rehearsal with synthetic data. Its figures describe that test run. They do not measure a hospital’s results.
 
 The banner and [50-second overview](media/overview.mp4) illustrate how a change to a theatre list works. The handoff illustration and the fictional staff portraits were created with OpenAI ImageGen.
 

@@ -1,8 +1,5 @@
-// The clerk's work column on the live Today, drawn as the demo's MyWork (next.jsx): the most urgent
-// item as a card, the rest as rows, contact holds and the handover below. The work itself is the
-// live shift (views/Today.tsx shiftFor): My work, Waiting (replies the clerk can't speed up) and
-// Team. The demo has My work only; the other two queues stay reachable from a switch above it.
-import { Icon, Btn, Mark, Modal, Notice, Empty, Facts, Seg, Tag, due } from './ui.jsx'
+// Today uses the live shift queue for the next action, waiting replies and handover.
+import { Icon, Btn, Mark, Modal, Notice, Empty, Facts, Seg, Tag } from './ui.jsx'
 import { useStore } from '../data/store'
 import { localMinute } from '../data/live'
 import { duration, when } from '../data/time'
@@ -60,7 +57,7 @@ function Go({ item, review, className, children }) {
 }
 
 function timing(item, clock) {
-  if (item.due !== undefined) return (item.due < clock ? 'Overdue · ' : (item.timing ?? 'Due') + ' ') + due(item.due)
+  if (item.due !== undefined) return (item.due < clock ? 'Overdue · ' : (item.timing ?? 'Due') + ' ') + when(item.due, clock)
   if (item.waitMinutes !== undefined) return 'Waiting ' + duration(item.waitMinutes)
   return 'No deadline'
 }
@@ -164,7 +161,7 @@ export function LiveWork({ role, readHandover }) {
         </div>
       ) : (
         !items.length && (
-          <Empty title={tab === 'mine' ? 'Your list is clear' : 'Nothing here'}>
+          <Empty title={missing?.length ? 'No visible actions' : tab === 'mine' ? 'Your list is clear' : 'Nothing here'}>
             {tab === 'mine'
               ? shift.holds.length || missing?.length ? 'No other actions visible.' : 'No actions due for you.'
               : tab === 'waiting' ? 'No pending replies in your queues.' : 'No other visible team tasks.'}
@@ -185,7 +182,9 @@ export function LiveWork({ role, readHandover }) {
             </button>
           )}
         </div>
-        {shift.holds.length ? (
+        {state.operations?.moves === undefined ? (
+          <Notice tone="warn" title="Hospital replies unavailable">Check with the hospital booker before confirming a change.</Notice>
+        ) : shift.holds.length ? (
           shift.holds.map((item) => <Hold key={item.key} item={item} />)
         ) : (
           <div className="holdnote clear">

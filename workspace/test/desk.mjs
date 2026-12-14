@@ -9,13 +9,14 @@ import { createServer } from 'vite';
 import { chromium } from '../../staffweb/node_modules/playwright-core/index.mjs';
 import { checkJourney } from './desk/journey.mjs';
 import { checkRoles } from './desk/roles.mjs';
+import { checkLinks } from './desk/links.mjs';
 import { checkKeys } from './desk/keys.mjs';
 import { checkCalendar } from './desk/calendar.mjs';
 import { checkCoverage } from './desk/coverage.mjs';
 
 process.chdir(fileURLToPath(new URL('..', import.meta.url)));
 if (!process.env.CHROME_BIN) throw new Error('Set CHROME_BIN to the local Chrome or Chromium executable.');
-const checks = { journey: checkJourney, roles: checkRoles, keys: checkKeys, calendar: checkCalendar, coverage: checkCoverage };
+const checks = { journey: checkJourney, roles: checkRoles, keys: checkKeys, calendar: checkCalendar, coverage: checkCoverage, links: checkLinks };
 const chosen = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(checks);
 const cacheDir = await mkdtemp(join(tmpdir(), 'casebaton-desk-'));
 

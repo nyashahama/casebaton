@@ -90,9 +90,9 @@ and the [palette](../design/casebaton/source/identity/palette.json).
   empty theatre and the handout. Their prompts and sources are in
   `design/casebaton/assets/`. Staff portraits are generated pictures of
   fictional people.
-- **Product screens.** Captures of the fictional workspace in the
-  CaseBaton identity, from `design/casebaton/source/screen/`, saved as WebP
-  in `public/media/screens/`.
+- **Product screens.** The React demo at the routes in `src/app/media.js`
+  supplies the desktop (1440 × 900) and phone (390 × 738) captures. They use
+  a fresh fictional shift, saved as WebP in `public/media/screens/`.
 - **Calendar.** The three mornings are a CSS grid in quarter-hour rows
   (`TheatreWeek` in `src/app/calendar.jsx`) rather than a calendar library,
   which keeps the home page within its budget.

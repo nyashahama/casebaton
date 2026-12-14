@@ -1631,6 +1631,11 @@ export interface components {
                 sessionRef?: string;
                 /** @description Hospital theatre reference for candidate reviewers */
                 roomRef?: string;
+                /**
+                 * Format: date-time
+                 * @description End of the staffed slot for candidate reviewers
+                 */
+                endsAt?: string;
                 /** @description Open requests for visible, opted-in cases. Only included for candidate reviewers. */
                 waitingChecks?: {
                     caseId: string;

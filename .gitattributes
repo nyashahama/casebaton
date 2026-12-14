@@ -1,0 +1,8 @@
+# Standalone review exports embed the application, fonts, images and video.
+# Keep editable templates under source/ and both app entry points as source.
+/design/casebaton/*.html linguist-generated
+/design/casebaton/reference/CaseBaton.html linguist-generated
+/design/casebaton/CaseBaton-README*.patch linguist-generated
+
+# Built by make handbook from the chapters under docs/.
+/docs/handbook.html linguist-generated

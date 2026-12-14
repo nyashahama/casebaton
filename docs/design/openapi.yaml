@@ -3168,6 +3168,7 @@ components:
             properties:
               sessionRef: {type: string, description: Hospital session reference for candidate reviewers}
               roomRef: {type: string, description: Hospital theatre reference for candidate reviewers}
+              endsAt: {type: string, format: date-time, description: End of the staffed slot for candidate reviewers}
               waitingChecks:
                 type: array
                 description: Open requests for visible, opted-in cases. Only included for candidate reviewers.

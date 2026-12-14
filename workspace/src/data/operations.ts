@@ -155,7 +155,8 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
     }));
   };
 
-  if ((role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
+  const clerkLists = role === 'clerk' && page === 'lists' && !id && canOperate(api, 'review_opening_candidates');
+  if (clerkLists || (role === 'clerk' && ['', 'openings'].includes(page)) || (role === 'manager' && ['', 'releases'].includes(page))) {
     if (canOperate(api, 'review_opening_candidates', 'approve_opening', 'verify_funding', 'verify_clinical', 'verify_anaesthesia', 'verify_resources')) {
       load('openings', () => collect((cursor) => api.get('/openings', { query: { cursor } })));
     }
@@ -220,7 +221,7 @@ export async function loadOperations(api: WorkspaceAPI, role: Role, [page = '', 
       if (booking || (receipts && contact)) load('moves', async () => (await collect<MoveSummary>(cursor =>
         api.get('/moves', { query: { cursor } }))).filter(move => move.caseId === id));
     }
-    if (['', 'moves', 'calls', 'history'].includes(page) && (booking || contact)) {
+    if ((clerkLists || ['', 'moves', 'calls', 'history'].includes(page)) && (booking || contact)) {
       load('moves', () => collect((cursor) => api.get('/moves', { query: { state: page === 'history' ? 'closed' : undefined, cursor } })));
     }
     if (page === 'moves' && id) {

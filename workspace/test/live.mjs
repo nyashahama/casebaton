@@ -305,8 +305,9 @@ async function checkEndedSession() {
   }));
   await page.reload();
   await searchFor(page, 'W1');
-  await page.getByRole('button', { name: 'Light mode' }).click();
-  await page.locator('html[data-appearance="light"]').waitFor();
+  assert.equal(await page.locator('html').getAttribute('data-theme'), 'day');
+  await page.getByRole('button', { name: 'Dark mode' }).click();
+  await page.locator('html[data-theme="dark"]:not([data-appearance])').waitFor();
   // End the session outside React, like a sign-out in a second tab.
   const ended = await page.evaluate(async () => {
     const { csrfToken } = await (await fetch('/v1/session')).json();
@@ -317,7 +318,7 @@ async function checkEndedSession() {
   await page.clock.fastForward(31_000);
   await page.getByRole('heading', { name: 'Your session has ended' }).waitFor({ timeout: 4000 });
   assert.equal(await page.getByRole('combobox', { name: 'Search workspace' }).count(), 0);
-  assert.equal(await page.locator('[data-appearance]').count(), 0);
+  await page.locator('html[data-appearance="light"][data-theme="day"]').waitFor();
   await closePage(page);
 }
 
@@ -327,6 +328,12 @@ async function checkOpenShift() {
   await page.reload();
   const clock = page.getByLabel('Current time');
   const start = await clock.innerText();
+  await page.getByRole('region', { name: 'Theatre calendar' }).waitFor();
+  await capture(page, 'today');
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await capture(page, 'today');
+  await page.setViewportSize({ width: 1280, height: 900 });
   const refreshed = page.locator('.shift-refreshed');
   const checked = await refreshed.innerText({ timeout: 3000 });
   await page.clock.fastForward(6 * 60_000);
@@ -675,16 +682,26 @@ try {
   await closePage(manager);
 
   const clerkOffer = await signIn('clerk', 1280);
-  await clerkOffer.goto(origin + '/clerk/openings');
   const openingPath = `/clerk/openings/${openingId}`;
+  const openSlot = clerkOffer.getByRole('button', { name: / · Open slot$/ });
+  await openSlot.waitFor();
+  await capture(clerkOffer, 'calendar-opening');
+  await clerkOffer.goto(origin + '/clerk/lists');
+  await openSlot.click();
+  await clerkOffer.waitForURL(origin + openingPath);
+  await clerkOffer.getByRole('heading', { name: 'Who can take this slot?' }).waitFor();
+  await clerkOffer.goto(origin + '/clerk/openings');
   const openingCard = clerkOffer.locator(`a[href="${openingPath}"]`);
   await openingCard.getByText('S11 · R1', { exact: true }).waitFor();
   await capture(clerkOffer, 'openings');
   await openingCard.click();
   await clerkOffer.getByText(/S11 · R1 · Usable until/).waitFor();
+  const details = clerkOffer.getByRole('dialog', { name: 'Details' });
+  assert.equal(await details.getByRole('heading', { name: 'Who can take this slot?' }).count(), 1,
+    'A staffed opening must show its reserve list and offer controls in the desk');
   await capture(clerkOffer, 'candidates');
-  const urgRow = clerkOffer.locator('.row.cand', { has: clerkOffer.getByText('W-URG', { exact: true }) });
-  const w2Row = clerkOffer.locator('.row.cand', { has: clerkOffer.getByText('W2', { exact: true }) });
+  const urgRow = details.locator('button.candidate', { has: clerkOffer.getByText('W-URG', { exact: true }) });
+  const w2Row = details.locator('button.candidate', { has: clerkOffer.getByText('W2', { exact: true }) });
   for (const width of [320, 360, 375, 390, 393, 414, 768, 1100, 1101, 1280, 1366, 1440]) {
     await clerkOffer.setViewportSize({ width, height: 844 });
     const caseLabel = urgRow.getByText('W-URG', { exact: true });
@@ -694,9 +711,13 @@ try {
     assert.ok(await clerkOffer.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Candidate layout overflow at ' + width);
   }
   await clerkOffer.setViewportSize({ width: 390, height: 844 });
-  await urgRow.getByRole('button', { name: 'Review 4 requests' }).click();
-  const requestDialog = clerkOffer.getByRole('dialog');
-  for (const name of ['Funding', 'Clinical', 'Anaesthesia', 'Resources']) await requestDialog.getByText(name, { exact: true }).waitFor();
+  await capture(clerkOffer, 'candidates');
+  await urgRow.click();
+  const requestDialog = details;
+  const checks = details.getByRole('list', { name: 'Opening checks for W-URG' });
+  for (const name of ['Funding', 'Clinical', 'Anaesthesia', 'Resources']) await checks.getByText(name, { exact: true }).waitFor();
+  assert.equal(await details.getByRole('button', { name: 'Record provisional offer' }).count(), 0);
+  await requestDialog.getByRole('button', { name: 'Request 4 checks' }).click();
   const readinessReply = clerkOffer.waitForResponse((res) => res.url().endsWith('/readiness-requests') && res.request().method() === 'POST');
   await requestDialog.getByRole('button', { name: 'Send 4 requests' }).click();
   const readinessRes = await readinessReply;
@@ -706,9 +727,10 @@ try {
   assert.equal(readiness.openingId, openingId);
   const fundingTask = readiness.requests.find(({ kind }) => kind === 'funding');
   assert.ok(fundingTask?.taskId, 'Expected the opening-scoped funding task.');
-  await urgRow.getByText('4 checks requested', { exact: true }).waitFor();
+  await details.getByText('4 checks requested', { exact: true }).waitFor();
+  await capture(clerkOffer, 'requested');
   for (const request of readiness.requests) {
-    const check = urgRow.locator('.check-line').filter({ hasText: request.ownerName });
+    const check = checks.locator('.check-line').filter({ hasText: request.ownerName });
     assert.ok(await check.first().isVisible());
     assert.ok(await check.first().evaluate(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1));
   }
@@ -815,10 +837,18 @@ try {
   await closePage(pharmacy);
 
   // 7. FR-07 & FR-08: Priority departure request + approval, declined offer, and accepted offer
-  await clerkOffer.reload();
+  // A link from a verification request shows just one patient. Review the whole order before offering.
+  await clerkOffer.goto(origin + openingPath + '?candidate=' + wUrgId);
+  await urgRow.click();
+  assert.equal(await details.getByRole('button', { name: 'Record provisional offer' }).count(), 0,
+    'A single-patient evidence link cannot stand in for the priority order');
+  await details.getByRole('link', { name: 'Review full priority order' }).click();
+  await clerkOffer.waitForURL(origin + openingPath);
 
   // Request priority departure for W2 ahead of W-URG
-  await w2Row.getByRole('button', { name: 'Ask to offer out of order' }).click();
+  await w2Row.click();
+  assert.equal(await details.getByRole('button', { name: 'Record provisional offer' }).count(), 0);
+  await details.getByRole('button', { name: 'Ask to offer out of order' }).click();
   await clerkOffer.getByLabel('Reason').fill('Higher priority patient cannot travel until Wednesday morning.');
   await clerkOffer.getByRole('button', { name: 'Request priority review' }).click();
   await clerkOffer.getByText('Priority review pending', { exact: true }).waitFor();
@@ -837,9 +867,20 @@ try {
 
   // Clerk offers to W2, records Declined, then offers to W-URG, records Accepted
   await clerkOffer.reload();
-  await w2Row.getByRole('button', { name: 'Offer', exact: true }).click();
-  await clerkOffer.getByRole('button', { name: 'Make provisional offer' }).click();
-  await clerkOffer.getByRole('button', { name: 'Record response' }).waitFor();
+  const offerCandidate = async (row) => {
+    await row.click();
+    const confirm = details.getByRole('button', { name: 'Record provisional offer' });
+    await confirm.waitFor();
+    assert.equal(await confirm.isDisabled(), true);
+    await details.getByRole('checkbox', { name: /Identity checked/ }).check();
+    assert.equal(await confirm.isDisabled(), true);
+    await details.getByRole('checkbox', { name: /Both dates explained/ }).check();
+    const reply = clerkOffer.waitForResponse(res => res.url().endsWith('/offers') && res.request().method() === 'GET');
+    await confirm.click();
+    await details.getByRole('button', { name: 'Accepted', exact: true }).waitFor();
+    return (await reply).json();
+  };
+  await offerCandidate(w2Row);
   assert.equal(await w2Row.count(), 0, 'The pending recipient is not an excluded candidate');
   await clerkOffer.goto(origin + '/clerk');
   // The offer is work in the clerk's column: the card when it is the most urgent, else a row.
@@ -847,23 +888,23 @@ try {
   await activeOffer.getByText(/^Expires /).waitFor();
   assert.match(await activeOffer.innerText(), /W2/);
   await clerkOffer.locator(`main .mywork a[href="${openingPath}"]`).first().click();
-  await clerkOffer.getByRole('button', { name: 'Record response' }).click();
-  await clerkOffer.locator('dialog select[name="decision"]').selectOption('declined');
+  const decline = details.getByRole('button', { name: 'Declined', exact: true });
+  await decline.waitFor();
+  assert.equal(await decline.isDisabled(), true);
   await clerkOffer.getByLabel('Verified respondent reference').fill('RESP-W2-DEC');
   await clerkOffer.getByLabel('Recipient authority reference').fill('AUTH-W2-DEC');
-  await clerkOffer.getByRole('button', { name: 'Record response' }).last().click();
+  await decline.click();
   await clerkOffer.getByText('Offer declined. The patient keeps their existing place.', { exact: true }).waitFor();
 
-  await urgRow.getByRole('button', { name: 'Offer', exact: true }).click();
-  const beforeAcceptance = clerkOffer.waitForResponse(res => res.url().endsWith('/offers') && res.request().method() === 'GET');
-  await clerkOffer.getByRole('button', { name: 'Make provisional offer' }).click();
-  await clerkOffer.getByRole('button', { name: 'Record response' }).click();
-  const pendingOffers = await (await beforeAcceptance).json();
+  const pendingOffers = await offerCandidate(urgRow);
   assert.ok(pendingOffers.items.some(row => row.openingId === openingId && row.caseId === wUrgId));
-  await clerkOffer.locator('dialog select[name="decision"]').selectOption('accepted');
+  const accept = details.getByRole('button', { name: 'Accepted', exact: true });
+  assert.equal(await accept.isDisabled(), true);
   await clerkOffer.getByLabel('Verified respondent reference').fill('RESP-URG-ACC');
   await clerkOffer.getByLabel('Recipient authority reference').fill('AUTH-URG-ACC');
-  await clerkOffer.getByRole('button', { name: 'Record response' }).last().click();
+  assert.equal(await accept.isDisabled(), false);
+  await capture(clerkOffer, 'offer');
+  await accept.click();
   await clerkOffer.getByText('Offer accepted. A booking move has been prepared for the hospital booker.', { exact: false }).waitFor();
   const openMove = clerkOffer.getByRole('link', { name: 'Open move' });
   await openMove.waitFor();
@@ -883,7 +924,8 @@ try {
   await openingCard.click();
   await clerkOffer.getByText(/W-URG · With the hospital booker/).waitFor();
   assert.equal(await clerkOffer.getByText(/Usable until/).count(), 0, 'A held opening has no actionable deadline for another offer.');
-  assert.equal(await clerkOffer.getByRole('button', { name: 'Record response' }).count(), 0);
+  assert.equal(await details.getByRole('button', { name: /^(Accepted|Declined|Record provisional offer)$/ }).count(), 0);
+  await capture(clerkOffer, 'held-receipt');
   await clerkOffer.setViewportSize({ width: 1280, height: 900 });
 
   // Register booking identity B-URG for W-URG so we can publish the hospital's updated S11 list for readback

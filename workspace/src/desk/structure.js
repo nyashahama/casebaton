@@ -1,4 +1,4 @@
-import { people, visibleTasks, queue, liveMove, incomplete } from './model.js'
+import { people, visibleTasks, casesFor, me, liveMove, incomplete } from './model.js'
 export const navItems = {
   today: ['Today', 'House'],
   work: ['Worklist', 'Inbox'],
@@ -50,6 +50,23 @@ export const pathFor = (role, nav) => '/' + role + (nav === homes[role] ? '' : '
 export function navFor(role, segment) {
   const pages = groups[role].flat()
   return pages.find((nav) => (segments[nav] || nav) === segment && nav !== homes[role]) || homes[role]
+}
+// Links use the same role and record scope as the on-screen picker. A URL cannot
+// make a patient or a call appear on an unrelated workspace.
+export function linkedRecord(d, page, id) {
+  if (!id) return
+  const { role } = me(d)
+  const visible = (kind, rows) => rows.some((row) => row.id === id) ? { kind, id } : undefined
+  if (page === 'cases') return visible('case', casesFor(d))
+  if (page === 'tasks') return visible('task', visibleTasks(d, true))
+  if (role === 'clerk') {
+    if (page === 'calls') return visible('call', d.calls)
+    if (page === 'exceptions') return visible('exception', d.exceptions)
+  }
+  if (['clerk', 'manager', 'booker'].includes(role)) {
+    if (page === 'openings') return visible('opening', d.openings)
+    if (page === 'moves') return visible('move', d.moves)
+  }
 }
 export const roles = people.slice(0, 9)
 export function counts(d) {

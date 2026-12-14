@@ -7,6 +7,22 @@ export const Desk = createContext(null)
 export const useDesk = () => useContext(Desk)
 // Keep the scene picker focused when the review loads an embedded workspace.
 export const canFocus = () => window === window.top || document.hasFocus()
+export function PanelBody({ children }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (el.closest('dialog')) {
+      el.parentNode.scrollTop = 0
+      if (canFocus()) el.focus({ preventScroll: true })
+    }
+  }, [])
+  return (
+    <div className="panel-body" ref={ref} tabIndex={-1} data-autofocus>
+      {children}
+    </div>
+  )
+}
+
 export function Icon({ name, size = 18, stroke = 1.8 }) {
   if (!glyphs[name]) throw Error('Unknown icon ' + name)
   return (
