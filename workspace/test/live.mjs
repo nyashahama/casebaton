@@ -491,8 +491,13 @@ try {
       await capture(page, 'published');
       await page.getByRole('link', { name: 'Open R1 list' }).click();
       await page.waitForURL(/\/clerk\/lists\?session=[a-f0-9-]+$/);
-      await page.getByText(/Version 7 · checked \w+ \d+ \w+ · \d{2}:\d{2}/).waitFor();
-      await page.getByText('W1', { exact: true }).waitFor();
+      // The list opens in the desk calendar with its details: revision 7, checked just now.
+      const listDetails = page.getByRole('dialog');
+      await listDetails.getByText('v7', { exact: true }).waitFor();
+      await listDetails.getByText(/^\w{3} \d+ \w{3} · \d{2}:\d{2}$/).waitFor();
+      await listDetails.getByRole('button', { name: 'Close' }).click();
+      await page.waitForURL(origin + '/clerk/lists');
+      await page.getByRole('region', { name: 'Theatre calendar' }).getByText('W1', { exact: true }).waitFor();
       await page.goto(origin + `/clerk/cases/${w1Id}/tasks`);
       await page.getByRole('button', { name: /Verify funding.*\bW1\b/ }).first().waitFor();
       assert.equal(await page.getByRole('button', { name: /Verify funding.*\bW2\b/ }).count(), 0);

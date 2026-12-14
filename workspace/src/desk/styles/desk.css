@@ -248,7 +248,7 @@
   color: #f5be85;
 }
 .grid {
-  height: calc(var(--step) * 7);
+  height: calc(var(--step) * var(--rows, 7));
 }
 .axis,
 .lane {

@@ -1,11 +1,11 @@
 import type { ApiResult } from '../data/api';
 import { CaseVerificationPanel, LiveTaskActions } from './task-actions';
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useStore, sessionOf } from '../data/store';
 import { person, staff } from '../data/seed';
-import { needsRecheck, sessionGroups, slotStatus, visibleSessions } from '../data/session-status';
+import { needsRecheck, slotStatus } from '../data/session-status';
 import { pendingChange } from '../data/operations';
-import { dayLabel, dayTime, duration, sessionTime, time, when, ago, count, defaultSession, dueTone, DAY } from '../data/time';
+import { dayLabel, dayTime, duration, time, when, ago, count, dueTone, DAY } from '../data/time';
 import type { Case, Move, MoveState, Role, Session, Task, TaskKind } from '../data/types';
 import { canOpenCase, shiftReturn, useBase } from '../roles';
 import { Link, navigate, returnLink, useSearch } from '../router';
@@ -245,110 +245,6 @@ export function Worklist({ canManage = true }: { canManage?: boolean }) {
 }
 
 /* ---------- Theatre lists ---------- */
-
-function SessionTabs({ role, sessions, active }: { role: Role; sessions: Session[]; active: string }) {
-  const { state } = useStore();
-  const selectedTab = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    selectedTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
-  }, [active]);
-
-  // Browsing dates should not change the list being reviewed or add history entries.
-  return <div className="tabs session-tabs" role="tablist" aria-label="Session" onKeyDown={event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    const delta = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
-    if (!delta && event.key !== 'Home' && event.key !== 'End') return;
-    const tabs = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=tab]')];
-    const index = tabs.indexOf(event.target as HTMLButtonElement);
-    if (index < 0) return;
-    event.preventDefault();
-    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : (index + delta + tabs.length) % tabs.length;
-    tabs[next].focus();
-  }}>
-    {sessions.map(session => {
-      const selected = session.id === active;
-      return <button key={session.id} role="tab" aria-selected={selected} aria-controls="session-bookings"
-        id={selected ? 'selected-session' : undefined} ref={selected ? selectedTab : undefined}
-        tabIndex={selected ? 0 : -1} className={selected ? 'is-on' : ''} onClick={event => {
-          navigate(`/${role}/lists?session=${session.id}`);
-          event.currentTarget.focus({ preventScroll: true });
-        }}>
-        <strong>{dayLabel(session.start)}<span>{session.theatre}</span></strong>
-        <small className="num">
-          {sessionTime(session)}
-          {needsRecheck(session, state.clock) && <span className="tab-caution"><Icon name="alert" size={13} />Recheck<span className="sr-only"> source</span></span>}
-        </small>
-      </button>;
-    })}
-  </div>;
-}
-
-export function TheatreLists({ role }: { role: Role }) {
-  const { state, me, act, api } = useStore();
-  const sessions = visibleSessions(state.sessions, role, me.id, !!api);
-  const search = useSearch();
-  const id = search.get('session');
-  const s = id ? sessions.find(x => x.id === id) : defaultSession(sessions, state.clock);
-  const intake = (role === 'clerk' || role === 'booker') && api?.session.capabilities.some(c =>
-    c.startsWith('register_intake') || c === 'register_booking_identity' || c === 'record_waiting_observation');
-  const upload = role === 'clerk' && (!api || api.session.canImport);
-  const actions = (intake || upload) && <span className="actions">
-    {intake && <Link className="b b-secondary" to={`/${role}/lists/intake`} aria-label="Register from hospital record">
-      <Icon name="plus" size={14} /><span>Register<span className="intake-label"> from hospital record</span></span>
-    </Link>}
-    {upload && <Link className="b b-primary" rememberOrigin to={!api && s ? `/clerk/lists/import?session=${encodeURIComponent(s.id)}` : '/clerk/lists/import'}><Icon name="upload" size={14} />Import a list</Link>}
-  </span>;
-  if (!s) return <>
-    <PageHead title="Theatre lists" aside={actions} />
-    <Empty icon="list" title={id ? 'This list is no longer visible' : 'No visible bookings'}>
-      {id && <Link className="link" to={`/${role}/lists`}>Show available lists</Link>}
-    </Empty>
-  </>;
-  const stale = needsRecheck(s, state.clock);
-  const groups = sessionGroups(s, state, !!api);
-  const group = groups.find(group => group.status === search.get('status'));
-  const listPath = `/${role}/lists?session=${encodeURIComponent(s.id)}`;
-  return (
-    <>
-      <PageHead title="Theatre lists" sub={api ? 'Visible bookings, funding status and the last source check.' : 'Published bookings, outstanding checks and released time.'}
-        aside={actions} />
-      <SessionTabs role={role} sessions={sessions} active={s.id} />
-      <div id="session-bookings" role="tabpanel" tabIndex={0} aria-labelledby="selected-session">
-        <SessionMeta s={s} />
-        {stale && (
-          <Notice tone="warn" action={role === 'clerk' && (api ? api.session.canImport && <Link className="b b-secondary b-sm" to="/clerk/lists/import">Import current list</Link> : <Btn size="sm" onClick={() => act.recheckSource(s.id)}>Recheck source</Btn>)}>
-            {s.version ? 'The last hospital check is out of date.' : 'There is no published list for this session.'} Treat its rows as unconfirmed until someone rechecks the source.
-          </Notice>
-        )}
-        <div className="session-content">
-          <nav className="request-tabs slot-filter" aria-label="Filter session">
-            <Link to={listPath} aria-current={!group ? 'page' : undefined} aria-label={api ? 'Show all bookings' : 'Show all slots'}>
-              {api ? 'All bookings' : 'All slots'}<span>{s.slots.length}</span>
-            </Link>
-            {groups.filter(g => g.slots.length || g === group).map(g =>
-              <Link key={g.status} to={listPath + '&status=' + g.status} data-status={g.status} aria-current={g === group ? 'page' : undefined}>
-                {g.label}<span>{g.slots.length}</span>
-              </Link>)}
-          </nav>
-          {group && !group.slots.length ? <p className="muted" role="status">No {api ? 'bookings' : 'slots'} match this filter.</p>
-            : <SessionRows s={s} role={role} meId={me.id} slots={group?.slots} />}
-        </div>
-      </div>
-    </>
-  );
-}
-
-function SessionMeta({ s }: { s: Session }) {
-  const { api } = useStore();
-  const booked = s.slots.filter(x => x.caseId && x.held !== 'destination').length;
-  return (
-    <div className="session-meta">
-      <span><Icon name="stethoscope" /><span className="sr-only">Surgeon</span><strong>{s.surgeonId ? person(s.surgeonId).name : 'Surgeon unavailable'}</strong></span>
-      <span><strong>{booked}</strong> {api ? (booked === 1 ? 'visible booking' : 'visible bookings') : 'booked on list'}</span>
-      <span><Icon name="file" /><span className="num">{s.version ? `Version ${s.version} · checked` : 'Last observed'} {dayTime(s.checkedAt)}</span></span>
-    </div>
-  );
-}
 
 export function SessionRows({ s, role, meId, slots = s.slots }: { s: Session; role: Role; meId: string; slots?: Session['slots'] }) {
   const { state, api } = useStore();

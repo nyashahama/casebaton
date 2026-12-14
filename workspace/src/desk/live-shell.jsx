@@ -2,7 +2,7 @@
 // and the Switch workspace dialog, for the signed-in person, their workspaces and grants. The pages inside are still the earlier live pages
 // (src/App.tsx). They render in a `.legacy` element, which keeps their stylesheets and the
 // desk's apart (workspace/css-regions.js), until each page moves to a desk screen.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon, Ib, Modal, Empty, matches } from './ui.jsx'
 import { navItems, homes } from './structure.js'
 import { useStore } from '../data/store'
@@ -65,7 +65,11 @@ function Initials({ initials, size }) {
   )
 }
 
-export function LiveShell({ role, children }) {
+// Lets a desk page expand its calendar over the sidebar and header, as the demo does.
+export const LiveFrame = createContext({ expanded: false, setExpanded: (_) => {} })
+
+// `desk` marks a page already moved to a desk screen; the others still render in `.legacy`.
+export function LiveShell({ role, desk = false, children }) {
   const { state, api } = useStore()
   const { rest } = useRoute()
   const appearance = useAppearance()
@@ -81,6 +85,8 @@ export function LiveShell({ role, children }) {
   const medium = useWidth('(max-width: 1019px)')
   const slim = useWidth('(max-width: 1209px)')
   const [collapsed, setCollapsed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => setExpanded(false), [role, here])
   // One dialog at a time: the menu drawer ('nav'), 'search' or 'roles'.
   const [overlay, setOverlay] = useState(null)
   const close = () => setOverlay(null)
@@ -110,11 +116,12 @@ export function LiveShell({ role, children }) {
       onRoles={() => setOverlay('roles')} />
   )
   return (
-    <div className={'app live' + (collapsed ? ' collapsed' : '')}>
+    <LiveFrame.Provider value={{ expanded, setExpanded }}>
+    <div className={'app live' + (collapsed ? ' collapsed' : '') + (expanded ? ' focused' : '')}>
       <a href="#main" className="skip">Skip to workspace</a>
-      {!medium && side(false)}
+      {!medium && !expanded && side(false)}
       <div className="right">
-        <header className="top">
+        {!expanded && <header className="top">
           <Ib icon={slim ? 'Menu' : 'PanelLeft'} size={19}
             label={slim ? 'Menu' : collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             onClick={() => (slim ? setOverlay('nav') : setCollapsed(!collapsed))} />
@@ -140,15 +147,21 @@ export function LiveShell({ role, children }) {
           <Ib icon={appearance.light ? 'Moon' : 'Sun'} x="theme" label={appearance.light ? 'Dark mode' : 'Light mode'}
             size={19} onClick={appearance.toggle} />
           {medium && <AvatarButton onClick={() => setOverlay('roles')} />}
-        </header>
-        {/* The earlier pages bring their own page layout (.main in workspace.css). */}
-        <main id="main" tabIndex={-1} className="live-main">
-          <div className="legacy">
-            <div className="main">
-              <ListSearch key={here}>{children}</ListSearch>
+        </header>}
+        {desk ? (
+          <main id="main" tabIndex={-1} className={'main live-main ' + (expanded ? 'expanded' : '')}>
+            {children}
+          </main>
+        ) : (
+          // The earlier pages bring their own page layout (.main in workspace.css).
+          <main id="main" tabIndex={-1} className="live-main">
+            <div className="legacy">
+              <div className="main">
+                <ListSearch key={here}>{children}</ListSearch>
+              </div>
             </div>
-          </div>
-        </main>
+          </main>
+        )}
       </div>
       {overlay === 'nav' && (
         <Modal title="CaseBaton" x="mobile-nav" close={close}>
@@ -158,6 +171,7 @@ export function LiveShell({ role, children }) {
       {overlay === 'search' && <Search role={role} nav={nav} close={close} />}
       {overlay === 'roles' && <Workspaces role={role} appearance={appearance} close={close} />}
     </div>
+    </LiveFrame.Provider>
   )
 }
 
