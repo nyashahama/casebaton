@@ -414,6 +414,11 @@ func (p *pilotWorkflow) releaseAndApprove(b pilotBooking, s pilotSession) pilotF
 		p.t.Fatalf("the release queue does not show the approved opening: %v", queued)
 	}
 	row := p.row("clerk", "/openings", "items", "openingId", opening["openingId"].(string))
+	endsAt, _ := row["endsAt"].(string)
+	end, err := time.Parse(time.RFC3339Nano, endsAt)
+	if err != nil || !end.Equal(s.end) {
+		p.t.Fatalf("calendar must use the hospital slot end, got %v, want %s", row["endsAt"], s.end)
+	}
 	if row["sessionRef"] != s.reference || row["roomRef"] != "R1" {
 		p.t.Fatalf("an opening needs its hospital session and theatre: %v", row)
 	}
@@ -474,7 +479,7 @@ func (p *pilotWorkflow) offerAndInstruct(c pilotCase, opening pilotFields, origi
 	if queuedChecks() != 4 {
 		p.t.Fatal("the opening queue lost outstanding checks")
 	}
-	if row := p.row("liaison", "/openings", "items", "openingId", openingID); row["waitingChecks"] != nil || row["sessionRef"] != nil || row["roomRef"] != nil {
+	if row := p.row("liaison", "/openings", "items", "openingId", openingID); row["waitingChecks"] != nil || row["sessionRef"] != nil || row["roomRef"] != nil || row["endsAt"] != nil {
 		p.t.Fatalf("a verifier must not see other teams' requests: %v", row)
 	}
 	if pending := p.row("clerk", path+"/candidates", "items", "caseId", c.id)["requests"].([]any); len(pending) != 4 {

@@ -123,7 +123,8 @@ func readOperationalPage(r *http.Request, tx *sql.Tx, a core.Actor, object, quer
 func operationalOpeningsSQL() string {
 	return `
 	WITH page AS (
-		SELECT o.id,o.facility_id,o.state,o.version,o.usable_until,e.session_id,lower(e.slot) AS starts_at
+		SELECT o.id,o.facility_id,o.state,o.version,o.usable_until,e.session_id,
+		       lower(e.slot) AS starts_at,upper(e.slot) AS ends_at
 		FROM opening o JOIN booking_endpoint e ON (e.facility_id,e.id)=(o.facility_id,o.destination_endpoint_id)
 		WHERE o.facility_id=$1 AND o.state='staffed' AND o.usable_until>statement_timestamp()
 		  AND ($2::timestamptz IS NULL OR (o.usable_until,o.id)>($2,$3::uuid))
@@ -133,7 +134,7 @@ func operationalOpeningsSQL() string {
 	    'openingId',o.id,'sessionId',o.session_id,'state',o.state,'version',o.version,
 	    'startsAt',o.starts_at,'usableUntil',o.usable_until)
 	    || CASE WHEN staff_allowed($5,'` + reviewCandidates + `','facility',$1) THEN
-	      jsonb_strip_nulls(jsonb_build_object('sessionRef',s.session_ref,'roomRef',room.source_ref))
+	      jsonb_strip_nulls(jsonb_build_object('sessionRef',s.session_ref,'roomRef',room.source_ref,'endsAt',o.ends_at))
 	      || jsonb_build_object('waitingChecks',COALESCE((
 	        SELECT jsonb_agg(jsonb_build_object(
 	            'caseId',t.case_id,'kind',t.requirement_kind,'dueAt',t.due_at,
