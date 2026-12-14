@@ -5884,7 +5884,14 @@ present locally, is unused and superseded by <code>site/</code>, <code>workspace
 API router (<code>workspace/src/router.tsx</code> via <code>useSyncExternalStore</code>). Compile-time flag
 <code>__LIVE_WORKSPACE__</code> (<code>CASEBATON_LIVE=1</code>) switches between the live API store and the
 standalone fictional demo (<code>make workspace</code>, port <code>5180</code>).</p>
-<h4 id="17-frontend--navigation-tree-workspacesrcrolests-apptsx">Navigation tree (<code>workspace/src/roles.ts</code>, <code>App.tsx</code>)</h4>
+<p>The two builds share the router, store and records but not their screens. <code>src/main.tsx</code>
+loads <code>src/live-root.ts</code> for the live workspace (the pages below) or <code>src/desk/root.js</code> for the
+demo. The demo is the desk (see <code>workspace/src/desk/README.md</code>):
+one screen with a theatre calendar, the next piece of work and the handover, with details
+beside the calendar or in a dialog. Its pages are <code>/clerk</code>, <code>/clerk/worklist</code>, <code>/clerk/openings</code>
+and so on, as listed in <code>src/desk/structure.js</code>. <code>/clerk/openings/O-1</code> also opens that record.
+The demo store and the desk apply the same actions (<code>src/data/demo-actions.ts</code>).</p>
+<h4 id="17-frontend--live-navigation-tree-workspacesrcrolests-apptsx">Live navigation tree (<code>workspace/src/roles.ts</code>, <code>App.tsx</code>)</h4>
 <pre><code class="language-text">/
 ├── /clerk                 ClerkToday · /worklist · /openings[/:id] · /moves[/:id]
 │                          /calls · /lists · /lists/import · /lists/intake (live)
@@ -5938,7 +5945,7 @@ reports when needed. Navigation and sign-out stay available if a chunk fails to 
   (<code>casebaton.appearance</code>). Both preferences are optional. Disabling storage leaves the live workspace usable.</li>
 <li><strong>Demo mode (<code>useDemoStore</code>, <code>seed.ts</code>):</strong> seeds fictional <code>Kestrel Park Day Hospital</code>
   (<code>Friday 13 March 2026, 14:08</code>) in <code>sessionStorage['casebaton-workspace-v1']</code> with
-  one-click reset.</li>
+  one-click reset. The desk keeps its light or dark theme in <code>localStorage['casebaton.theme']</code>.</li>
 <li><strong>API client (<code>workspace/src/data/http.ts</code>):</strong> prefixes <code>/v1/facilities/${facilityId}</code>,
   attaches <code>X-CSRF-Token</code>, <code>Idempotency-Key</code> (<code>crypto.randomUUID()</code>), optional <code>If-Match: "&lt;v&gt;"</code>,
   retries ordinary commands once with the same key on a network <code>TypeError</code> and clears
@@ -5954,64 +5961,67 @@ reports when needed. Navigation and sign-out stay available if a chunk fails to 
   into exact integer minor units (<code>minorUnits</code>) and formats with <code>BigInt</code>
   (<code>formatPostingAmount</code>), blocking path traversal via strict UUID checks (<code>isRecordId</code>).</li>
 </ul>
-<h4 id="17-frontend--design-tokens-workspacesrcbrandbasecss-workspacesrcstylesworkspacecss">Design tokens (<code>workspace/src/brand/base.css</code> + <code>workspace/src/styles/workspace.css</code>)</h4>
-<div class="table-scroll" tabindex="0" role="region" aria-label="Table beginning with Token"><table>
+<h4 id="17-frontend--design-tokens-workspacesrcdeskstylesthemecss-workspacesrcstylesidentitycss">Design tokens (<code>workspace/src/desk/styles/theme.css</code>, <code>workspace/src/styles/identity.css</code>)</h4>
+<p>The desk defines the palette and type. The live pages keep their layout sheets
+(<code>brand/base.css</code>, <code>styles/workspace.css</code>, <code>styles/shift.css</code>) and <code>styles/identity.css</code>
+maps their tokens onto the desk's values. Live opens dark; the desk opens light.</p>
+<div class="table-scroll" tabindex="0" role="region" aria-label="Table beginning with Desk token"><table>
 <thead>
 <tr>
-<th>Token</th>
-<th>Value</th>
+<th>Desk token</th>
+<th>Light / dark</th>
+<th>Live token</th>
 <th>Purpose</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>--bg</code> / <code>--bg-raise</code></td>
-<td><code>#101718</code> / <code>#162021</code></td>
-<td>Dark background and raised surfaces</td>
+<td><code>--paper</code> / <code>--white</code></td>
+<td><code>#faf9f5</code> / <code>#fff</code> · <code>#0c1c18</code> / <code>#132721</code></td>
+<td><code>--bg</code> / <code>--panel</code></td>
+<td>Ground and raised surfaces</td>
 </tr>
 <tr>
-<td><code>--surface</code> / <code>--surface-2</code> / <code>--surface-3</code></td>
-<td><code>#213031</code> / <code>#29393a</code> / <code>#334445</code></td>
-<td>Cards, rows and controls</td>
-</tr>
-<tr>
+<td><code>--ink</code> / <code>--ink2</code> / <code>--muted</code></td>
+<td><code>#09362e</code> / <code>#153932</code> / <code>#586e69</code> · <code>#e5f6ec</code> / <code>#ddebe4</code> / <code>#a6bbb3</code></td>
 <td><code>--ink</code> / <code>--ink-2</code> / <code>--ink-3</code></td>
-<td><code>#f5faf9</code> / <code>#d3e0de</code> / <code>#b4c6c4</code></td>
 <td>Primary and supporting text</td>
 </tr>
 <tr>
-<td><code>--signal</code> / <code>--signal-wash</code></td>
-<td><code>#80e4c8</code> / <code>#20443e</code></td>
-<td>Primary actions and focus</td>
+<td><code>--accent</code> / <code>--solid</code> / <code>--sage</code></td>
+<td><code>#0b5c4a</code> / <code>#093d32</code> / <code>#e2efe5</code> · <code>#99e2c1</code> / <code>#afe9cc</code> / <code>#254d40</code></td>
+<td><code>--signal</code> / <code>--primary-hover</code> / <code>--signal-wash</code></td>
+<td>Primary actions, focus and selection</td>
 </tr>
 <tr>
-<td><code>--ok</code> / <code>--warn</code> / <code>--info</code> / <code>--risk</code></td>
-<td><code>#8fe3ab</code> / <code>#ffcd82</code> / <code>#b3d7ff</code> / <code>#ffa89d</code></td>
-<td>Status paired with text</td>
+<td><code>--baton</code></td>
+<td><code>#fc5722</code></td>
+<td><code>--baton</code></td>
+<td>The orange baton: the open slot and the current page</td>
 </tr>
 <tr>
-<td>Light appearance</td>
-<td><code>#f6f9f8</code> / <code>#ffffff</code> / <code>#112726</code></td>
-<td>Background, raised surface and primary text</td>
+<td><code>--trace</code></td>
+<td><code>#6d54a5</code> · <code>#caacfa</code></td>
+<td></td>
+<td>The connector between a patient's two dates</td>
 </tr>
 <tr>
-<td><code>--sans</code> / <code>--mono</code></td>
-<td><code>'Inter'</code> / <code>'Intel One Mono'</code> (<code>tnum</code>, <code>cv05</code>, <code>cv08</code>)</td>
-<td>Self-hosted WOFF2 fonts; tabular numerals &amp; slashed zero for case refs</td>
+<td><code>--head</code> / <code>--ui</code></td>
+<td><code>Newsreader</code> / <code>Inter</code></td>
+<td><code>--serif</code> / <code>--sans</code></td>
+<td>Titles in Newsreader, everything read or typed in Inter (<code>public/fonts</code>)</td>
 </tr>
 <tr>
+<td><code>--side</code> / <code>--utility</code> / <code>--panel</code></td>
+<td><code>clamp(208px, 15.7vw, 246px)</code> / <code>68px</code> / <code>clamp(308px, 23.2vw, 390px)</code></td>
 <td><code>--side-w</code> / <code>--top-h</code></td>
-<td><code>232px</code> / <code>64px</code></td>
-<td>Sticky sidebar + blurred topbar; drawer collapse at <code>≤ 1020px</code></td>
-</tr>
-<tr>
-<td><code>--r-sm</code> / <code>--r</code> / <code>--r-lg</code> / <code>--r-pill</code></td>
-<td><code>8px</code> / <code>12px</code> / <code>20px</code> / <code>999px</code></td>
-<td>Consistent component radii</td>
+<td>Sidebar, header and detail column</td>
 </tr>
 </tbody>
 </table>
-</div><h3 id="17-frontend--2-legacy-upload-and-funding-app-staffweb-served-at-staff">2. Legacy upload and funding app (<code>staffweb/</code>, served at <code>/staff</code>)</h3>
+</div><p>Booking colours always come with a word or symbol: ready, needs a check, on hold, open slot,
+staffing, released and offer out.</p>
+<h3 id="17-frontend--2-legacy-upload-and-funding-app-staffweb-served-at-staff">2. Legacy upload and funding app (<code>staffweb/</code>, served at <code>/staff</code>)</h3>
 <p>Uses React <code>19.3.1</code>, <code>@tanstack/react-router</code> <code>1.171.0</code>, TypeScript <code>7.0.2</code>, Vite <code>8.4.1</code>,
 and a light editorial stylesheet (<code>staffweb/src/styles.css</code>: <code>#f7f7f4</code> ground, <code>#ffffff</code>
 paper, <code>#242722</code> ink, Georgia serif headings, breakpoints <code>730px</code>/<code>500px</code>).</p>

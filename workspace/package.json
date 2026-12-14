@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc -p tsconfig.desk.json && vite build",
     "preview": "vite preview",
     "generate:api": "tools/openapi/node_modules/.bin/openapi-typescript ../docs/design/openapi.yaml -o src/data/api.generated.d.ts",
     "check:api": "tools/openapi/node_modules/.bin/openapi-typescript ../docs/design/openapi.yaml -o src/data/api.generated.d.ts --check"

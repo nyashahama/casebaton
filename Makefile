@@ -38,7 +38,7 @@ build: staffweb/dist/index.html staffweb/dist/workspace/index.html ## Build bin/
 staffweb/dist/index.html: $(wildcard staffweb/src/*) staffweb/index.html staffweb/package-lock.json staffweb/vite.config.js staffweb/tsconfig.json
 	npm --prefix staffweb run build
 
-staffweb/dist/workspace/index.html: staffweb/dist/index.html $(shell find workspace/src workspace/public -type f) workspace/index.html workspace/package-lock.json workspace/vite.config.ts workspace/tsconfig.json
+staffweb/dist/workspace/index.html: staffweb/dist/index.html $(shell find workspace/src workspace/public -type f) workspace/index.html workspace/package-lock.json workspace/vite.config.ts workspace/tsconfig.json workspace/tsconfig.desk.json
 	CASEBATON_LIVE=1 npm --prefix workspace run build -- --base /workspace/ --outDir ../staffweb/dist/workspace --emptyOutDir
 
 # Keep the web process in the foreground. Ctrl+C stops the rehearsal.
@@ -87,12 +87,13 @@ handbook: ## Rebuild docs/handbook.html and the diagrams after editing a chapter
 	$(PYTHON) tools/render_handbook.py
 
 test-staff-browser: build ## Exercise the shift, facility and staff workflows in Chrome
-	CHROME_BIN="$${CHROME_BIN:-$$(command -v google-chrome || command -v chromium)}" node workspace/test/shift.mjs
+	CHROME_BIN="$${CHROME_BIN:-$$(command -v google-chrome || command -v chromium)}" node workspace/test/desk.mjs
 	$(PYTHON) tools/check_staff.py --browser
 
 test-api: build ## Check every staff API route and observed response against OpenAPI
 	npm --prefix workspace run check:api
 	workspace/node_modules/.bin/tsc --noEmit -p workspace/tsconfig.json
+	workspace/node_modules/.bin/tsc -p workspace/tsconfig.desk.json
 	$(PYTHON) -m unittest discover -s tools -p 'test_openapi_contract.py'
 	$(PYTHON) tools/check_staff.py --contracts
 

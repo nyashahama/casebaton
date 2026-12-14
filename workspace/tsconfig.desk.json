@@ -1,0 +1,12 @@
+{
+  // The desk (src/desk) is JavaScript ported from the reviewed design. This pass checks it with
+  // the same settings the design was verified with: types inferred, not declared.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "noUnusedLocals": false,
+    "noUnusedParameters": false
+  },
+  "include": ["src/desk", "src/env.d.ts"]
+}

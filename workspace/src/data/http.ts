@@ -8,7 +8,7 @@ function readProblem(value: unknown): Problem {
   return {
     code: 'code' in value && typeof value.code === 'string' ? value.code : undefined,
     reason: 'reason' in value && typeof value.reason === 'string' ? value.reason : undefined,
-    owner: 'owner' in value && (typeof value.owner === 'string' || value.owner === null) ? value.owner : undefined,
+    owner: 'owner' in value && (typeof value.owner === 'string' || value.owner === null) ? value.owner as string | null : undefined,
     signInUrl: 'signInUrl' in value && typeof value.signInUrl === 'string' ? value.signInUrl : undefined,
   };
 }

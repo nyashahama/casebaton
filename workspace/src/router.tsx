@@ -58,6 +58,13 @@ export function navigate(to: string, rememberOrigin = false) {
   else proceed();
 }
 
+/** Show another address in place of this one, without a history entry. */
+export function replaceAddress(to: string) {
+  if (to === address()) return;
+  history.replaceState(null, '', to);
+  follow();
+}
+
 function origin() {
   if (typeof from !== 'string') return;
   return { to: from, path: from.split('?')[0] };
