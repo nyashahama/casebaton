@@ -2,7 +2,11 @@
 
 The clerk’s Today screen and reserve list come from the fictional workspace. The staff report comes from a separate signed-in browser rehearsal with synthetic data. Its figures describe that test run. They do not measure a hospital’s results.
 
-The banner and [50-second overview](media/overview.mp4) illustrate how a change to a theatre list works. The handoff illustration and the fictional staff portraits were created with OpenAI ImageGen. The narration uses [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) with the bf_emma voice. The score was composed for this demonstration.
+The banner and [50-second overview](media/overview.mp4) illustrate how a change to a theatre list works. The handoff illustration and the fictional staff portraits were created with OpenAI ImageGen.
+
+The synthetic English narration uses [Kyutai Pocket TTS](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) and its [Voice Zero](https://huggingface.co/kyutai/tts-voices#voice-zero) preset `caro_davy` (CC0). The takes were edited and mixed for this film.
+
+The original score, *The Call*, uses piano, strings and percussion from [Versilian Studios Community Edition](https://versilian-studios.com/vsco-community/) ([CC0](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE)) alongside synthesised sounds.
 
 [English captions](media/overview.vtt) · [Transcript](media/transcript.md)
 
