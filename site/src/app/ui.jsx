@@ -169,14 +169,16 @@ export function Brand({ reversed = false }) {
 const initials = { joseph: 'JT', nomsa: 'NZ', priya: 'PS' };
 export const ids = ['thandi', 'lerato', 'sipho', 'botha', 'pillay', 'naidoo', 'anele', 'marike', 'kabelo'];
 export function Face({ id, size = 32 }) {
-  const n = ids.indexOf(id);
+  const n = ids.indexOf(id),
+    // Preact 11 sets numbers as written, so plain numbers get pixels.
+    length = typeof size === 'number' ? size + 'px' : size;
   return (
     <span
       aria-hidden="true"
       class={'face' + (n < 0 ? ' initials' : '')}
       style={{
-        width: size,
-        height: size,
+        width: length,
+        height: length,
         backgroundPosition: (n % 3) * 50 + '% ' + Math.floor(n / 3) * 50 + '%',
       }}
     >

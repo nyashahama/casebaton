@@ -43,6 +43,16 @@ function Slide({ role, active, preview, standalone }) {
     </div>
   );
 }
+// Keep the tab title and the page's own address in step with the role
+// on screen, as if the visitor had opened that role's page.
+function retitle(title, path) {
+  document.title = title;
+  document.querySelector('meta[property="og:title"]')?.setAttribute('content', title);
+  for (const [selector, attribute] of [['link[rel="canonical"]', 'href'], ['meta[property="og:url"]', 'content']]) {
+    const el = document.querySelector(selector);
+    if (el) el.setAttribute(attribute, new URL(path, el.getAttribute(attribute)).href);
+  }
+}
 export function Teams({ initial = 'clerk', standalone = false }) {
   const [screen, preview] = useState(null);
   const [selected, setSelected] = useState(Object.hasOwn(roles, initial) ? initial : 'clerk');
@@ -52,7 +62,11 @@ export function Teams({ initial = 'clerk', standalone = false }) {
     track = useRef(null),
     swipe = useRef(null);
   const setRole = (id) => {
-    if (standalone) setView('/teams/' + id + '/');
+    if (standalone) {
+      const path = '/teams/' + id + '/';
+      setView(path);
+      retitle(roles[id].name + ' | Teams | CaseBaton', path);
+    }
     setSelected(id);
   };
   useLayoutEffect(() => {

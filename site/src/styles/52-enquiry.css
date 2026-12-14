@@ -226,3 +226,12 @@
     justify-self: stretch;
   }
 }
+/* Wraps every control so the whole form can stay disabled until its
+   script is ready; it adds no box of its own. */
+.enquiry-fields {
+  display: contents;
+}
+.enquiry-waiting {
+  color: var(--muted);
+  font-size: 14px;
+}

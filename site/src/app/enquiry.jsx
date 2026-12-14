@@ -2,7 +2,7 @@
 // opens a pre-filled email to VITE_CONTACT_EMAIL when no endpoint is set
 // (see src/contact.ts). Nothing is sent until the visitor submits.
 import { h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { contactEmail, formEndpoint } from '../contact.ts';
 import { I } from './ui.jsx';
 
@@ -60,7 +60,12 @@ function Field({ name, label, type = 'text', autoComplete, error }) {
 export function Enquiry({ topic, choose }) {
   const [role, setRole] = useState(''),
     [errors, setErrors] = useState({}),
-    [status, setStatus] = useState('idle');
+    [status, setStatus] = useState('idle'),
+    // The form arrives in the prerendered HTML. Until this script runs it
+    // stays disabled, so a browser without JavaScript can never submit it
+    // natively (which would put the details in the address).
+    [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   async function submit(event) {
     event.preventDefault();
@@ -159,7 +164,8 @@ export function Enquiry({ topic, choose }) {
                 </p>
               </div>
             ) : (
-              <form onSubmit={submit} noValidate>
+              <form method="post" onSubmit={submit} noValidate>
+                <fieldset class="enquiry-fields" disabled={!ready}>
                 <fieldset class="field">
                   <legend>What would you like?</legend>
                   <div class="enquiry-topics">
@@ -253,6 +259,13 @@ export function Enquiry({ topic, choose }) {
                 {status === 'unavailable' && (
                   <p class="field-error" role="alert">
                     This site can’t send requests yet. Nothing has left your browser.
+                  </p>
+                )}
+                </fieldset>
+                {!ready && (
+                  <p class="enquiry-waiting">
+                    The form needs JavaScript to send.{' '}
+                    {mail ? <>If it stays unavailable, write to {mail}.</> : 'If it stays unavailable, please try again later.'}
                   </p>
                 )}
               </form>

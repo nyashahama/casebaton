@@ -114,7 +114,9 @@ export function Capture({ name, phone, alt }) {
 }
 export function ViewShot({ name, close }) {
   const narrow = useQuery('(max-width:670px)');
-  const [phone, setPhone] = useState(narrow),
+  // Follow the screen width until the visitor picks a size.
+  const [chosen, setPhone] = useState(null),
+    phone = chosen ?? narrow,
     [fit, setFit] = useState(true),
     viewport = useRef(null);
   const [title, job, , description] = screens[name];

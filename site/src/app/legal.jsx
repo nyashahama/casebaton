@@ -22,8 +22,9 @@ export function Legal({ kind }) {
             </p>
             <p>
               If you request a walkthrough, we use your name, work email, facility, role and message only to
-              reply to that request and arrange the session. We don’t sell or share these details. Please
-              don’t include patient information in the form.
+              reply to that request and arrange the session. Fly.io hosts the form. Resend delivers your request
+              to our Gmail inbox. We don’t sell these details. Please don’t include patient information in the
+              form.
             </p>
             <h2>CaseBaton the product</h2>
             <p>

@@ -130,6 +130,33 @@ test('the enquiry form explains what is missing and sends nothing without a dest
   assert.match(await form.innerText(), /can’t send requests yet/);
 });
 
+test('without JavaScript the form stays disabled and sends nothing', async () => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  const page = await context.newPage();
+  await page.goto(base + '/contact/');
+  assert.ok(await page.locator('#name').isDisabled());
+  assert.ok(await page.locator('#enquiry button[type=submit]').isDisabled());
+  assert.match(await page.locator('.enquiry-waiting').innerText(), /needs JavaScript/);
+  await context.close();
+});
+
+test('changing role keeps portraits and the page title in step', async (t) => {
+  const page = await visit(t, '/teams/clerk/', 390);
+  await page.locator('[data-team="1"]').click(); // Clinical team, so new portraits mount
+  await page.waitForFunction(() => document.title.startsWith('Surgeon'));
+  assert.equal(new URL(page.url()).pathname, '/teams/surgeon/');
+  const empty = await page.evaluate(() =>
+    [...document.querySelectorAll('.face')].filter((f) => f.offsetParent && !f.getBoundingClientRect().width).length,
+  );
+  assert.equal(empty, 0, 'every visible portrait has a size');
+});
+
+test('enlarging a screenshot on a phone opens the phone capture', async (t) => {
+  const page = await visit(t, '/product/?view=finance', 390);
+  await page.getByRole('button', { name: /^Enlarge .* screenshot$/ }).first().click();
+  assert.match(await page.locator('dialog img.capture').getAttribute('src'), /-mobile\.webp$/);
+});
+
 test('the tour plays with captions', async (t) => {
   const page = await visit(t, '/');
   await page.getByRole('button', { name: 'Watch the tour' }).first().click();
