@@ -164,7 +164,8 @@ async function registerCaseAndCheckReceipt(page, base, reference, priority = 'ro
   await page.getByLabel('Patient number issuer').fill('H1');
   await page.getByLabel('Patient number', { exact: true }).fill(`P-${reference}-1`);
   await page.getByLabel('Hospital episode reference').fill(`C-${reference}-1`);
-  await page.getByLabel('Side').selectOption('left');
+  // The page's eye field, not the header's sidebar control.
+  await page.getByRole('combobox', { name: /^Side/ }).selectOption('left');
   await page.getByLabel('Funding plan reference').fill('A');
   await page.getByLabel('Clinical priority').selectOption(priority);
   await page.getByLabel('On the waiting list since').fill(localInput(new Date(Date.now() - 10 * 86400_000)));
@@ -287,6 +288,14 @@ async function checkSignInRecovery(path) {
   await page.context().close();
 }
 
+// Find a case in the header search, then close the dialog with the query still typed.
+async function searchFor(page, reference) {
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Search workspace' }).fill(reference);
+  await page.getByRole('option', { name: new RegExp(`^${reference}\\b`) }).waitFor();
+  await page.keyboard.press('Escape');
+}
+
 async function checkEndedSession() {
   const page = await signIn('clerk');
   await page.clock.install();
@@ -295,9 +304,8 @@ async function checkEndedSession() {
     get() { throw new DOMException('Disabled on this device', 'SecurityError'); },
   }));
   await page.reload();
-  await page.getByRole('combobox', { name: 'Search cases' }).fill('W1');
-  await page.locator('.user-btn').click();
-  await page.getByRole('menuitem', { name: 'Use light appearance' }).click();
+  await searchFor(page, 'W1');
+  await page.getByRole('button', { name: 'Light mode' }).click();
   await page.locator('html[data-appearance="light"]').waitFor();
   // End the session outside React, like a sign-out in a second tab.
   const ended = await page.evaluate(async () => {
@@ -308,7 +316,7 @@ async function checkEndedSession() {
   assert.equal(ended, 204);
   await page.clock.fastForward(31_000);
   await page.getByRole('heading', { name: 'Your session has ended' }).waitFor({ timeout: 4000 });
-  assert.equal(await page.getByRole('combobox', { name: 'Search cases' }).count(), 0);
+  assert.equal(await page.getByRole('combobox', { name: 'Search workspace' }).count(), 0);
   assert.equal(await page.locator('[data-appearance]').count(), 0);
   await closePage(page);
 }
@@ -331,13 +339,13 @@ async function checkOpenShift() {
   assert.ok((await rechecking).ok());
   await page.getByText('Refresh to check for changes.').waitFor({ state: 'hidden' });
   assert.notEqual(await refreshed.innerText(), checked);
-  await page.getByRole('combobox', { name: 'Search cases' }).fill('W1');
-  await page.locator('.user-btn').click();
-  await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click();
+  await searchFor(page, 'W1');
+  await page.getByRole('button', { name: 'Switch workspace' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await page.getByRole('heading', { name: 'You’re signed out' }).waitFor();
   await page.goBack();
   await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
-  assert.equal(await page.getByRole('combobox', { name: 'Search cases' }).count(), 0);
+  assert.equal(await page.getByRole('combobox', { name: 'Search workspace' }).count(), 0);
   assert.equal(await page.evaluate(() => sessionStorage.length), 0);
   await closePage(page);
 }

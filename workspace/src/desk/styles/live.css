@@ -1,0 +1,17 @@
+/*
+  The desk's shell around the live workspace (live-shell.jsx) uses the demo's own rules. This
+  sheet only covers what differs in live: the sidebar's pages and signature are links, not
+  buttons, and the earlier pages inside bring their own layout.
+*/
+
+.live a.navitem,
+.live a.signature {
+  color: inherit;
+  text-decoration: none;
+}
+.live a.recheck {
+  text-decoration: none;
+}
+.live-main {
+  outline: none;
+}
