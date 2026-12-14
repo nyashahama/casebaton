@@ -1,7 +1,7 @@
 // One fictional working day at one facility: Friday 13 March 2026, 14:08.
 // Patients appear as a case reference and initials, as the shared
 // worklists mask identity in the product design.
-import { at } from './time';
+import { at } from './time.ts';
 import type { Case, Member, ReqKind, Requirement, Session, Staff, State } from './types';
 
 export const FACILITY = 'Kestrel Park Day Hospital';

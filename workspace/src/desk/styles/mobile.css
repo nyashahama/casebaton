@@ -1,0 +1,854 @@
+/* The 768px high laptop still shows all seven intervals. */
+@media (min-width: 1020px) and (max-height: 905px) {
+  :root {
+    --utility: 61px;
+  }
+  .greeting {
+    padding: 19px 0;
+    min-height: 110px;
+  }
+  .greeting h1 {
+    font-size: clamp(36px, 2.75vw, 42px);
+    margin-top: 4px;
+    margin-bottom: 5px;
+  }
+  .board {
+    --bar: 57px;
+    --dh: 66px;
+    --key: 45px;
+    --step: clamp(56px, calc((100dvh - 364px) / 7), 78px);
+  }
+  .priority {
+    padding: 15px 17px;
+  }
+  .priority .worktitle {
+    margin: 12px 0 2px;
+    font-size: 29px;
+  }
+  .priority .sketch {
+    height: 84px;
+    right: 10px;
+    top: 3px;
+  }
+  .priority .btn {
+    margin-top: 13px;
+  }
+  .rail-title {
+    margin-bottom: 9px;
+  }
+  .holdbox {
+    margin-top: 16px;
+  }
+  .holdbox .rail-title {
+    margin-bottom: 6px;
+  }
+  .next-list {
+    margin-top: 6px;
+  }
+  .next-row {
+    min-height: clamp(62px, 8.3dvh, 73px);
+    padding: 10px 4px;
+  }
+  .holdnote {
+    padding: 14px 16px;
+  }
+  .holdnote p {
+    margin: 6px 0 11px;
+  }
+  .left nav {
+    margin-top: 22px;
+    gap: 19px;
+  }
+  .main {
+    padding-bottom: 19px;
+  }
+  .panel-body {
+    gap: 15px;
+  }
+  .candidate {
+    min-height: 47px;
+  }
+}
+@media (min-width: 1020px) and (max-height: 780px) {
+  .greeting {
+    min-height: 96px;
+    padding: 14px 0;
+  }
+  .greeting h1 {
+    font-size: 35px;
+  }
+  .board {
+    --bar: 54px;
+    --dh: 62px;
+    --step: clamp(53px, calc((100dvh - 345px) / 7), 64px);
+  }
+  .priority {
+    padding-block: 13px;
+  }
+  .priority .btn {
+    min-height: 37px;
+    margin-top: 11px;
+  }
+  .rail-title {
+    margin: 0 0 6px;
+  }
+  .rail-title h2 {
+    font-size: 19px;
+  }
+  .holdbox .rail-title h2 {
+    font-size: 17px;
+  }
+  .holdbox {
+    margin-top: 10px;
+  }
+  .holdnote {
+    padding-block: 12px;
+  }
+  .holdnote p {
+    margin-block: 5px 9px;
+  }
+  .next-row {
+    min-height: 57px;
+    padding-block: 8px;
+  }
+  .next-row b {
+    font-size: 14px;
+  }
+  .ball {
+    gap: 2px;
+  }
+  .details > .panel-body {
+    gap: 14px;
+  }
+  .details .candidate {
+    min-height: 44px;
+  }
+}
+@media (max-width: 1209px) {
+  :root {
+    --gutter: 24px;
+    --gap: 22px;
+    --side: 76px;
+  }
+  .shift-controls {
+    gap: 11px;
+  }
+  .team .pile .av {
+    width: 28px;
+    height: 28px;
+  }
+  .main:not(.expanded) .board:not(.wide) {
+    --axis: 57px;
+    --in: 11px;
+  }
+  .right .section-page {
+    --gutter: 30px;
+  }
+}
+@media (min-width: 1020px) and (max-width: 1080px) {
+  :root {
+    --gutter: 20px;
+    --gap: 19px;
+    --panel: 297px;
+  }
+  .team > span:nth-child(2) {
+    display: none;
+  }
+  .next-row {
+    gap: 11px;
+  }
+  .next-row b {
+    font-size: 14px;
+  }
+  .priority .sketch {
+    width: 41%;
+  }
+  .holdnote {
+    padding-inline: 14px;
+  }
+  .holdnote p {
+    font-size: 13.5px;
+  }
+  .details .panel-body {
+    padding-inline: 16px;
+  }
+}
+@media (max-width: 1019px) {
+  :root {
+    --utility: 61px;
+    --gutter: 24px;
+    --r: 17px;
+  }
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .top {
+    padding-inline: calc(var(--gutter) - 8px) var(--gutter);
+    gap: 11px;
+  }
+  .top .sep {
+    display: none;
+  }
+  .top .lookup {
+    width: min(23vw, 250px);
+  }
+  .top time span,
+  kbd {
+    display: none;
+  }
+  .top time {
+    margin: 0 6px;
+  }
+  .hospital {
+    font-size: 14px;
+  }
+  .avatarbtn {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 35px;
+    height: 39px;
+  }
+  .greeting {
+    min-height: 110px;
+    padding: 20px 0;
+  }
+  .greeting h1 {
+    font-size: clamp(32px, 4.15vw, 40px);
+  }
+  .team > span:nth-child(2) {
+    display: none;
+  }
+  .desk {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 26px;
+  }
+  .board {
+    --step: 71px;
+    --dh: 67px;
+    --bar: 59px;
+    --key: 47px;
+    grid-column: 1/-1;
+  }
+  .mywork {
+    display: contents;
+    container-type: normal;
+  }
+  .mywork > .rail-title {
+    display: none;
+  }
+  .mywork > .priority,
+  .mywork > .empty {
+    order: -1;
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 15px 21px;
+    gap: 3px 14px;
+    min-height: 110px;
+  }
+  .mywork > .priority .cap {
+    grid-area: 1/1;
+    font-size: 13px;
+  }
+  .mywork > .priority .worktitle {
+    grid-area: 2/1;
+    margin: 4px 0 0;
+    font-size: 27px;
+  }
+  .mywork > .priority p {
+    grid-area: 3/1;
+    font-size: 13.5px;
+  }
+  .mywork > .priority .btn {
+    grid-area: 1/2/4/3;
+    margin: 0;
+    width: 180px;
+  }
+  .mywork > .priority .sketch {
+    right: 230px;
+    width: 25%;
+    height: 95%;
+    top: 2%;
+  }
+  .next-list,
+  .holdbox {
+    margin-top: 0;
+  }
+  .next-list:empty {
+    display: none;
+  }
+  .next-list:empty + .holdbox {
+    grid-column: 1/-1;
+  }
+  .next-row {
+    min-height: 68px;
+    padding-block: 12px;
+  }
+  .holdbox .rail-title {
+    margin-bottom: 6px;
+  }
+  .weekly .ball {
+    font-size: 12.5px;
+    padding-inline: 8px;
+    left: 3px;
+    right: 3px;
+  }
+  .weekly .dayhead {
+    padding-inline: 6px;
+  }
+  .weekly .doctor {
+    font-size: 11.5px;
+    gap: 4px;
+  }
+  .weekly .slip {
+    font-size: 0;
+    gap: 0;
+  }
+  .weekly .slot-line > .icon {
+    display: none;
+  }
+  .weekly .slot-meta {
+    font-size: 11.5px;
+  }
+  .weekly .slot-meta {
+    gap: 3px;
+  }
+  .weekly .slot-label:before {
+    margin-right: 3px;
+  }
+}
+@media (max-width: 820px) {
+  .top .lookup {
+    width: 158px;
+  }
+  .team {
+    padding: 0;
+    gap: 4px;
+  }
+  .weekly .ball {
+    padding: 4px 5px 4px 8px;
+    font-size: 12px;
+  }
+  .weekly .slot-line strong {
+    letter-spacing: -0.04em;
+  }
+  .weekly .doctor .av {
+    display: none;
+  }
+  .weekly {
+    --axis: 53px;
+    --in: 9px;
+  }
+  .weekly .dayhead {
+    font-size: 14px;
+  }
+  .weekly .slot-meta {
+    font-size: 11px;
+  }
+  .weekly .slot-line strong .icon {
+    display: none;
+  }
+  .weekly .timezone small {
+    font-size: 9px;
+  }
+}
+@media (max-width: 720px) {
+  :root,
+  .right .section-page {
+    --utility: 59px;
+    --gutter: clamp(15px, 4.3vw, 25px);
+    --gap: 15px;
+    --r: 16px;
+  }
+  html {
+    scroll-padding-top: 76px;
+  }
+  .top {
+    gap: 7px;
+    padding-inline: calc(var(--gutter) - 6px) var(--gutter);
+  }
+  .top .hospital,
+  .top time,
+  .top .theme,
+  .lookup > span,
+  .top .lookup kbd {
+    display: none;
+  }
+  .compact-logo {
+    display: block;
+    height: 24px;
+    width: 130px;
+    margin-left: 1px;
+  }
+  .top .lookup {
+    background: transparent;
+    border: 0;
+    justify-content: center;
+    color: var(--ink);
+    padding: 0;
+    width: 34px;
+    min-height: 39px;
+  }
+  .top .ib,
+  .top .avatarbtn {
+    width: 35px;
+    height: 40px;
+  }
+  .top .avatarbtn {
+    margin-left: 4px;
+  }
+  .top .lookup .icon {
+    height: 20px;
+    width: 20px;
+  }
+  .top > .ib:first-child {
+    color: var(--ink);
+  }
+  .top .bell i {
+    top: 8px;
+    right: 6px;
+  }
+  .greeting {
+    position: relative;
+    padding: 23px 0 18px;
+    min-height: 0;
+    gap: 6px;
+  }
+  .greeting h1 {
+    font-size: clamp(26px, 7.75vw, 36px);
+    letter-spacing: -0.046em;
+    margin: 3px 0 5px;
+    line-height: 1.055;
+  }
+  .greeting p {
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .mobile-clock {
+    display: inline;
+  }
+  .greeting .shift-controls {
+    gap: 0;
+    align-self: stretch;
+    align-items: center;
+  }
+  .team {
+    display: none;
+  }
+  .handover-btn {
+    font-size: 0;
+    width: 39px;
+    height: 39px;
+    padding: 5px;
+    gap: 0;
+    border-radius: 11px;
+  }
+  .handover-btn .icon {
+    width: 18px;
+    height: 18px;
+  }
+  .desk {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .mywork > .priority {
+    display: flex;
+    align-items: flex-start;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0;
+    padding: 14px 17px 16px;
+    min-height: 146px;
+    border-radius: 16px;
+  }
+  .mywork > .priority .sketch {
+    width: 42%;
+    height: 100%;
+    right: 7px;
+    top: 0;
+  }
+  .mywork > .priority .cap {
+    gap: 7px;
+    font-size: 12.5px;
+  }
+  .mywork > .priority .worktitle {
+    margin: 10px 0 2px;
+    font-size: 27px;
+  }
+  .mywork > .priority p {
+    font-size: 13px;
+    max-width: 64%;
+    line-height: 1.32;
+  }
+  .mywork > .priority .btn {
+    min-height: 37px;
+    width: auto;
+    padding: 8px 13px;
+    font-size: 13px;
+    margin: 12px 0 0;
+    gap: 10px;
+  }
+  .mywork > .priority:not(.call) .sketch {
+    width: 32%;
+    right: 5px;
+  }
+  .mywork > .priority:not(.call) .worktitle {
+    font-size: 25px;
+  }
+  .mywork > .priority:not(.call) .btn {
+    max-width: 64%;
+  }
+  .board {
+    --bar: 56px;
+    --step: 68px;
+    --dh: 55px;
+    --in: 10px;
+    --key: 47px;
+  }
+  .expanded {
+    padding-top: var(--gutter);
+  }
+  .board .board-bar {
+    padding: 0 11px 0 16px;
+    gap: 9px;
+  }
+  .board-bar .sep,
+  .board-bar .yyyy,
+  .board-bar .arrows {
+    display: none;
+  }
+  .room {
+    font-size: 17px;
+    gap: 4px;
+  }
+  .cal-date {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .viewmenu > button {
+    min-height: 34px;
+    padding: 5px 9px;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .expand {
+    width: 28px;
+  }
+  .strip {
+    gap: 6px;
+    padding: 10px 13px;
+  }
+  .strip button {
+    padding: 6px 0;
+    gap: 1px;
+    font-size: 12px;
+    line-height: 1.32;
+    border-radius: 9px;
+  }
+  .strip button strong {
+    font-size: 16.5px;
+  }
+  .board .cal-head,
+  .board .grid {
+    --axis: 54px;
+  }
+  .axis > span {
+    right: 8px;
+    font-size: 11.5px;
+  }
+  .solo .dayhead {
+    font-size: 15px;
+    padding: 8px 9px;
+    gap: 4px;
+  }
+  .dayhead .doctor {
+    font-size: 12px;
+  }
+  .solo .dayhead .row {
+    gap: 5px;
+  }
+  .solo .ball {
+    padding-inline: 14px 12px;
+    gap: 4px;
+    left: 4px;
+    right: 4px;
+    border-radius: 10px;
+    font-size: 14px;
+  }
+  .solo .ball .slot-meta {
+    font-size: 12.5px;
+    display: flex;
+  }
+  .solo .ball .slot-meta > span:first-child,
+  .solo .ball:is(.check, .held, .opening, .pending) .slot-label {
+    display: inline;
+  }
+  .solo .ball .slot-label:before {
+    display: inline;
+  }
+  .solo .slot-line > .icon {
+    display: block;
+    width: 16px;
+  }
+  .board .keyrow {
+    padding: 10px 12px;
+    gap: 1px 8px;
+  }
+  .key {
+    font-size: 12px;
+    gap: 6px;
+    min-height: 26px;
+  }
+  .solo .timezone {
+    gap: 3px;
+    padding: 0;
+  }
+  .timezone small {
+    font-size: 9.5px;
+  }
+  .solo .agenda {
+    padding-inline: 13px;
+  }
+  .agitem {
+    grid-template-columns: 49px minmax(0, 1fr) auto 14px;
+    gap: 7px;
+    font-size: 13px;
+    padding-block: 14px;
+  }
+  .agitem .tag {
+    font-size: 11.5px;
+    padding: 4px 6px;
+  }
+  .agitem .tag .icon {
+    display: none;
+  }
+  .next-list {
+    margin-top: -5px;
+  }
+  .holdbox {
+    margin-top: 3px;
+  }
+  .next-row {
+    min-height: 68px;
+  }
+  .next-row .sicon {
+    width: 36px;
+    height: 36px;
+  }
+  .holdnote {
+    padding: 16px;
+  }
+  .holdnote p {
+    font-size: 14px;
+  }
+  .toast {
+    max-width: 92vw;
+    bottom: max(20px, env(safe-area-inset-bottom));
+    font-size: 13.5px;
+  }
+  input:not([type='radio'], [type='checkbox']),
+  textarea,
+  select,
+  .filter input[type='search'] {
+    font-size: 16px;
+  }
+  .modal:not(.mobile-nav) {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border-radius: 21px 21px 0 0;
+    max-height: 95dvh;
+  }
+  .modal:not(.mobile-nav) .modal-in {
+    max-height: 95dvh;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .detail-dialog {
+    height: fit-content;
+    top: auto;
+  }
+  .detail-dialog .modal-in {
+    height: auto;
+  }
+  .detail-dialog[open] {
+    animation: arrive 0.22s var(--ease);
+  }
+  .detail-dialog .panel-body {
+    padding: 17px 20px 24px;
+    gap: 18px;
+  }
+  .detail-dialog .sidetitle h2 {
+    font-size: 29px;
+  }
+  .detail-dialog .candidate {
+    min-height: 50px;
+  }
+  .detail-dialog .ticket {
+    padding-block: 13px;
+  }
+  .detail-dialog .ticket:last-child {
+    padding-left: 22px;
+  }
+  .modal .modal-top {
+    padding: 18px 20px 15px;
+  }
+  .modal-top h2 {
+    font-size: 27px;
+  }
+  .modal .modal-foot {
+    padding: 13px 20px;
+  }
+  .modal:not(.mobile-nav, .detail-dialog, .search-dialog) .modal-body {
+    padding: 19px 20px;
+  }
+  .search-dialog[open] {
+    margin: 10px auto auto;
+    max-width: calc(100% - 20px);
+    border-radius: 18px;
+  }
+  .omnibox {
+    padding: 8px 10px 8px 17px;
+    gap: 9px;
+  }
+  .results {
+    max-height: 56dvh;
+    padding: 9px;
+  }
+  .step {
+    min-height: 34px;
+  }
+  .step input {
+    width: 20px;
+    height: 20px;
+    margin-top: 0;
+  }
+  .panel-body .btn,
+  .modal-foot .btn {
+    min-height: 44px;
+  }
+  .panel-body .slim-link {
+    min-height: 41px;
+  }
+  .sidetitle .ib {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--surface);
+  }
+  .sidetitle > .row {
+    margin-right: -3px;
+  }
+  .panel-body .link {
+    min-height: 35px;
+  }
+}
+@media (max-width: 375px) {
+  .compact-logo {
+    width: 116px;
+  }
+  .top {
+    gap: 4px;
+  }
+  .top .avatarbtn {
+    margin-left: 2px;
+  }
+  .handover-btn {
+    width: 34px;
+    min-height: 35px;
+    height: 35px;
+  }
+  .greeting h1 {
+    font-size: 7.4vw;
+  }
+  .greeting p {
+    font-size: 12.3px;
+  }
+  .mywork > .priority p {
+    font-size: 12.5px;
+  }
+  .board .board-bar {
+    gap: 6px;
+    padding-inline: 11px;
+  }
+  .room {
+    font-size: 16px;
+  }
+  .board-bar .cal-date {
+    font-size: 12px;
+  }
+  .viewmenu > button {
+    gap: 5px;
+  }
+  .board .expand {
+    width: 26px;
+  }
+  .board .slot-meta {
+    gap: 4px;
+  }
+  .solo .ball .slot-meta {
+    font-size: 12px;
+  }
+  .solo .ball {
+    padding-inline: 11px 10px;
+  }
+  .agitem {
+    font-size: 12px;
+    gap: 6px;
+    padding-inline: 0;
+  }
+  .agitem > .icon {
+    display: none;
+  }
+  .agitem {
+    grid-template-columns: 43px minmax(0, 1fr) auto;
+  }
+  .modal .panel-body {
+    padding-inline: 16px;
+    gap: 16px;
+  }
+  .detail-dialog .candidate {
+    font-size: 13px;
+    gap: 6px;
+  }
+  .detail-dialog .sidetitle h2 {
+    font-size: 27px;
+  }
+}
+@media (max-width: 345px) {
+  .board-bar .cal-date {
+    display: none;
+  }
+  .top .compact-logo {
+    width: 107px;
+  }
+  .mywork > .priority {
+    padding-inline: 14px;
+  }
+  .mywork > .priority p {
+    max-width: 69%;
+  }
+  .mywork > .priority .sketch {
+    width: 36%;
+  }
+  .detail-dialog .candidate {
+    padding-inline: 7px;
+    gap: 6px;
+  }
+  .tag {
+    font-size: 12px;
+  }
+  .candidate .tag .icon {
+    display: none;
+  }
+  .opening-date .slot-label {
+    display: none;
+  }
+  .holdnote p {
+    font-size: 13.5px;
+  }
+  .holdnote .row:last-child {
+    gap: 5px;
+  }
+}

@@ -12,7 +12,15 @@ API router (`workspace/src/router.tsx` via `useSyncExternalStore`). Compile-time
 `__LIVE_WORKSPACE__` (`CASEBATON_LIVE=1`) switches between the live API store and the
 standalone fictional demo (`make workspace`, port `5180`).
 
-### Navigation tree (`workspace/src/roles.ts`, `App.tsx`)
+The two builds share the router, store and records but not their screens. `src/main.tsx`
+loads `src/live-root.ts` for the live workspace (the pages below) or `src/desk/root.js` for the
+demo. The demo is the desk (see `workspace/src/desk/README.md`):
+one screen with a theatre calendar, the next piece of work and the handover, with details
+beside the calendar or in a dialog. Its pages are `/clerk`, `/clerk/worklist`, `/clerk/openings`
+and so on, as listed in `src/desk/structure.js`. `/clerk/openings/O-1` also opens that record.
+The demo store and the desk apply the same actions (`src/data/demo-actions.ts`).
+
+### Live navigation tree (`workspace/src/roles.ts`, `App.tsx`)
 
 ```text
 /
@@ -73,7 +81,7 @@ stateDiagram-v2
   (`casebaton.appearance`). Both preferences are optional. Disabling storage leaves the live workspace usable.
 - **Demo mode (`useDemoStore`, `seed.ts`):** seeds fictional `Kestrel Park Day Hospital`
   (`Friday 13 March 2026, 14:08`) in `sessionStorage['casebaton-workspace-v1']` with
-  one-click reset.
+  one-click reset. The desk keeps its light or dark theme in `localStorage['casebaton.theme']`.
 - **API client (`workspace/src/data/http.ts`):** prefixes `/v1/facilities/${facilityId}`,
   attaches `X-CSRF-Token`, `Idempotency-Key` (`crypto.randomUUID()`), optional `If-Match: "<v>"`,
   retries ordinary commands once with the same key on a network `TypeError` and clears
@@ -89,19 +97,24 @@ stateDiagram-v2
   into exact integer minor units (`minorUnits`) and formats with `BigInt`
   (`formatPostingAmount`), blocking path traversal via strict UUID checks (`isRecordId`).
 
-### Design tokens (`workspace/src/brand/base.css` + `workspace/src/styles/workspace.css`)
+### Design tokens (`workspace/src/desk/styles/theme.css`, `workspace/src/styles/identity.css`)
 
-| Token | Value | Purpose |
-| --- | --- | --- |
-| `--bg` / `--bg-raise` | `#101718` / `#162021` | Dark background and raised surfaces |
-| `--surface` / `--surface-2` / `--surface-3` | `#213031` / `#29393a` / `#334445` | Cards, rows and controls |
-| `--ink` / `--ink-2` / `--ink-3` | `#f5faf9` / `#d3e0de` / `#b4c6c4` | Primary and supporting text |
-| `--signal` / `--signal-wash` | `#80e4c8` / `#20443e` | Primary actions and focus |
-| `--ok` / `--warn` / `--info` / `--risk` | `#8fe3ab` / `#ffcd82` / `#b3d7ff` / `#ffa89d` | Status paired with text |
-| Light appearance | `#f6f9f8` / `#ffffff` / `#112726` | Background, raised surface and primary text |
-| `--sans` / `--mono` | `'Inter'` / `'Intel One Mono'` (`tnum`, `cv05`, `cv08`) | Self-hosted WOFF2 fonts; tabular numerals & slashed zero for case refs |
-| `--side-w` / `--top-h` | `232px` / `64px` | Sticky sidebar + blurred topbar; drawer collapse at `≤ 1020px` |
-| `--r-sm` / `--r` / `--r-lg` / `--r-pill` | `8px` / `12px` / `20px` / `999px` | Consistent component radii |
+The desk defines the palette and type. The live pages keep their layout sheets
+(`brand/base.css`, `styles/workspace.css`, `styles/shift.css`) and `styles/identity.css`
+maps their tokens onto the desk's values. Live opens dark; the desk opens light.
+
+| Desk token | Light / dark | Live token | Purpose |
+| --- | --- | --- | --- |
+| `--paper` / `--white` | `#faf9f5` / `#fff` · `#0c1c18` / `#132721` | `--bg` / `--panel` | Ground and raised surfaces |
+| `--ink` / `--ink2` / `--muted` | `#09362e` / `#153932` / `#586e69` · `#e5f6ec` / `#ddebe4` / `#a6bbb3` | `--ink` / `--ink-2` / `--ink-3` | Primary and supporting text |
+| `--accent` / `--solid` / `--sage` | `#0b5c4a` / `#093d32` / `#e2efe5` · `#99e2c1` / `#afe9cc` / `#254d40` | `--signal` / `--primary-hover` / `--signal-wash` | Primary actions, focus and selection |
+| `--baton` | `#fc5722` | `--baton` | The orange baton: the open slot and the current page |
+| `--trace` | `#6d54a5` · `#caacfa` | | The connector between a patient's two dates |
+| `--head` / `--ui` | `Newsreader` / `Inter` | `--serif` / `--sans` | Titles in Newsreader, everything read or typed in Inter (`public/fonts`) |
+| `--side` / `--utility` / `--panel` | `clamp(208px, 15.7vw, 246px)` / `68px` / `clamp(308px, 23.2vw, 390px)` | `--side-w` / `--top-h` | Sidebar, header and detail column |
+
+Booking colours always come with a word or symbol: ready, needs a check, on hold, open slot,
+staffing, released and offer out.
 
 ## 2. Legacy upload and funding app (`staffweb/`, served at `/staff`)
 

@@ -1,0 +1,82 @@
+/*
+  The live workspace in the desk's identity.
+
+  The signed-in pages keep their own layout (workspace.css, shift.css). This sheet loads last and
+  swaps in the desk's palette and type (src/desk/styles/theme.css): green ink on warm paper,
+  Newsreader for page and record titles, Inter for everything a person reads or types, and the
+  CaseBaton signature in the sidebar. The live default stays dark; "Use light appearance" gives
+  the desk's day palette.
+*/
+
+:root {
+  --serif: 'Newsreader', 'Iowan Old Style', Georgia, serif;
+  --baton: #fc5722;
+  --bg: #0c1c18;
+  --rail: #10231d;
+  --bg-raise: #132721;
+  --panel: #132721;
+  --surface: #192e27;
+  --surface-2: #20463b;
+  --surface-3: #254d40;
+  --line: #293d36;
+  --line-2: #3a554b;
+  --control-line: #6f8a80;
+  --ink: #e5f6ec;
+  --ink-2: #ddebe4;
+  --ink-3: #a6bbb3;
+  --ink-4: #a4bcb2;
+  --ink-deco: #89a397;
+  --signal: #99e2c1;
+  --signal-ink: #99e2c1;
+  --signal-wash: #20463b;
+  --on-signal: #0a362b;
+  --primary-hover: #afe9cc;
+  --row-hover: #223d33;
+  --overlay-shadow: 0 0 0 1px var(--line-2), 0 18px 45px -15px #0007;
+}
+
+:root[data-appearance='light'] {
+  --bg: #faf9f5;
+  --rail: #f1f5ef;
+  --bg-raise: #fff;
+  --panel: #fff;
+  --surface: #f6f8f5;
+  --surface-2: #eaf1ea;
+  --surface-3: #dbeae0;
+  --line: #e2e9e3;
+  --line-2: #cbd8cf;
+  --control-line: #7f938a;
+  --ink: #09362e;
+  --ink-2: #153932;
+  --ink-3: #586e69;
+  --ink-4: #536c61;
+  --ink-deco: #71877d;
+  --signal: #0b5c4a;
+  --signal-ink: #0b5c4a;
+  --signal-wash: #e2efe5;
+  --on-signal: #fff;
+  --primary-hover: #093d32;
+  --row-hover: #eaf1ea;
+  --overlay-shadow: 0 0 0 1px var(--line), 0 15px 36px -18px #23463566;
+}
+
+/* Titles in Newsreader, as on the desk. */
+.ph-title, .signin-title, .auth-title, .unavailable-page h1, .ocard-title, .call-title, .release-title {
+  font-family: var(--serif);
+  font-weight: 400;
+  letter-spacing: -0.02em;
+}
+.ph-title { font-size: clamp(30px, 2.4vw, 38px); }
+
+/* The CaseBaton signature replaces the mark and wordmark in the sidebar. */
+.side-brand > svg, .side-brand > span { display: none; }
+.side-brand::before {
+  content: '';
+  width: 149px;
+  height: 28px;
+  background: url('../desk/assets/signature-paper.svg') left center / contain no-repeat;
+}
+[data-appearance='light'] .side-brand::before { background-image: url('../desk/assets/signature-ink.svg'); }
+
+/* The current page carries the desk's orange baton. */
+.nav-item.is-active { box-shadow: inset 3px 0 0 var(--baton); }

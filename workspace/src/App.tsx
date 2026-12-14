@@ -71,24 +71,6 @@ function ClerkReviews() {
   return api ? <LiveReviews api={api} role="clerk" /> : null;
 }
 
-function DemoApp() {
-  const { role, rest } = useRoute();
-  const { act, state } = useStore();
-  const staffId = role ? roles[role].staffId : null;
-  useEffect(() => { if (staffId) act.signIn(staffId); }, [staffId, act]);
-  useEffect(() => {
-    document.title = role ? `${roles[role].label} · CaseBaton` : 'Sign in · CaseBaton';
-  }, [role]);
-  if (!role) return <><SignIn /><Toasts /></>;
-  if (state.meId !== staffId) return null;
-  return (
-    <>
-      <Shell key={role} role={role}>{view(role, rest)}</Shell>
-      <Toasts />
-    </>
-  );
-}
-
 function LiveApp() {
   const { role, rest } = useRoute();
   const { state, live } = useStore();
@@ -121,4 +103,4 @@ function LiveApp() {
   </>;
 }
 
-export const App = __LIVE_WORKSPACE__ ? LiveApp : DemoApp;
+export const App = LiveApp;

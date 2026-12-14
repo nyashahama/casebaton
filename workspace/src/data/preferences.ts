@@ -1,6 +1,6 @@
 // Staff on shared or restricted workstations may have browser storage disabled.
 // Keep the allowed keys limited to display preferences.
-type PreferenceKey = 'casebaton.appearance' | `casebaton.workspace.${string}`;
+type PreferenceKey = 'casebaton.appearance' | 'casebaton.theme' | `casebaton.workspace.${string}`;
 
 export function preference(key: PreferenceKey) {
   try {
