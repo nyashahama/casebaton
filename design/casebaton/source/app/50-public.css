@@ -1,0 +1,621 @@
+.booking {
+  min-height: min(925px, 100vh);
+  padding: 187px 0 98px;
+}
+.booking .split-copy h1 {
+  max-width: 470px;
+}
+.booking .split-copy > p {
+  max-width: 435px;
+}
+.plan-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 11px;
+  margin-top: 27px;
+}
+.plan-pick button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 525;
+  font-size: 15px;
+  padding: 13px 18px;
+  border: 1px solid #dae3f0;
+  border-radius: 15px;
+  min-height: 49px;
+  background: #ffffffbc;
+  box-shadow: 0 3px 4px #1d375708;
+}
+.plan-pick button .ico {
+  color: var(--blue);
+}
+.plan-pick button[aria-pressed='true'],
+.plan-pick button:hover {
+  color: var(--blue);
+  background: #eef5ff;
+  border-color: #8ab6ff;
+}
+.plan-pick button[aria-pressed='true'] {
+  box-shadow:
+    0 0 0 1px #3f7aff,
+    0 4px 13px #155ed313;
+}
+.agenda {
+  padding: 29px 29px 31px;
+}
+.agenda-heading,
+.invite,
+.agenda-actions,
+.agenda li,
+.agenda li span {
+  display: flex;
+  align-items: center;
+}
+.agenda-heading {
+  gap: 13px;
+}
+.agenda-heading .ico {
+  color: var(--blue);
+}
+.agenda-heading h2 {
+  font-size: 21px;
+  letter-spacing: -0.037em;
+}
+.agenda-heading span {
+  font-size: 14px;
+  color: var(--muted);
+  margin-left: auto;
+}
+.invite {
+  gap: 15px;
+  min-height: 77px;
+  padding: 18px 0 21px;
+}
+.invite p {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.agenda ol {
+  padding: 13px 0 18px;
+  border-block: 1px solid var(--line);
+  position: relative;
+}
+.agenda ol:before {
+  content: '';
+  position: absolute;
+  left: 33px;
+  top: 20%;
+  bottom: 20%;
+  width: 1.5px;
+  background: #c6dafa;
+}
+.agenda li {
+  gap: 20px;
+  font-size: 15px;
+  line-height: 1.4;
+  min-height: 58px;
+  position: relative;
+}
+.agenda li b {
+  font-weight: 530;
+}
+.agenda li span {
+  justify-content: center;
+  width: 68px;
+  min-height: 32px;
+  background: #edf4ff;
+  border: 1px solid #d4e6ff;
+  color: var(--blue);
+  border-radius: 25px;
+  font-size: 13px;
+  flex-shrink: 0;
+  font-weight: 555;
+}
+.agenda-actions {
+  gap: 12px;
+  justify-content: space-between;
+  padding-top: 27px;
+}
+.agenda-actions .go {
+  font-size: 15px;
+  padding-inline: 17px;
+  min-height: 48px;
+}
+.agenda-actions .link {
+  font-size: 14.5px;
+}
+.agenda-unit .widget-note {
+  max-width: 425px;
+}
+.widget-note .ico {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+.feature-wash {
+  position: relative;
+  isolation: isolate;
+}
+.feature-wash:before {
+  background:
+    radial-gradient(ellipse 39% 52% at -4% 36%, #c1ecffbc, transparent),
+    radial-gradient(ellipse 38% 52% at 98% 22%, #c8deffba, transparent),
+    linear-gradient(white, #f7fbff 55%, white);
+  height: min(1060px, 100%);
+}
+.notes {
+  padding: 151px 0 136px;
+}
+.notes .section-intro {
+  margin-bottom: 59px;
+}
+.notes h1 {
+  font-size: clamp(50px, 5.1vw, 72px);
+}
+.note-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 52px 34px;
+}
+.note-link {
+  display: block;
+}
+.note-link.featured {
+  display: grid;
+  grid-column: 1/-1;
+  grid-template-columns: 56% 1fr;
+  gap: 4%;
+  align-items: center;
+  padding-bottom: 50px;
+  border-bottom: 1px solid var(--line);
+}
+.note-image {
+  border: 1px solid #dfeaf8;
+  background: white;
+  border-radius: 29px;
+  padding: 9px;
+  box-shadow:
+    0 4px 8px #18274906,
+    0 15px 48px -16px #264a8417;
+  transition:
+    transform 0.3s,
+    box-shadow 0.3s;
+}
+.note-link:hover .note-image {
+  transform: translateY(-3px);
+  box-shadow: var(--lift);
+}
+.note-tease {
+  padding: 26px 6px 0;
+}
+.featured .note-tease {
+  padding: 0;
+}
+.note-tease > span:first-child,
+.note header > div {
+  display: block;
+  font-weight: 480;
+  color: var(--muted);
+  letter-spacing: -0.015em;
+  font-size: 14px;
+}
+.note-tease i {
+  margin: 0 3px;
+  font-style: normal;
+}
+.note-tease h2 {
+  font-size: clamp(26px, 2.5vw, 34px);
+  line-height: 1.14;
+  letter-spacing: -0.045em;
+  margin: 14px 0 11px;
+  text-wrap: pretty;
+}
+.featured .note-tease h2 {
+  font-size: clamp(32px, 3vw, 42px);
+}
+.note-link:hover h2 {
+  color: var(--blue);
+}
+.note-tease p {
+  font-size: 16px;
+  line-height: 1.5;
+}
+.note-tease .link {
+  margin-top: 13px;
+}
+.hold-art {
+  --wash: #c3d2ff;
+  --glow: #fce6cb;
+}
+.hold-record {
+  width: 58%;
+  left: 21%;
+  top: 12%;
+  padding: 1.46em 1.65em;
+}
+.hold-record .sheet-cap .ico,
+.hold-record .sheet-foot {
+  color: var(--ochre);
+}
+.hold-track {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 1.35em 0;
+  gap: 1em;
+}
+.hold-track b {
+  font-size: 0.98em;
+}
+.hold-track b small {
+  font-size: 1.8em;
+  font-weight: 565;
+  letter-spacing: -0.052em;
+  color: var(--blue);
+}
+.hold-art .seal {
+  left: 42%;
+  bottom: 8%;
+}
+.note,
+.notice {
+  padding: 143px var(--gutter) 126px;
+}
+.note header {
+  text-align: center;
+  max-width: 900px;
+  margin: 0 auto 65px;
+}
+.note h1,
+.notice h1 {
+  font-size: clamp(43px, 4.7vw, 66px);
+  margin: 19px 0 22px;
+}
+.note header p {
+  font-size: 21px;
+  line-height: 1.45;
+  max-width: 730px;
+  margin: 0 auto;
+  text-wrap: balance;
+}
+.note header > div {
+  margin-top: 23px;
+  font-size: 14px;
+}
+.note header > div span {
+  margin: 0 5px;
+}
+.note-body {
+  max-width: 675px;
+  margin-inline: auto;
+}
+.note-body h2 {
+  font-size: 30px;
+  letter-spacing: -0.043em;
+  line-height: 1.16;
+  margin: 48px 0 14px;
+}
+.note-body p {
+  color: #34445e;
+  font-size: 18px;
+  line-height: 1.65;
+  letter-spacing: -0.018em;
+  margin: 15px 0 0;
+}
+.note-body blockquote {
+  padding: 25px 28px;
+  font-size: 23px;
+  font-weight: 480;
+  line-height: 1.42;
+  letter-spacing: -0.039em;
+  color: #16396f;
+  border-radius: 17px;
+  background: #eef6ff;
+  margin-top: 23px;
+}
+.note-body .visual {
+  margin-top: 28px;
+}
+.note-body .link {
+  margin-top: 18px;
+}
+.note .compact {
+  width: min(100%, 535px);
+  margin: 35px auto;
+}
+.note-body .widget-note {
+  font-size: 14px;
+  line-height: 1.45;
+  margin: 18px auto 0;
+}
+.next-up {
+  margin-top: 57px;
+  border-top: 1px solid var(--line);
+  padding-top: 31px;
+}
+.next-up > span {
+  font-size: 14px;
+  display: block;
+  color: var(--muted);
+}
+.next-up .link {
+  font-size: 21px;
+  text-align: left;
+  letter-spacing: -0.034em;
+  margin-top: 6px;
+}
+.notice .kicker {
+  margin-bottom: 4px;
+}
+.notice h2 {
+  font-size: 26px;
+}
+.notice .link {
+  margin-top: 25px;
+}
+.licences {
+  margin-top: 23px;
+  border-block: 1px solid var(--line);
+  padding: 18px 0;
+}
+.licences summary {
+  cursor: pointer;
+}
+.licences pre {
+  overflow: auto;
+  max-height: 370px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 13px;
+  line-height: 1.55;
+}
+@media (max-width: 1080px) {
+  .agenda {
+    padding: 24px 21px;
+  }
+  .agenda-actions .link {
+    font-size: 13px;
+  }
+  .agenda-actions .go {
+    font-size: 14px;
+    padding-inline: 14px;
+  }
+  .plan-pick button {
+    font-size: 14px;
+    padding-inline: 15px;
+  }
+  .agenda-actions .go {
+    min-height: 44px;
+  }
+}
+@media (max-width: 899px) {
+  .booking {
+    padding: 115px 0 73px;
+  }
+  .agenda-unit {
+    max-width: 556px;
+    width: 100%;
+  }
+  .plan-pick {
+    justify-content: center;
+  }
+  .booking .split-copy h1,
+  .booking .split-copy > p {
+    margin-inline: auto;
+  }
+  .agenda-actions .link {
+    font-size: 14.5px;
+  }
+  .agenda-actions .go {
+    padding-inline: 18px;
+    font-size: 15px;
+  }
+  .notes,
+  .note,
+  .notice {
+    padding-block: 113px 85px;
+  }
+  .note-link.featured {
+    gap: 24px;
+    grid-template-columns: 50% 1fr;
+    padding-bottom: 36px;
+  }
+  .note-list {
+    gap: 36px 22px;
+  }
+  .notes .section-intro {
+    margin-bottom: 37px;
+  }
+  .note-image {
+    border-radius: 20px;
+    padding: 5px;
+  }
+  .note-tease > span:first-child {
+    font-size: 13px;
+  }
+  .note-image .visual {
+    border-radius: 15px;
+  }
+  .note-tease p {
+    font-size: 15px;
+  }
+  .note h1,
+  .notice h1 {
+    margin-top: 12px;
+  }
+  .note header p {
+    font-size: 18px;
+  }
+  .note header {
+    margin-bottom: 41px;
+  }
+  .note-body p {
+    font-size: 17px;
+  }
+}
+@media (max-width: 680px) {
+  .note-link.featured,
+  .note-list {
+    display: block;
+  }
+  .note-link.featured {
+    padding-bottom: 0;
+    border-bottom: none;
+  }
+  .note-link + .note-link {
+    margin-top: 34px;
+  }
+  .featured .note-tease,
+  .note-tease {
+    padding: 19px 2px 0;
+  }
+  .featured .note-tease h2,
+  .note-tease h2 {
+    font-size: 26px;
+    margin: 9px 0 8px;
+  }
+  .note-tease .link {
+    margin-top: 6px;
+  }
+  .hold-record {
+    width: 81%;
+    left: 9%;
+    top: 14%;
+  }
+  .hold-art .seal {
+    left: 26%;
+    bottom: 11%;
+  }
+  .note h1,
+  .notice h1 {
+    font-size: clamp(35px, 9.9vw, 46px);
+  }
+  .note header > div {
+    font-size: 13px;
+    line-height: 1.4;
+    text-wrap: balance;
+  }
+  .note-body h2,
+  .notice h2 {
+    font-size: 25px;
+    margin-top: 36px;
+  }
+  .note header p {
+    font-size: 17px;
+  }
+  .note-body p {
+    font-size: 16px;
+    line-height: 1.6;
+  }
+  .note-body blockquote {
+    font-size: 19px;
+    padding: 20px 21px;
+  }
+}
+@media (max-width: 550px) {
+  .booking {
+    padding-top: 106px;
+  }
+  .booking .split-inner {
+    gap: 26px;
+  }
+  .booking .split-copy h1 {
+    max-width: 330px;
+  }
+  .plan-pick {
+    gap: 9px;
+    margin-top: 22px;
+  }
+  .plan-pick button {
+    min-height: 40px;
+    border-radius: 13px;
+    padding: 9px 13px;
+    font-size: 13px;
+    gap: 7px;
+  }
+  .plan-pick button .ico {
+    width: 15px;
+  }
+  .agenda-unit {
+    width: calc(100% + 11px);
+  }
+  .agenda-unit .shell {
+    padding: 8px;
+    border-radius: 29px;
+  }
+  .agenda {
+    padding: 19px 17px;
+  }
+  .agenda-heading {
+    gap: 9px;
+  }
+  .agenda-heading h2 {
+    font-size: 18px;
+  }
+  .agenda-heading span {
+    font-size: 13px;
+  }
+  .invite {
+    gap: 12px;
+    padding: 15px 0;
+    min-height: 65px;
+  }
+  .invite p {
+    font-size: 13px;
+  }
+  .invite .face {
+    height: 31px !important;
+    width: 31px !important;
+  }
+  .agenda ol:before {
+    left: 27px;
+  }
+  .agenda li {
+    gap: 12px;
+    font-size: 14px;
+    min-height: 53px;
+    padding: 6px 0;
+  }
+  .agenda li span {
+    width: 55px;
+    min-height: 28px;
+    font-size: 12px;
+  }
+  .agenda ol {
+    padding: 10px 0 13px;
+  }
+  .agenda-actions {
+    flex-direction: column;
+    padding-top: 18px;
+    gap: 7px;
+  }
+  .agenda-actions .go {
+    width: 100%;
+  }
+  .agenda-actions .link {
+    min-height: 35px;
+  }
+  .widget-note {
+    margin-top: 14px;
+  }
+  .agenda-unit .widget-note {
+    max-width: 325px;
+  }
+}
+@media (max-width: 365px) {
+  .agenda {
+    padding: 17px 13px;
+  }
+  .plan-pick button {
+    padding-inline: 10px;
+    gap: 5px;
+    font-size: 12.5px;
+  }
+  .plan-pick button .ico {
+    display: none;
+  }
+  .note-tease h2,
+  .featured .note-tease h2 {
+    font-size: 23px;
+  }
+}

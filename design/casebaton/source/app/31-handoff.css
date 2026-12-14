@@ -1,0 +1,603 @@
+/* Booking histories bridge the capture viewer and the financial register. */
+.transfer {
+  position: relative;
+  isolation: isolate;
+  padding: 50px 0 107px;
+  overflow: clip;
+}
+.transfer .section-intro {
+  max-width: 960px;
+  margin-bottom: 52px;
+  padding: 0 18px;
+}
+.transfer h2 {
+  font-size: clamp(35px, 4vw, 49px);
+  text-wrap: balance;
+}
+.transfer .switcher {
+  margin-top: 31px;
+}
+.transfer .switcher button {
+  min-height: 42px;
+}
+.transfer-map {
+  display: grid;
+  grid-template-columns: 22.5% 12% 31% 12% 22.5%;
+  position: relative;
+  isolation: isolate;
+  align-items: center;
+  width: min(1054px, 100% - 72px);
+  margin: auto;
+  --task: #914200;
+  --lit: #fff3e3;
+  --signal: #ae6e18;
+  font-variant-numeric: tabular-nums;
+}
+.transfer-map[data-transfer='ready'] {
+  --task: #056b53;
+  --lit: #e3faf2;
+  --signal: #1eac94;
+}
+.transfer-live {
+  position: relative;
+  margin: auto;
+  max-width: 1320px;
+  --shine: 255 216 161;
+}
+.transfer-live[data-light='waiting'] {
+  --shine: 170 180 255;
+}
+.transfer-live[data-light='ready'] {
+  --shine: 109 230 206;
+}
+.transfer-live:before {
+  content: '';
+  position: absolute;
+  inset: -34% 0;
+  mask-image: radial-gradient(ellipse 52% 51% at 50% 50%, black 51%, transparent 99%);
+  background:
+    radial-gradient(ellipse 42% 55% at 30% 62%, #94dfff8a, transparent),
+    radial-gradient(ellipse 42% 57% at 71% 56%, rgb(var(--shine) / 0.51), transparent),
+    radial-gradient(ellipse 29% 51% at 53% 39%, #90b3ff84, transparent);
+  z-index: -1;
+  pointer-events: none;
+}
+.transfer-map :is(b, time) {
+  font-weight: 550;
+}
+.transfer-map :is(small, li) {
+  letter-spacing: -0.022em;
+}
+.transfer-dates {
+  display: grid;
+  gap: 52px;
+}
+.transfer-slip,
+.transfer-task,
+.transfer-record {
+  border: 1px solid #dbe6f6;
+  background: white;
+  box-shadow: var(--soft);
+  border-radius: 20px;
+  position: relative;
+}
+.transfer-slip {
+  --c: var(--muted);
+  --tab: #f3f6fb;
+  border-radius: 17px;
+  box-shadow:
+    0 6px 0 -1px white,
+    0 6px 0 #dce6f6,
+    0 10px 28px #2546781e;
+}
+.transfer-slip.proposed {
+  --tab: #eaf2ff;
+  --c: var(--blue);
+}
+.transfer-slip > div,
+.transfer-slip > b,
+.transfer-slip small,
+.transfer-task > div,
+.transfer-record > div,
+.transfer-record li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transfer-slip > div {
+  background: var(--tab);
+  color: var(--c);
+  padding: 9px 16px;
+  border-radius: inherit;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  font-size: 14px;
+  font-weight: 550;
+}
+.transfer-slip > b {
+  padding: 12px 16px 0;
+  font-size: 18px;
+  letter-spacing: -0.033em;
+  justify-content: space-between;
+}
+.transfer-slip time {
+  color: var(--c);
+  font-size: 19px;
+}
+.transfer-slip small {
+  padding: 8px 16px 15px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 510;
+  color: var(--task);
+  gap: 5px;
+}
+[data-transfer='ready'] .original small {
+  color: var(--muted);
+}
+.transfer-join {
+  height: 100%;
+  width: 100%;
+  color: var(--royal);
+}
+.transfer-signal {
+  opacity: 0;
+}
+.transfer-record {
+  box-shadow: var(--raised), var(--lift);
+  padding: 0 20px;
+  border-radius: 23px;
+}
+.transfer-record > div {
+  min-height: 62px;
+  gap: 9px;
+}
+.transfer-record h3 {
+  font-size: 18px;
+  letter-spacing: -0.04em;
+  font-weight: 610;
+}
+.transfer-record small {
+  margin-left: auto;
+  font-size: 13.5px;
+  color: var(--muted);
+  font-weight: 510;
+}
+.transfer-record ul {
+  margin: 0;
+  list-style: none;
+  border-block: 1px solid var(--line);
+  padding: 8px 0;
+}
+.transfer-record li {
+  height: 35px;
+  gap: 9px;
+  font-size: 15px;
+  font-weight: 465;
+  --state: #8e4b06;
+}
+.transfer-record li[data-checked='true'] {
+  --state: var(--teal);
+}
+.transfer-record li b {
+  margin-left: auto;
+  font-size: 13.5px;
+  color: var(--state);
+}
+.transfer-record li svg {
+  color: var(--state);
+}
+.transfer-record > div b {
+  font-size: 14.5px;
+}
+.transfer-to {
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.transfer-to:before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 100%;
+  height: 0;
+  border-top: 1.5px dashed var(--signal);
+  opacity: 0.72;
+  z-index: -1;
+}
+[data-transfer='ready'] .transfer-to:before {
+  border-top-style: solid;
+}
+.transfer-to span,
+.transfer-task > div:first-child span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+}
+.transfer-to span {
+  border-radius: 50%;
+  background: white;
+  border: 1px solid #d4dff1;
+  color: var(--task);
+  box-shadow: var(--raised);
+}
+.transfer-task {
+  padding: 16px 18px;
+}
+.transfer-task > div:first-child {
+  font-weight: 550;
+  font-size: 15px;
+  color: var(--task);
+}
+.transfer-task > div:first-child span {
+  background: var(--lit);
+  border-radius: 12px;
+}
+.transfer-task h3 {
+  margin: 13px 0 14px;
+  font-size: 20.5px;
+  font-weight: 585;
+  letter-spacing: -0.043em;
+}
+.transfer-task > div:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  font-size: 14.5px;
+  gap: 10px;
+}
+.transfer-task b small {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+  font-size: 13.5px;
+  margin-top: 4px;
+}
+.transfer-history {
+  position: relative;
+  display: flex;
+  width: min(592px, 100% - 24px);
+  margin: 46px auto 0;
+}
+.transfer-history button {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  text-align: center;
+  border-radius: 15px;
+  min-height: 76px;
+}
+.transfer-history:before {
+  content: '';
+  position: absolute;
+  inset: 12px calc(100% / 6) auto;
+  background: linear-gradient(to right, #b6ccff var(--portion), var(--line) var(--portion));
+  height: 2px;
+  pointer-events: none;
+}
+.transfer-history span {
+  height: 14px;
+  width: 14px;
+  margin: 6px auto 7px;
+  border: 2px solid white;
+  background: #bdc9dc;
+  border-radius: 50%;
+  z-index: 1;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s,
+    background 0.2s;
+}
+.transfer-history [data-past='true'] span {
+  background: #85aaf9;
+}
+.transfer-history :is([aria-pressed='true'], button:hover) span {
+  background: var(--royal);
+  transform: scale(1.33);
+  box-shadow: 0 0 0 4px #1e6dff15;
+}
+.transfer-history b {
+  font-size: 15.5px;
+  font-weight: 550;
+}
+.transfer-history time {
+  font-size: 13.5px;
+  color: var(--muted);
+  font-weight: 465;
+}
+.transfer-history :is([aria-pressed='true'], button:hover),
+.transfer-history :is([aria-pressed='true'], button:hover) time {
+  color: var(--blue);
+}
+.transfer-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 26px auto 0;
+  gap: 17px;
+  font-size: 14px;
+  line-height: 1.25;
+  color: var(--muted);
+}
+.transfer-link .link {
+  font-size: 15px;
+}
+.transfer-link span {
+  border-right: 1px solid #dce6f6;
+  padding-right: 17px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .trace-on .transfer-signal {
+    animation: carry 0.74s ease-in-out 0.1s both;
+  }
+  .trace-on .transfer-to span {
+    animation: pass-on 0.5s cubic-bezier(0.19, 0.67, 0.35, 1) 0.55s both;
+  }
+  .trace-on .transfer-task {
+    animation: receive 0.45s ease-out 0.67s both;
+  }
+  @keyframes carry {
+    0% {
+      stroke-dashoffset: 0;
+      opacity: 0;
+    }
+    20%,
+    72% {
+      opacity: 1;
+    }
+    100% {
+      stroke-dashoffset: -111;
+      opacity: 0;
+    }
+  }
+  @keyframes pass-on {
+    0%,
+    100% {
+      transform: none;
+    }
+    48% {
+      transform: scale(1.13);
+      box-shadow: 0 0 0 5px #ffffff64;
+    }
+  }
+  @keyframes receive {
+    0%,
+    100% {
+      transform: none;
+    }
+    55% {
+      transform: translateY(-3px);
+      border-color: var(--signal);
+    }
+  }
+}
+@media (max-width: 1080px) and (min-width: 800px) {
+  .transfer-map {
+    width: calc(100% - 54px);
+    grid-template-columns: 24% 1fr clamp(275px, 32vw, 320px) 1fr 24%;
+  }
+  .transfer-slip > div,
+  .transfer-slip > b,
+  .transfer-slip small {
+    padding-inline: 12px;
+  }
+  .transfer-slip > b,
+  .transfer-slip time {
+    font-size: clamp(15px, 1.74vw, 18px);
+  }
+  .transfer-record {
+    padding-inline: 13px;
+  }
+  .transfer-record li {
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  .transfer-record li b,
+  .transfer-record small {
+    font-size: 12.5px;
+  }
+  .transfer-record h3 {
+    font-size: 16.5px;
+  }
+  .transfer-record > div {
+    gap: 6px;
+  }
+  .transfer-task {
+    padding: 13px;
+  }
+  .transfer-task h3 {
+    font-size: clamp(16.5px, 1.88vw, 20px);
+  }
+  .transfer-task > div:first-child,
+  .transfer-task > div:last-child {
+    font-size: 13.5px;
+    gap: 7px;
+  }
+  .transfer-task > div:first-child span {
+    width: 29px;
+    height: 29px;
+    border-radius: 9px;
+  }
+  .transfer-task b small {
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 799px) {
+  .transfer {
+    position: relative;
+    isolation: isolate;
+    padding: 18px 0 68px;
+  }
+  .transfer .section-intro {
+    margin-bottom: 31px;
+  }
+  .transfer .section-intro p {
+    max-width: 400px;
+    font-size: 16px;
+  }
+  .transfer h2 {
+    font-size: clamp(29px, 7.8vw, 39px);
+  }
+  .transfer .switcher {
+    margin-top: 21px;
+    max-width: 100%;
+  }
+  .transfer .switcher button {
+    font-size: 14px;
+    min-height: 40px;
+    padding: 7px 15px;
+  }
+  .transfer-map {
+    grid-template-columns: 1fr;
+    width: min(405px, 100% - 46px);
+  }
+  .transfer-live {
+    max-width: 650px;
+  }
+  .transfer-live:before {
+    inset: -10% 0;
+    mask-image: linear-gradient(transparent, black 24%, black 77%, transparent);
+  }
+  .transfer-dates {
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+  }
+  .transfer-slip > div {
+    padding: 8px 13px;
+    font-size: 13px;
+    gap: 6px;
+  }
+  .transfer-slip > b {
+    padding: 10px 14px 11px;
+    flex-direction: column;
+    align-items: start;
+    gap: 2px;
+    font-size: 14px;
+  }
+  .transfer-slip time {
+    font-size: 23px;
+    letter-spacing: -0.04em;
+  }
+  .transfer-slip small {
+    display: none;
+  }
+  .transfer-join {
+    height: 42px;
+  }
+  .transfer-to {
+    height: 52px;
+  }
+  .transfer-to:before {
+    height: 100%;
+    width: 0;
+    top: 0;
+    border-top: 0;
+    border-left: 1.5px dashed var(--signal);
+  }
+  [data-transfer='ready'] .transfer-to:before {
+    border-left-style: solid;
+  }
+  .transfer-to span {
+    width: 29px;
+    height: 29px;
+  }
+  .transfer-record {
+    padding: 0 17px;
+  }
+  .transfer-record > div {
+    min-height: 54px;
+  }
+  .transfer-record ul {
+    padding-block: 6px;
+  }
+  .transfer-record li {
+    font-size: 14px;
+    height: 33px;
+    gap: 7px;
+  }
+  .transfer-record li b,
+  .transfer-record small {
+    font-size: 13px;
+  }
+  .transfer-record h3 {
+    font-size: 17px;
+  }
+  .transfer-task {
+    padding: 13px 18px 17px;
+  }
+  .transfer-task h3 {
+    margin: 11px 0 4px;
+    font-size: 18px;
+  }
+  .transfer-task > div:last-child {
+    padding: 0;
+    border: 0;
+  }
+  .transfer-task > div:last-child .face {
+    position: absolute;
+    right: 18px;
+    bottom: 17px;
+  }
+  .transfer-task > div:last-child b,
+  .transfer-task b small {
+    display: inline;
+    font-size: 13.5px;
+    font-weight: 465;
+    color: var(--muted);
+  }
+  .transfer-task b small:before {
+    content: ' · ';
+  }
+  .transfer-history {
+    margin-top: 30px;
+    width: min(410px, 100% - 20px);
+  }
+  .transfer-history b {
+    font-size: 14px;
+  }
+  .transfer-history time {
+    font-size: 12.5px;
+  }
+  .transfer-link {
+    flex-direction: column-reverse;
+    margin-top: 12px;
+    gap: 9px;
+  }
+  .transfer-link span {
+    font-size: 13px;
+    border: 0;
+    padding: 0;
+  }
+}
+@media (max-width: 374px) {
+  .transfer .switcher button {
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+  .transfer-map {
+    width: calc(100% - 32px);
+  }
+  .transfer-slip > div {
+    padding-inline: 11px;
+  }
+  .transfer-record {
+    padding-inline: 12px;
+  }
+  .transfer-record li {
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  .transfer-record h3 {
+    font-size: 16px;
+  }
+  .transfer-record > div {
+    gap: 7px;
+  }
+  .transfer-task > div:last-child b,
+  .transfer-task b small {
+    font-size: 12.5px;
+  }
+}

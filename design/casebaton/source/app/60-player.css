@@ -1,0 +1,139 @@
+.player {
+  width: min(1130px, calc((100dvh - 252px) * 16 / 9), 100% - 40px);
+  min-width: min(560px, 100% - 24px);
+  background: #fff;
+  overflow-x: hidden;
+}
+.player .dialog-top {
+  padding: 12px 20px;
+}
+.player .dialog-top h2 {
+  font-size: 19px;
+}
+.player video {
+  width: 100%;
+  aspect-ratio: 16/9;
+  background: var(--nav);
+}
+.player video::cue {
+  font-family: Inter, sans-serif;
+  line-height: 1.4;
+  font-weight: 455;
+}
+.player .movie-chapters {
+  display: flex;
+  align-items: stretch;
+  overflow: auto;
+  position: relative;
+  gap: 6px;
+  margin: 15px 16px 10px;
+  scrollbar-width: thin;
+  scrollbar-color: #c3d6eb transparent;
+}
+.movie-chapters button {
+  padding: 10px 12px;
+  border-radius: 12px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 535;
+  color: #263953;
+  flex: 1;
+}
+.movie-chapters button span {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 5px;
+  letter-spacing: -0.01em;
+}
+.movie-chapters button[aria-pressed='true'],
+.movie-chapters button:hover {
+  background: #edf4ff;
+  color: var(--blue);
+}
+.movie-chapters button[aria-pressed='true'] span {
+  color: var(--blue);
+}
+.movie-chapters button:focus-visible {
+  outline-offset: -3px;
+}
+.movie-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 20px;
+  padding: 7px 0 11px;
+  border-top: 1px solid var(--line);
+}
+.movie-end button,
+.movie-end .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  min-height: 42px;
+}
+.movie-end button:hover {
+  color: var(--blue);
+}
+.transcript {
+  border-top: 1px solid var(--line);
+  padding: 20px 25px 25px;
+  overflow: auto;
+  max-height: 45vh;
+}
+.transcript > div {
+  display: flex;
+  gap: 20px;
+  margin: 1.2em 0;
+}
+.transcript > div > span {
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+  color: var(--muted);
+}
+.transcript h3 {
+  font-size: 16px;
+  letter-spacing: -0.024em;
+}
+.transcript p {
+  font-size: 15px;
+  margin-top: 5px;
+  max-width: 68ch;
+}
+.transcript > p {
+  font-size: 14px;
+  margin-top: 0;
+}
+.video-fallback {
+  padding: 15px 20px;
+  font-size: 15px;
+}
+@media (max-width: 680px) {
+  .player {
+    width: calc(100% - 20px);
+  }
+  .player .dialog-top {
+    padding: 12px 15px;
+  }
+  .player .dialog-top h2 {
+    font-size: 17px;
+  }
+  .player .movie-chapters {
+    margin-inline: 10px;
+    gap: 4px;
+  }
+  .player .movie-end {
+    margin-inline: 15px;
+  }
+  .player .movie-end button,
+  .player .movie-end .link {
+    font-size: 13px;
+  }
+  .player .transcript {
+    padding: 17px;
+  }
+  .transcript > div {
+    gap: 13px;
+  }
+}

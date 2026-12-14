@@ -1,0 +1,169 @@
+.reel {
+  position: relative;
+  isolation: isolate;
+}
+.reel-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #ffffffef;
+  color: var(--blue);
+  box-shadow:
+    0 2px 7px #1b3c7319,
+    inset 0 0 0 1px #1528490f;
+  z-index: 5;
+}
+.reel .reel-control:focus-visible {
+  position: absolute;
+}
+.reel-control:hover {
+  box-shadow:
+    0 3px 10px #17346025,
+    inset 0 0 0 1px #1753df35;
+  background: white;
+}
+.reel-control svg:not(.ico) {
+  position: absolute;
+  inset: 0;
+  transform: rotate(-90deg);
+}
+.reel-control .ico {
+  width: 16px;
+  height: 16px;
+}
+.reel .in-beat {
+  animation: sheet-in 0.42s cubic-bezier(0.23, 0.81, 0.34, 1) both;
+}
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.6em) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reel[data-beat='0'] .ring:not(.jr) .call-dot,
+.reel[data-beat='0'] .spot {
+  background: #fff5df;
+  color: var(--ochre);
+}
+.reel .spot,
+.mini-meter i,
+.v-row,
+.reel .mini-record,
+.reel .receipt-mini strong {
+  transition:
+    color 0.3s,
+    background-color 0.3s,
+    width 0.5s,
+    transform 0.42s cubic-bezier(0.2, 0.8, 0.1, 1);
+}
+.reel[data-beat='0'] .mini-meter i {
+  width: 0;
+}
+.reel[data-beat='1'] .roster .sheet-foot {
+  color: var(--teal);
+}
+.reel[data-beat='1'] .v-row:has(.green) {
+  color: var(--teal);
+  transform: translateX(0.17em);
+}
+.reel .mini-record {
+  transition: left 0.45s cubic-bezier(0.23, 0.81, 0.34, 1);
+}
+.reel[data-beat='0'] .mini-record {
+  left: 28%;
+}
+.reel:not([data-beat='2']) .receipt-mini strong {
+  color: var(--ink);
+}
+.reel .finance-scene .seal {
+  left: 26%;
+  white-space: nowrap;
+}
+.reel:not([data-beat='2']) .finance-scene .seal .ico {
+  color: var(--blue);
+}
+.reel .linked .seal {
+  bottom: 6%;
+}
+.reel[data-beat='2'] .exchange {
+  color: var(--teal);
+}
+.reel .receipt-mini .barcode {
+  position: relative;
+  overflow: hidden;
+}
+.reel[data-beat='1'] .barcode:after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 35%, #bffdf2a9, #10a58c 51%, #bffdf2a9 52%, transparent 65%);
+  content: '';
+  animation: scan 1.42s ease-in-out 0.14s both;
+}
+@keyframes scan {
+  from {
+    transform: translateX(-70%);
+  }
+  to {
+    transform: translateX(70%);
+  }
+}
+@media (max-width: 610px) {
+  .reel[data-beat='0'] .mini-record {
+    left: 18%;
+  }
+  .reel-control {
+    right: 7px;
+    bottom: 7px;
+    width: 32px;
+    height: 32px;
+  }
+  .reel .finance-scene .seal {
+    left: 8%;
+  }
+  .reel .linked .seal {
+    left: 17%;
+    bottom: 7%;
+  }
+  .reel .case-trail .seal {
+    left: 18%;
+    bottom: 7%;
+  }
+  .reel .audit-scene .seal {
+    left: 15%;
+    bottom: 7%;
+  }
+  .reel .cal-sheet {
+    padding: 1.1em 1.1em 0.98em;
+    top: 6%;
+    height: 85%;
+  }
+  .reel:has(.call-scene) .reel-control {
+    top: 7px;
+    bottom: auto;
+  }
+  .reel .tiny-month {
+    font-size: 0.909em;
+    gap: 0.05em;
+    margin-top: 0.6em;
+  }
+  .reel .tiny-month b {
+    width: 1.74em;
+    height: 1.74em;
+  }
+}
+@media (max-width: 355px) {
+  .reel-control {
+    width: 29px;
+    height: 29px;
+  }
+}

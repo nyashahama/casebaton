@@ -1,0 +1,1049 @@
+.teams {
+  position: relative;
+  text-align: center;
+  padding: 38px 0 125px;
+  isolation: isolate;
+}
+.teams.standalone {
+  padding: 158px 0 122px;
+}
+.team-wash:before {
+  background:
+    radial-gradient(ellipse 41% 37% at 9% 69%, #4bb3ff94, transparent 98%),
+    radial-gradient(ellipse 38% 41% at 94% 52%, #688eff80, transparent 100%),
+    radial-gradient(ellipse 66% 40% at 52% 62%, #9be5f984, transparent 91%),
+    linear-gradient(180deg, white 0%, #f5fbff 31%, #ebf6ff 70%, white 100%);
+  mask-image: linear-gradient(transparent 1%, #000 32%, #000 78%, transparent);
+}
+.team-wrap {
+  width: min(1158px, 100% - 7vw);
+  margin: 0 auto;
+}
+.teams .section-intro {
+  margin-bottom: 32px;
+}
+.teams .section-intro > h1 {
+  font-size: clamp(48px, 5.2vw, 70px);
+}
+.team-groups {
+  width: min(610px, 100%);
+  padding: 6px;
+}
+.team-groups button {
+  font-size: 15.5px;
+  min-height: 46px;
+  padding-inline: 12px;
+}
+.team-frame {
+  margin: 40px auto 0;
+  background: linear-gradient(150deg, #ffffffbd, #f8fbff7d 45%, #ffffffae);
+  border: 1px solid white;
+  box-shadow:
+    0 9px 36px #34568314,
+    inset 0 2px 8px #ffffff80;
+  padding: 24px;
+  display: grid;
+  grid-template-columns: 31% 1fr;
+  gap: 2.4%;
+  text-align: left;
+  border-radius: 46px;
+  align-items: center;
+}
+.team-roster {
+  display: grid;
+  gap: 10px;
+  padding: 0 4px 0 8px;
+}
+.team-roster button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 14px 12px 14px 15px;
+  border-radius: 18px;
+  min-height: 83px;
+  transition:
+    background 0.2s,
+    box-shadow 0.2s;
+  border: 1px solid transparent;
+}
+.team-roster button:hover {
+  background: #ffffff75;
+}
+.team-roster button[aria-pressed='true'] {
+  background: white;
+  border-color: #d7e5f5;
+  box-shadow:
+    0 3px 7px #33486909,
+    0 10px 18px -5px #29488018;
+  color: var(--blue);
+}
+.team-roster .ico {
+  margin-left: auto;
+  opacity: 0;
+}
+.team-roster [aria-pressed='true'] .ico {
+  opacity: 1;
+}
+.team-roster button b {
+  display: block;
+  font-size: 16px;
+  font-weight: 565;
+  line-height: 1.3;
+  letter-spacing: -0.03em;
+}
+.team-roster button div > span {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+  margin-top: 5px;
+  font-weight: 435;
+  letter-spacing: -0.021em;
+}
+.team-roster .initials {
+  font-size: 15px;
+}
+.team-stage {
+  position: relative;
+  padding: 15px 15px 18px;
+  background: white;
+  border-radius: 31px;
+  box-shadow: var(--soft);
+  border: 1px solid #e2eaf5;
+  min-width: 0;
+}
+.swipe {
+  overflow: hidden;
+  border-radius: 20px 20px 0 0;
+}
+.track {
+  display: flex;
+  touch-action: pan-y pinch-zoom;
+}
+.team-slide {
+  position: relative;
+  flex: 0 0 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.team-slide .reel > .visual {
+  cursor: grab;
+}
+.team-slide .reel > .visual:active {
+  cursor: grabbing;
+}
+.slide-caption {
+  display: flex;
+  flex-direction: column;
+  padding: 28px 11px 0;
+  flex: 1;
+}
+.slide-caption :is(h2, h3) {
+  font-weight: 600;
+  font-size: clamp(24px, 2.2vw, 29px);
+  letter-spacing: -0.044em;
+  line-height: 1.18;
+}
+.slide-caption p {
+  font-size: 16px;
+  letter-spacing: -0.019em;
+  line-height: 1.5;
+  margin: 11px 0 16px;
+  max-width: 640px;
+}
+.slide-caption .link {
+  align-self: flex-start;
+  margin-top: auto;
+  min-height: 40px;
+}
+.team-move {
+  position: absolute;
+  right: 25px;
+  bottom: 19px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.team-move small {
+  color: var(--muted);
+  font-size: 12.5px;
+  min-width: 46px;
+  text-align: center;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+.team-move .tool {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #f4f7fb;
+}
+.team-move .tool:hover {
+  background: #eaf2ff;
+}
+.visual {
+  --wash: #c4e4ff;
+  --glow: #b1f6eb;
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 2.16/1;
+  overflow: hidden;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse 60% 86% at 75% 49%, var(--glow), transparent 74%),
+    radial-gradient(ellipse 47% 76% at 28% 65%, var(--wash), transparent 83%), #eff7ff;
+  container-type: inline-size;
+  color: var(--ink);
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.sheet {
+  background: white;
+  box-shadow:
+    0 0.6em 1.3em #1733650d,
+    0 1.2em 2.6em -0.4em #173e8121,
+    inset 0 0 0 1px #fff;
+  border: 1px solid #dce6f6;
+  position: absolute;
+  border-radius: 1.2em;
+  font-size: 2.1cqw;
+  letter-spacing: -0.027em;
+  font-weight: 500;
+}
+.sheet .ico {
+  width: 1.28em;
+  height: 1.28em;
+}
+.sheet-cap,
+.sheet-foot,
+.seal,
+.exchange,
+.mini-top,
+.ring,
+.orb,
+.call-dot,
+.v-row,
+.trail-line,
+.clinical-tile,
+.audit-event {
+  display: flex;
+  align-items: center;
+}
+.sheet-cap {
+  justify-content: space-between;
+  font-weight: 570;
+  gap: 0.6em;
+  font-size: 1.08em;
+  letter-spacing: -0.03em;
+}
+.sheet small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.94em;
+  font-weight: 450;
+  line-height: 1.38;
+}
+.sheet-foot {
+  gap: 0.55em;
+  font-size: 0.94em;
+  letter-spacing: -0.018em;
+  color: var(--teal);
+  font-weight: 565;
+  border-top: 1px solid var(--line);
+  padding-top: 1em;
+  margin-top: 1em;
+}
+.sheet-foot .ico {
+  width: 1.2em;
+  height: 1.2em;
+}
+.seal,
+.exchange {
+  border-radius: 10em;
+  justify-content: center;
+  gap: 0.58em;
+  box-shadow:
+    0 0.38em 0.6em #17416e0d,
+    0 0.6em 2em #17376719;
+}
+.seal {
+  padding: 0.38em 0.95em 0.38em 0.44em;
+  z-index: 3;
+  letter-spacing: -0.025em;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.seal > .ico {
+  color: var(--teal);
+  margin-left: 0.45em;
+}
+.seal > span {
+  color: #74849d;
+}
+.seal > .initials {
+  font-size: 0.9em;
+  color: var(--blue);
+}
+.seal .face {
+  box-shadow: 0 0 0 1px #dfe8f6;
+}
+.linked {
+  --wash: #b7d7ff;
+  --glow: #ccf7ee;
+}
+.shadow-paper {
+  position: absolute;
+  inset: 12% 22%;
+  background: #ffffff65;
+  border-radius: 2.4cqw;
+  border: 1px solid #ffffffde;
+}
+.cross-line {
+  position: absolute;
+  left: 36%;
+  right: 36%;
+  top: 50%;
+  border-top: 2px dashed #6e9ce6;
+}
+.timesheet {
+  top: 26%;
+  left: 10.6%;
+  width: 32%;
+  padding: 1.2em 1.36em 1.06em;
+}
+.timesheet.ts-1 {
+  top: 14%;
+  left: 57.4%;
+}
+.timesheet .sheet-cap .ico,
+.timesheet strong {
+  color: var(--muted);
+}
+.timesheet strong,
+.roster strong,
+.receipt-mini strong {
+  display: block;
+  font-weight: 580;
+  font-size: 2.83em;
+  line-height: 1.14;
+  letter-spacing: -0.06em;
+  margin: 0.46em 0 0.12em;
+}
+.ts-1 .sheet-cap .ico,
+.ts-1 strong {
+  color: var(--blue);
+}
+.timesheet .sheet-foot {
+  margin-top: 0.83em;
+  padding-top: 0.86em;
+}
+.exchange {
+  width: 3em;
+  height: 3em;
+  color: var(--blue);
+  left: calc(50% - 1.5em);
+  top: calc(50% - 1.5em);
+  border-radius: 50%;
+}
+.exchange .ico {
+  width: 1.5em;
+  height: 1.5em;
+}
+.linked .seal {
+  left: 31.5%;
+  bottom: 9%;
+}
+.unresolved .sheet-foot,
+.unresolved .seal .ico,
+.unresolved .exchange {
+  color: var(--ochre);
+}
+.call-scene {
+  --wash: #c0d3ff;
+  --glow: #d2f8fd;
+}
+.cal-sheet {
+  padding: 1.38em;
+  left: 9%;
+  top: 10%;
+  width: 43%;
+  height: 80%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.mini-top {
+  gap: 0.6em;
+  font-size: 1.15em;
+  font-weight: 585;
+  letter-spacing: -0.037em;
+}
+.mini-top .ico {
+  color: var(--blue);
+}
+.tiny-month {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.05em;
+  margin-top: 0.82em;
+  place-items: center;
+  font-size: 0.92em;
+  color: #394b66;
+}
+.tiny-month span {
+  color: #5e708c;
+  font-weight: 445;
+  font-size: 0.92em;
+}
+.tiny-month b {
+  font-weight: 500;
+  display: grid;
+  place-items: center;
+  width: 1.86em;
+  height: 1.86em;
+  border-radius: 50%;
+}
+.tiny-month .today {
+  background: #e8f1ff;
+  color: var(--blue);
+}
+.tiny-month .spot {
+  color: white;
+  background: var(--blue);
+}
+.ring {
+  width: 49%;
+  gap: 0.84em;
+  padding: 1.21em 1.05em;
+  top: 19%;
+  left: 40%;
+}
+.ring.jr {
+  top: 51%;
+  left: 43%;
+}
+.call-dot,
+.orb {
+  background: #e9f9f2;
+  color: var(--teal);
+  height: 2.68em;
+  width: 2.68em;
+  justify-content: center;
+  border-radius: 0.87em;
+  flex: 0 0 auto;
+}
+.ring .face {
+  margin-left: auto;
+}
+.ring b,
+.audit-event b {
+  display: block;
+  font-size: 1.04em;
+  letter-spacing: -0.03em;
+  font-weight: 565;
+}
+.ring small,
+.audit-event small {
+  margin-top: 0.38em;
+  font-size: 0.88em;
+}
+.jr .call-dot,
+.orb {
+  background: #edf4ff;
+  color: var(--blue);
+}
+.staffing {
+  --wash: #b5ddff;
+  --glow: #e2e3ff;
+}
+.roster {
+  width: 39%;
+  left: 13%;
+  top: 21%;
+  padding: 1.39em;
+}
+.roster .sheet-cap,
+.register-mini .sheet-cap,
+.receipt-mini .sheet-cap {
+  justify-content: flex-start;
+}
+.roster .sheet-cap .ico,
+.roster strong {
+  color: var(--blue);
+}
+.roster strong {
+  font-size: 2.36em;
+  margin: 0.58em 0 0.1em;
+}
+.roster .sheet-foot,
+.mini-record .sheet-foot {
+  color: var(--ochre);
+}
+.checks {
+  padding: 1.4em 1.5em 1.05em;
+  left: 48%;
+  top: 11%;
+  width: 38%;
+  z-index: 1;
+}
+.checks .sheet-cap span {
+  font-size: 0.78em;
+  color: var(--muted);
+}
+.mini-meter {
+  height: 0.48em;
+  background: #edf1fa;
+  margin: 0.88em 0 0.75em;
+  border-radius: 100px;
+}
+.mini-meter i {
+  display: block;
+  height: 100%;
+  width: 25%;
+  border-radius: 100px;
+  background: #20bb98;
+}
+.v-row {
+  gap: 0.72em;
+  color: var(--ink);
+  padding: 0.48em 0;
+  font-size: 0.96em;
+  line-height: 1.25;
+  font-weight: 480;
+}
+.v-row .ico:not(.green) {
+  color: #97a8c1;
+}
+.staffing .seal {
+  left: 29%;
+  bottom: 8%;
+}
+.case-trail {
+  --wash: #c4edee;
+  --glow: #ccdfff;
+}
+.timeline-sheet {
+  left: 19%;
+  top: 10%;
+  width: 61%;
+  padding: 1.38em 1.65em 1.85em;
+}
+.timeline-sheet .mini-top {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.88em;
+  margin-bottom: 0.5em;
+}
+.micro-flag {
+  font-size: 0.75em;
+  letter-spacing: -0.02em;
+  padding: 0.4em 0.85em;
+  border-radius: 2em;
+  background: #e9faf2;
+  color: var(--teal);
+  font-weight: 540;
+}
+.trail-line {
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.85em 0;
+  position: relative;
+  font-size: 1.04em;
+}
+.trail-line .ico {
+  color: var(--blue);
+  width: 1.15em;
+  height: 1.15em;
+}
+.trail-line:first-of-type .ico {
+  color: var(--teal);
+}
+.trail-line small {
+  margin-left: auto;
+}
+.case-trail .seal {
+  left: 55%;
+  bottom: 7%;
+}
+.clinical {
+  --wash: #d4dcff;
+  --glow: #c5f6fe;
+}
+.clinical.anaesthetist {
+  --wash: #d8d9ff;
+  --glow: #b4e6ff;
+}
+.clinical.pharmacy {
+  --wash: #b6eddc;
+  --glow: #cbddff;
+}
+.mini-record {
+  width: 44%;
+  left: 12%;
+  top: 18%;
+  padding: 1.6em 1.5em;
+}
+.mini-record .sheet-cap {
+  font-size: 1.15em;
+}
+.mini-record .sheet-cap .ico {
+  color: var(--blue);
+  margin-right: 1.4em;
+}
+.ref {
+  margin-top: 0.9em;
+  font-size: 1.72em;
+  font-weight: 570;
+  letter-spacing: -0.05em;
+}
+.mini-record small {
+  margin-top: 0.33em;
+}
+.clinical-tile {
+  left: 52%;
+  width: 33%;
+  top: 15%;
+  padding: 1.25em 1em 1.25em 1.35em;
+  gap: 1em;
+}
+.clinical-tile b {
+  display: block;
+  font-size: 1.13em;
+}
+.clinical-tile small {
+  margin-top: 0.27em;
+}
+.tile-detail {
+  top: 46%;
+  left: 54%;
+}
+.tile-detail b {
+  margin-top: 0.3em;
+  color: var(--ochre);
+}
+.tile-detail small {
+  margin: 0;
+}
+.clinical .seal {
+  bottom: 9%;
+  left: 31%;
+}
+.finance-scene {
+  --wash: #bcebde;
+  --glow: #c3e7ff;
+}
+.receipt-mini {
+  top: 13%;
+  left: 49%;
+  width: 39%;
+  padding: 1.4em 1.3em 1.4em 2em;
+}
+.receipt-mini strong {
+  font-size: 2.12em;
+  color: var(--teal);
+  margin: 0.8em 0;
+}
+.receipt-mini .sheet-cap .ico {
+  color: var(--teal);
+}
+.receipt-mini small,
+.register-mini small {
+  margin-top: 0.52em;
+}
+.barcode {
+  width: 100%;
+  height: 2.68em;
+  background: repeating-linear-gradient(
+    90deg,
+    #162644 0 0.09em,
+    transparent 0.1em 0.32em,
+    #162644 0.34em 0.44em,
+    transparent 0.45em 0.47em,
+    #162644 0.48em 0.76em,
+    transparent 0.8em 0.95em,
+    #162644 0.96em 1em,
+    transparent 1.06em 1.21em
+  );
+  opacity: 0.68;
+}
+.register-mini {
+  width: 37%;
+  left: 14%;
+  top: 22%;
+  padding: 1.4em;
+}
+.register-mini .sheet-cap .ico {
+  color: var(--blue);
+}
+.register-mini b {
+  display: block;
+  margin-top: 1.52em;
+  font-size: 1.13em;
+  letter-spacing: -0.036em;
+}
+.finance-scene .seal {
+  bottom: 9%;
+  left: 32%;
+}
+.audit-scene {
+  --wash: #badfff;
+  --glow: #d7dcff;
+}
+.audit-event {
+  width: 59%;
+  left: 18%;
+  top: 16%;
+  padding: 1.35em;
+  gap: 1.1em;
+}
+.audit-event + .audit-event {
+  top: 47.5%;
+  left: 23%;
+}
+.audit-event > span:last-child {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.96em;
+}
+.audit-event + .audit-event .orb {
+  background: #e9f9f2;
+  color: var(--teal);
+}
+.audit-scene .seal {
+  left: 43%;
+  bottom: 10%;
+  padding: 1em 1.44em;
+}
+.audit-scene .seal > .ico {
+  color: var(--blue);
+  margin: 0 0.15em 0 0;
+}
+@media (max-width: 1070px) {
+  .team-frame {
+    padding: 17px;
+    gap: 1.2%;
+    grid-template-columns: 32% 1fr;
+    border-radius: 35px;
+  }
+  .team-stage {
+    border-radius: 23px;
+    padding: 12px;
+  }
+  .team-roster {
+    padding-left: 0;
+    gap: 6px;
+  }
+  .team-roster button {
+    min-height: 77px;
+    padding: 12px 9px;
+    gap: 9px;
+  }
+  .team-roster .face {
+    width: 40px !important;
+    height: 40px !important;
+  }
+  .team-roster .ico {
+    display: none;
+  }
+  .team-roster button b {
+    font-size: 15px;
+  }
+  .team-roster button div > span {
+    font-size: 13px;
+  }
+  .slide-caption {
+    padding: 20px 8px 3px;
+  }
+  .slide-caption p {
+    font-size: 15.5px;
+  }
+  .team-move {
+    right: 17px;
+    bottom: 17px;
+  }
+}
+@media (max-width: 899px) {
+  .teams {
+    padding: 30px 0 91px;
+  }
+  .teams.standalone {
+    padding: 116px 0 95px;
+  }
+  .team-wrap {
+    width: min(675px, 100% - 36px);
+  }
+  .team-frame {
+    margin-top: 22px;
+    display: block;
+    border-radius: 33px;
+  }
+  .team-roster {
+    display: flex;
+    gap: 4px;
+    justify-content: space-around;
+    padding: 0 0 10px;
+  }
+  .team-roster button {
+    flex-direction: column;
+    flex: 1;
+    text-align: center;
+    padding: 10px 5px;
+    gap: 7px;
+    border-radius: 13px;
+    justify-content: flex-start;
+  }
+  .team-roster button div > span {
+    display: none;
+  }
+  .team-roster button b {
+    font-size: 13px;
+    line-height: 1.22;
+    text-wrap: balance;
+  }
+  .team-stage {
+    border-radius: 22px;
+  }
+  .team-move small {
+    font-size: 11px;
+  }
+  .team-groups button {
+    font-size: 14px;
+    min-height: 43px;
+  }
+  .team-groups {
+    max-width: 530px;
+  }
+}
+@media (max-width: 610px) {
+  .team-wrap {
+    width: calc(100% - 26px);
+  }
+  .teams .section-intro {
+    padding: 0 10px;
+    margin-bottom: 25px;
+  }
+  .teams .section-intro h2,
+  .teams .section-intro h1 {
+    font-size: clamp(32px, 9.6vw, 45px);
+  }
+  .teams .section-intro p {
+    font-size: 16px;
+  }
+  .team-groups {
+    padding: 4px;
+    gap: 0;
+  }
+  .team-groups button {
+    padding: 6px 4px;
+    min-height: 40px;
+    font-size: clamp(11.4px, 3.27vw, 14px);
+    white-space: normal;
+  }
+  .team-frame {
+    padding: 9px;
+    border-radius: 27px;
+    margin-top: 17px;
+  }
+  .team-roster {
+    gap: 1px;
+  }
+  .team-roster button {
+    padding: 9px 2px;
+    min-width: 0;
+  }
+  .team-roster button b {
+    font-size: clamp(11.5px, 3.2vw, 14px);
+    letter-spacing: -0.027em;
+    overflow-wrap: anywhere;
+  }
+  .team-roster button .face {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .team-stage {
+    padding: 9px 9px 13px;
+    border-radius: 20px;
+  }
+  .swipe {
+    border-radius: 13px 13px 0 0;
+  }
+  .visual {
+    border-radius: 14px;
+    aspect-ratio: 1.4;
+  }
+  .slide-caption {
+    padding: 19px 8px 1px;
+  }
+  .slide-caption :is(h2, h3) {
+    font-size: 22.5px;
+    text-wrap: pretty;
+  }
+  .slide-caption p {
+    font-size: 15px;
+    margin: 9px 0 15px;
+  }
+  .slide-caption .link {
+    font-size: 14px;
+  }
+  .team-move {
+    gap: 5px;
+    right: 15px;
+    bottom: 16px;
+  }
+  .team-move small {
+    display: none;
+  }
+  .team-move .tool {
+    width: 36px;
+    height: 36px;
+  }
+  .sheet {
+    font-size: 3cqw;
+  }
+  .timesheet {
+    width: 45%;
+    padding: 1.25em 1em;
+    top: 25%;
+    left: 3%;
+  }
+  .timesheet.ts-1 {
+    left: 52%;
+    top: 13%;
+  }
+  .linked .seal {
+    bottom: 8%;
+    left: 24%;
+  }
+  .linked .exchange {
+    font-size: 2.81cqw;
+  }
+  .cal-sheet {
+    width: 60%;
+    height: 72%;
+    top: 9%;
+    left: 5%;
+    padding: 1.35em 1.2em;
+  }
+  .call-scene .ring {
+    left: 30%;
+    width: 67%;
+    top: 35%;
+    padding: 1.1em 1em;
+  }
+  .call-scene .ring.jr {
+    top: 63%;
+    left: 24%;
+  }
+  .roster {
+    left: 4%;
+    width: 50%;
+    top: 23%;
+    padding: 1.3em 1em;
+  }
+  .checks {
+    left: 46%;
+    width: 50%;
+    padding: 1.25em 1.06em;
+    top: 12%;
+  }
+  .roster .sheet-foot {
+    font-size: 0.87em;
+  }
+  .staffing .seal {
+    left: 16%;
+    bottom: 9%;
+  }
+  .timeline-sheet {
+    left: 8%;
+    top: 12%;
+    width: 84%;
+    padding-inline: 1.35em;
+  }
+  .case-trail .seal {
+    left: 34%;
+    bottom: 10%;
+  }
+  .mini-record {
+    width: 63%;
+    left: 5%;
+    top: 12%;
+  }
+  .clinical-tile {
+    left: 49%;
+    width: 46%;
+    top: 29%;
+    padding: 1.15em;
+    gap: 0.7em;
+  }
+  .tile-detail {
+    top: 56%;
+    left: 45%;
+  }
+  .clinical .seal {
+    bottom: 6%;
+    left: 8%;
+  }
+  .receipt-mini {
+    width: 52%;
+    left: 46%;
+    top: 13%;
+    padding-inline: 2.2em 0.9em;
+  }
+  .receipt-mini strong {
+    font-size: 1.98em;
+  }
+  .register-mini {
+    top: 25%;
+    left: 2%;
+    width: 47%;
+    padding-inline: 1em;
+  }
+  .finance-scene .seal {
+    bottom: 9%;
+    left: 16%;
+  }
+  .audit-event {
+    width: 82%;
+    left: 6%;
+  }
+  .audit-event + .audit-event {
+    left: 12%;
+    top: 45%;
+  }
+  .audit-scene .seal {
+    left: 28%;
+    bottom: 11%;
+  }
+}
+@media (max-width: 370px) {
+  .team-wrap {
+    width: calc(100% - 18px);
+  }
+  .team-roster button b {
+    font-size: 10.6px;
+  }
+  .team-stage {
+    padding-inline: 7px;
+  }
+  .slide-caption {
+    padding-inline: 6px;
+  }
+  .slide-caption .link {
+    font-size: 13px;
+    gap: 4px;
+  }
+  .team-move {
+    right: 10px;
+  }
+  .team-move .tool {
+    width: 34px;
+    height: 34px;
+  }
+  .team-groups button {
+    font-size: 11px;
+  }
+}
