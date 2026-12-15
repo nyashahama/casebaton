@@ -58,5 +58,3 @@ The design worked from CaseBaton at 5be1221. Its Friday shift is `seed.ts` and i
 - The light and dark signatures (`assets/signature-*.svg`), the symbol and the favicon match `site/public/brand`. The staff portrait sheet (`assets/staff.webp`) and the receiver, handoff, ledger and lens illustrations match `site/public/media`. They were made for CaseBaton with image generation. No customer photographs are included.
 - Inter and Newsreader are the files in `public/fonts`, with their licences.
 - The glyphs in `icons.js` are from Lucide ([licence](assets/lucide-LICENSE.txt)).
-
-The review also looked at how [YouShift](https://www.youshift.com/) presents availability, how [FullCalendar’s time grid](https://fullcalendar.io/docs/timegrid-view) compares days and how [Linear’s display options](https://linear.app/docs/display-options) offer other views of the same work. No code, artwork or screenshots from them are included.
