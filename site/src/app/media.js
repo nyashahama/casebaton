@@ -1,6 +1,6 @@
-// The website serves media from site/public. The illustrations are documented
-// in design/casebaton/assets. Each screenshot below links to the same route
-// in the standalone React demo that supplied the desktop and phone captures.
+// The website serves media from site/public. Each screenshot below links to the
+// same route in the standalone React demo that supplied the desktop and phone
+// captures.
 
 const screens = [
   'today', 'sessions', 'booking', 'finance', 'audit', 'report', 'manager',

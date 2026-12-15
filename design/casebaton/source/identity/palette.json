@@ -1,7 +1,0 @@
-{
- "ink":{"name":"Ink","hex":"#09362E","note":"Use for headlines, everyday text, the mark and dark panels."},
- "action":{"name":"Action","hex":"#0B5C4A","note":"Use for interactive labels on light paper and for secondary emphasis."},
- "sage":{"name":"Sage","hex":"#E4EDE5","note":"Use behind the theatre list to separate the example from the surrounding page."},
- "paper":{"name":"Paper","hex":"#FAF9F4","note":"Give the drawings room. Use Paper as the main surface and for lettering on Ink."},
- "baton":{"name":"Baton","hex":"#FF5B28","note":"Pair the stroke with a written task or a name. Keep warnings and booking decisions explicit."}
-}

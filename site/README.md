@@ -2,10 +2,9 @@
 
 A static, multi-page site for CaseBaton. Every route is rendered at build
 time and hydrated in the browser with Preact, and each page loads only its
-own code. The pages are the production build of the identity study in
-[`design/casebaton/`](../design/casebaton/START.md): the same calendar,
-team examples, workspace tour, pilot, access and contact pages, prerendered
-and inside the site's JavaScript budgets.
+own code. It includes the interactive theatre calendar, team examples,
+workspace tour, pilot, access and contact pages, prerendered and inside
+the site's JavaScript budgets.
 
 ```sh
 npm ci
@@ -72,8 +71,7 @@ is missing; and that the tour film loads with captions.
 ## Design
 
 The CaseBaton identity is a handoff: two open curves pass one orange
-baton. See [`design/casebaton/identity/README.md`](../design/casebaton/identity/README.md)
-and the [palette](../design/casebaton/source/identity/palette.json).
+baton. The brand marks live under `public/brand/`.
 
 - **Colour.** Ink `#09362E` for text and the symbol, Paper `#FAF9F4` as the
   ground, Sage `#E4EDE5` behind the theatre list, Action `#0B5C4A` for
@@ -87,8 +85,7 @@ and the [palette](../design/casebaton/source/identity/palette.json).
   Font License.
 - **Pictures.** Fine-line illustrations with one orange detail
   (`public/media/*.webp`): the pass, the ledger, the receiver, the lens, the
-  empty theatre and the handout. Their prompts and sources are in
-  `design/casebaton/assets/`. Staff portraits are generated pictures of
+  empty theatre and the handout. Staff portraits are generated pictures of
   fictional people.
 - **Product screens.** The React demo at the routes in `src/app/media.js`
   supplies the desktop (1440 × 900) and phone (390 × 738) captures. They use

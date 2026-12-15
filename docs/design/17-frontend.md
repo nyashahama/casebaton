@@ -140,8 +140,7 @@ paper, `#242722` ink, Georgia serif headings, breakpoints `730px`/`500px`).
 Written for **Preact 11** directly (JSX compiles to Preact's runtime) and prerendered with
 `preact-render-to-string` across 21 routes (`/`, `/product/`, nine `/teams/<role>/`,
 `/security/`, `/pilot/`, `/notes/`, 3 field notes, `/contact/`, `/legal/privacy/`,
-`/legal/terms/`, `/404`). The pages are the production port of the approved identity study in
-`design/casebaton/` (see `site/README.md`).
+`/legal/terms/`, `/404`). See `site/README.md` for the design tokens, page map and build gates.
 
 - Copies `../docs/handbook.html` into `public/handbook.html` during `scripts/pages.ts`.
 - **Automated build gate (`site/scripts/check.ts`):**

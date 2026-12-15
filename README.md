@@ -82,6 +82,6 @@ One Go service per facility serves the React and TypeScript workspaces and staff
 | Operations | [Facility setup](docs/facility-setup.md) · [Site checklist](docs/design/setup.md) · [Recovery](docs/design/11-operations.md) · [Deployment files](deploy/) |
 | Documentation | [Index](docs/README.md) · [Architecture](docs/design/05-architecture.md) · [Glossary](docs/glossary.md) · [Offline handbook](docs/handbook.html) |
 
-[CaseBaton website](https://casebaton.com/) · [Site source](site/README.md) · [Contributing](CONTRIBUTING.md) · [Media credits](.github/media-credits.md)
+[CaseBaton website](https://casebaton.com/) · [Site source](site/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Media credits](.github/media-credits.md) · [License](LICENSE)
 
 To open the handbook offline, select **Download raw file** on GitHub and open the HTML file in a browser.
