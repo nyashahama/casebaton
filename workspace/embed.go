@@ -1,14 +1,14 @@
 //go:build staffui
 
-// Package staffweb holds the staff browser build served by the Go process.
-package staffweb
+// Package workspace holds the built staff browser bundle served by casebaton-staff.
+package workspace
 
 import (
 	"embed"
 	"io/fs"
 )
 
-// make build runs Vite first. Its output travels in the same binary as the API.
+// make build runs Vite first so the compiled UI travels inside the Go binary.
 //
 //go:embed dist
 var files embed.FS

@@ -4,9 +4,7 @@
 .venv
 bin
 **/node_modules
-staffweb/dist
+workspace/dist
 deploy/.env
 deploy/secrets
 deploy/data
-docs/handbook.html
-docs/diagrams

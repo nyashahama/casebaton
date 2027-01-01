@@ -1,6 +1,5 @@
 import { needsOpeningApproval, openingQueue } from './data/operations';
-// What each role's workspace holds. Access follows docs/design/10-security.md:
-// a role sees the cases its duty needs and nothing wider.
+// What each role's workspace holds: a role sees only the cases its duty needs.
 import { returnLink, usePath } from './router';
 import { person } from './data/seed';
 import type { Case, Role, Staff, State } from './data/types';

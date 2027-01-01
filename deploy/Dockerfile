@@ -3,15 +3,10 @@
 
 FROM node:24-bookworm-slim AS web
 WORKDIR /src
-COPY staffweb/package.json staffweb/package-lock.json staffweb/
 COPY workspace/package.json workspace/package-lock.json workspace/
-RUN npm --prefix staffweb ci --ignore-scripts --no-audit --no-fund && \
-    npm --prefix workspace ci --ignore-scripts --no-audit --no-fund
-COPY staffweb staffweb
+RUN npm --prefix workspace ci --ignore-scripts --no-audit --no-fund
 COPY workspace workspace
-COPY site site
-RUN npm --prefix staffweb run build && \
-    CASEBATON_LIVE=1 npm --prefix workspace run build -- --base /workspace/ --outDir ../staffweb/dist/workspace --emptyOutDir
+RUN CASEBATON_LIVE=1 npm --prefix workspace run build
 
 FROM golang:1.26.11-bookworm AS go
 WORKDIR /src
@@ -19,7 +14,7 @@ ENV GOTOOLCHAIN=local GOWORK=off CGO_ENABLED=0
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY . .
-COPY --from=web /src/staffweb/dist staffweb/dist
+COPY --from=web /src/workspace/dist workspace/dist
 ARG REVISION=unknown
 RUN go build -mod=readonly -trimpath -buildvcs=false -ldflags="-X main.revision=${REVISION}" \
         -o /out/casebaton-migrate ./cmd/casebaton-migrate && \

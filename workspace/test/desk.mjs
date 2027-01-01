@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import { chromium } from '../../staffweb/node_modules/playwright-core/index.mjs';
+import { chromium } from 'playwright-core';
 import { checkJourney } from './desk/journey.mjs';
 import { checkRoles } from './desk/roles.mjs';
 import { checkLinks } from './desk/links.mjs';

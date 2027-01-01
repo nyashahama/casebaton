@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator, FormatChecker, SchemaError
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-OPENAPI = ROOT / "docs/design/openapi.yaml"
+OPENAPI = ROOT / "api/openapi.yaml"
 HTTP_METHODS = {"get", "post", "put", "patch", "delete", "head", "options", "trace"}
 # The explicit list makes a missing RFC 3339 dependency fail at startup.
 RESPONSE_FORMATS = FormatChecker(formats=("date", "date-time", "email", "uuid"))
@@ -89,6 +89,58 @@ class Contract:
             except SchemaError as error:
                 location = "/".join(str(part) for part in error.absolute_path)
                 raise ContractError(f"Invalid JSON Schema for {name} at {location}") from None
+
+    def check_structure(self):
+        self.check_schemas()
+        seen_ids = set()
+        problems = []
+        for route, operation in sorted(self.operations.items()):
+            op_id = operation.get("operationId")
+            if not op_id:
+                problems.append(f"{route}: missing operationId")
+            elif op_id in seen_ids:
+                problems.append(f"{route}: duplicate operationId {op_id!r}")
+            seen_ids.add(op_id)
+            codes = operation.get("responses", {})
+            if not any(code.startswith("2") for code in codes):
+                problems.append(f"{route}: missing success response")
+            if route != "GET /v1/health" and not any(code.startswith("4") for code in codes):
+                problems.append(f"{route}: missing error response")
+            for status, description in codes.items():
+                response = self.resolve(description)
+                if status == "204":
+                    if response.get("content"):
+                        problems.append(f"{route} {status}: no-content response declares a body")
+                elif not response.get("content", {}).get("application/json", {}).get("schema"):
+                    problems.append(f"{route} {status}: response needs a JSON schema")
+        components = self.document["components"]
+        defined = {f"#/components/{kind}/{name}"
+                   for kind, values in components.items() if kind != "securitySchemes"
+                   for name in values}
+        visited = set()
+
+        def visit(node):
+            if isinstance(node, dict):
+                reference = node.get("$ref")
+                if reference is not None and reference not in visited:
+                    visited.add(reference)
+                    if reference in defined:
+                        visit(self.resolve(node))
+                    else:
+                        problems.append(f"Unresolved component reference: {reference}")
+                for key, value in node.items():
+                    if key != "components":
+                        visit(value)
+            elif isinstance(node, list):
+                for item in node:
+                    visit(item)
+
+        visit(self.document)
+        problems.extend(f"Unused component: {name}" for name in sorted(defined - visited))
+        if "sessionCookie" not in components.get("securitySchemes", {}):
+            problems.append("missing securityScheme: sessionCookie")
+        if problems:
+            raise ContractError("OpenAPI validation failed:\n  " + "\n  ".join(problems))
 
     def validate(self, route, status, content_type, body):
         prefix = f"{route} HTTP {status}"

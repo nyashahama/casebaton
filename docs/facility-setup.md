@@ -28,7 +28,7 @@ Provision a mode-`0700` journal directory on an independently protected filesyst
 bin/casebaton-staff -facility <facility-uuid> -listen 127.0.0.1:8090 -booking-journal /srv/casebaton-journal
 ```
 
-Terminate HTTPS at the local reverse proxy and forward requests to the loopback listener with the public `Host` preserved. Restrict the upstream listener to the trusted host. Open `/staff` or `/auth/login` to sign in. After login, `GET /v1/session` returns the current facility, CSRF token and default visible theatre session. The worklist gives an empty result until a visible staffed session exists. The source directory and intake options supply the identifiers used to register the first case.
+Terminate HTTPS at the local reverse proxy and forward requests to the loopback listener with the public `Host` preserved. Restrict the upstream listener to the trusted host. Open `/` or `/auth/login` to sign in. After login, `GET /v1/session` returns the current facility, CSRF token and default visible theatre session. The worklist gives an empty result until a visible staffed session exists. The source directory and intake options supply the identifiers used to register the first case.
 
 A refused sign-in returns the browser to `/?signin={reason}` instead of an error page, and the staff page explains it: `expired` (the five-minute sign-in link was stale or reused), `mfa_required` (the provider's `acr` was not the required class), `not_registered` (no active staff member has that issuer and subject) or `failed` (any other provider refusal). Sign-out lands on `/?signin=signed_out`. Neither address starts a new provider sign-in by itself, so a sign-out is not undone by single sign-on. A database or provider outage still returns the logged error reply.
 
@@ -77,4 +77,4 @@ psql -X -v ON_ERROR_STOP=1 -v facility_id="$FACILITY_ID" -v approver_id="$APPROV
   -v contact=true -v exports=false -f db/set_site_controls.sql
 ```
 
-The export switch also requires an active retention policy. The facility supplies its retention and data-rights procedures, the independent journal storage and the evidence for hospital acceptance. Compare reconciled operations, delays and costs with usual practice before attributing a gain to CaseBaton. [Site verification](design/11-operations.md#verification-matrix) · [Pilot evaluation](design/04-feasibility.md#evaluation-and-baseline-method)
+The export switch also requires an active retention policy. The facility supplies its retention and data-rights procedures, the independent journal storage and the evidence for hospital acceptance. Compare reconciled operations, delays and costs with usual practice before attributing a gain to CaseBaton.

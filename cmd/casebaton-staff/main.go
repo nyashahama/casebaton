@@ -24,7 +24,7 @@ import (
 	"github.com/nyashahama/casebaton/internal/staff"
 	"github.com/nyashahama/casebaton/internal/staff/offers"
 	"github.com/nyashahama/casebaton/internal/staff/sources"
-	"github.com/nyashahama/casebaton/staffweb"
+	"github.com/nyashahama/casebaton/workspace"
 )
 
 func main() {
@@ -90,7 +90,7 @@ func run() error {
 		return err
 	}
 	defer listener.Close()
-	srv := http.Server{Handler: staff.Handler(db, site, staffweb.Files()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: time.Minute}
+	srv := http.Server{Handler: staff.Handler(db, site, workspace.Files()), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 40 * time.Second, IdleTimeout: time.Minute}
 	// The worker resumes imports saved by an earlier run of this process.
 	done := make(chan struct{})
 	go func() { defer close(done); work(ctx, db, site.FacilityID) }()

@@ -7,9 +7,9 @@
 
 **CaseBaton helps hospital teams fill cancelled theatre slots.** Staff can find a patient who is ready for an earlier date, verify the change against the hospital’s booking system and follow both patients through their next steps.
 
-The application includes **nine React workspaces**, a Go service, PostgreSQL, background workers and a reporting workflow that connects completed operations to payments. The first workflow covers adult elective cataract surgery for a single South African private facility.
+The application includes **nine React workspaces**, a Go service, PostgreSQL 18, background workers and a reporting workflow that connects completed operations to payments. The first workflow covers adult elective cataract surgery for a single South African private facility.
 
-[CaseBaton](https://casebaton.com/) · [Explore Monday’s opening](https://demo.casebaton.com/clerk/openings/O-1) · [50-second tour (MP4)](.github/media/overview.mp4) · [Read the transcript](.github/media/transcript.md) · [Run the full application](#run-the-full-application) · [Staff API](docs/api/README.md)
+[CaseBaton](https://casebaton.com/) · [Explore Monday’s opening](https://demo.casebaton.com/clerk/openings/O-1) · [50-second tour (MP4)](.github/media/overview.mp4) · [Read the transcript](.github/media/transcript.md) · [Run the full application](#run-the-full-application) · [OpenAPI contract](api/openapi.yaml)
 
 <picture>
   <source media="(max-width: 600px)" srcset=".github/media/today-mobile.png">
@@ -38,16 +38,16 @@ The [workspace guide](workspace/README.md) covers all nine roles. The hospital o
 
 ## Run the full application
 
-The signed-in application runs on Linux with Go, Node, Python and PostgreSQL 18. Check the [supported versions](DEVELOPMENT.md#tools-for-this-revision), then run these commands from the repository root.
+The signed-in application runs on Linux with Go, Node, Python and PostgreSQL 18. See [DEVELOPMENT.md](DEVELOPMENT.md) for prerequisites, then run:
 
 ```sh
 make setup
 make staff
 ```
 
-Leave the server running. In a second terminal, run `make staff-accounts`. Open [the local staff application](http://127.0.0.1:8090/), sign in as `clerk` and follow the [staff rehearsal](DEVELOPMENT.md#run-the-staff-rehearsal). The rehearsal uses ten accounts across nine workspaces. The supervisor and manager share a workspace.
+Leave the server running. In a second terminal, run `make staff-accounts`. Open [http://127.0.0.1:8090/](http://127.0.0.1:8090/) and sign in as `clerk`. The rehearsal uses ten accounts across nine workspaces (supervisor and manager share a workspace).
 
-Stop the server with Ctrl+C and run `make stop` to stop the checkout’s database. To run the standalone fictional demo locally, use `make workspace` and open [the clerk’s shift](http://127.0.0.1:5180/clerk).
+Stop the server with Ctrl+C and run `make stop` to stop the checkout’s database. To run the standalone fictional demo locally, use `make workspace` and open [http://127.0.0.1:5180/clerk](http://127.0.0.1:5180/clerk).
 
 ## Verify the end-to-end workflow
 
@@ -56,7 +56,7 @@ make test
 make test-staff-browser
 ```
 
-The [browser rehearsal](workspace/test/live.mjs) uses Chrome, the Go service and disposable PostgreSQL. It follows a synthetic case through a confirmed move, a completed operation, financial settlement and a revised report. The earlier report remains available for comparison.
+The [browser rehearsal](workspace/test/live.mjs) uses Chrome, the Go service and disposable PostgreSQL. It follows a synthetic case through a confirmed move, a completed operation, financial settlement and a revised report.
 
 ![Signed-in finance workspace showing the second report revision in the synthetic staff rehearsal.](.github/staff-report.png)
 
@@ -64,24 +64,22 @@ The [browser rehearsal](workspace/test/live.mjs) uses Chrome, the Go service and
 
 ## How the application works
 
-One Go service per facility serves the React and TypeScript workspaces and staff API on the same origin. Background workers process imports, expire offers and deliver queued staff email.
+One Go service per facility serves the embedded React/TypeScript workspaces and `/v1` staff API on the same origin. Background workers process imports, expire offers and deliver queued staff email.
 
-- **Booking conflicts.** PostgreSQL constraints prevent overlapping claims on the same patient, room or surgeon.
-- **Lost responses.** The service saves a command receipt with the change and its audit event. A browser can retrieve the result by key. Stale updates are rejected.
-- **Uncertain hospital bookings.** The booker reconciles both places against the hospital record. The team holds contact until the result is known and checks permission and the recipient before disclosing a date.
-- **Outcomes.** Staff match procedures to the theatre register and collections to the ledger. A move can shorten one person’s wait even when the number of completed operations stays the same.
+- **Booking conflicts.** PostgreSQL `btree_gist` exclusion constraints and unique person claims prevent overlapping claims on the same patient, room or surgeon.
+- **Lost responses.** Commands save an idempotency receipt and audit event in the same transaction. Clients recover lost replies by key, and stale versions return `412`.
+- **Uncertain hospital bookings.** Claims stay held until the booker reconciles both slots against hospital readback.
+- **Outcomes.** Staff match procedures to the theatre register and collections to the ledger so earlier service and additional completed operations are reported separately.
 
 ## Inside the repository
 
 | Area | Start here |
 | --- | --- |
-| Staff screens and browser builds | [Workspaces](workspace/) · [Embedded staff UI](staffweb/) |
-| Server, workflows and workers | [Server entry point](cmd/casebaton-staff/) · [Go packages](internal/staff/doc.go) · [Routes](internal/staff/routes.go) |
-| Storage and provisioning | [Database guide](db/README.md) · [Migration command](cmd/casebaton-migrate/) · [Migration runner](internal/migrate/) |
-| Integration and verification | [API reference](docs/api/README.md) · [OpenAPI](docs/design/openapi.yaml) · [Development](DEVELOPMENT.md) |
-| Operations | [Facility setup](docs/facility-setup.md) · [Site checklist](docs/design/setup.md) · [Recovery](docs/design/11-operations.md) · [Deployment files](deploy/) |
-| Documentation | [Index](docs/README.md) · [Architecture](docs/design/05-architecture.md) · [Glossary](docs/glossary.md) · [Offline handbook](docs/handbook.html) |
+| Staff workspaces (embedded UI) | [workspace/](workspace/) · [Workspace guide](workspace/README.md) |
+| Server, workflows and workers | [cmd/casebaton-staff/](cmd/casebaton-staff/) · [internal/staff/doc.go](internal/staff/doc.go) · [routes.go](internal/staff/routes.go) |
+| Storage and migrations | [db/README.md](db/README.md) · [cmd/casebaton-migrate/](cmd/casebaton-migrate/) · [internal/migrate/](internal/migrate/) |
+| API contract | [api/openapi.yaml](api/openapi.yaml) |
+| Operations and deployment | [docs/facility-setup.md](docs/facility-setup.md) · [docs/backup-restore.md](docs/backup-restore.md) · [deploy/](deploy/) |
+| Development | [DEVELOPMENT.md](DEVELOPMENT.md) · [CONTRIBUTING.md](CONTRIBUTING.md) |
 
-[CaseBaton website](https://casebaton.com/) · [Site source](site/README.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Media credits](.github/media-credits.md) · [License](LICENSE)
-
-To open the handbook offline, select **Download raw file** on GitHub and open the HTML file in a browser.
+[CaseBaton website](https://casebaton.com/) · [Site source](site/README.md) · [Security](SECURITY.md) · [Media credits](.github/media-credits.md) · [License](LICENSE)

@@ -1,6 +1,6 @@
 // Releases: booked time the hospital list now shows as cancelled or deferred. The released
 // patient's follow-up comes first; then a manager can approve the time as a staffed opening,
-// and the clerk offers it from Openings. See docs/api/openings-and-offers.md.
+// and the clerk offers it from Openings.
 import { useState } from 'react';
 import { canOperate, needsOpeningApproval, type OpeningSummary, type ReleasedBooking } from '../data/operations';
 import { Link, useSearch } from '../router';

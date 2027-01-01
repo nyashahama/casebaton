@@ -1,0 +1,30 @@
+version: "2"
+
+run:
+  timeout: 3m
+
+linters:
+  default: standard
+  disable:
+    - errcheck
+    - unused
+  enable:
+    - misspell
+    - unconvert
+  settings:
+    staticcheck:
+      checks:
+        - all
+        - -ST1000
+        - -ST1003
+        - -ST1013
+        - -ST1016
+        - -ST1020
+        - -ST1021
+        - -ST1022
+        - -QF1004
+        - -QF1008
+
+formatters:
+  enable:
+    - gofmt

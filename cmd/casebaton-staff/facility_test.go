@@ -113,8 +113,8 @@ func TestFacilityStartsOnProvisionedDatabase(t *testing.T) {
 	upstream.Store(backend)
 	if chrome := os.Getenv("CASEBATON_FACILITY_BROWSER"); chrome != "" {
 		keyDigest := sha256.Sum256(proxy.Certificate().RawSubjectPublicKeyInfo)
-		browser := exec.CommandContext(t.Context(), "node", filepath.Join(root, "staffweb/test/facility-login.mjs"))
-		browser.Dir = root
+		browser := exec.CommandContext(t.Context(), "node", "test/facility-login.mjs")
+		browser.Dir = filepath.Join(root, "workspace")
 		browser.Env = append(os.Environ(), "STAFF_URL="+publicOrigin, "CHROME_BIN="+chrome, "TEST_CERT_SPKI="+base64.StdEncoding.EncodeToString(keyDigest[:]))
 		out, err := browser.CombinedOutput()
 		if err != nil {

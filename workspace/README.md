@@ -35,7 +35,7 @@ Reset the shift and try **Declined** to see the original date survive without a 
 
 An address can open one record with its page, such as `/clerk/openings/O-1` or `/booker/cases/CB-021`.
 
-Roles see only what `docs/design/10-security.md` allows: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records. The role picker shows how the shift moves between people. It is not access control.
+Roles see only what their duty permits: a practice sees its own patients, a surgeon their own, pharmacy sees case references, and finance and administration can't open case records. The role picker shows how the shift moves between people. It is not access control.
 
 ## Controls
 
@@ -86,7 +86,7 @@ Run `make test-staff-browser` to exercise the desk (`test/desk.mjs`) and the sig
 ## Staff API types
 
 The live workspace uses the method, request and response types generated from
-[the staff OpenAPI contract](../docs/design/openapi.yaml). When that contract changes,
+[the staff OpenAPI contract](../api/openapi.yaml). When that contract changes,
 regenerate the declarations and run the workspace build from the repository root.
 The generator has its own lockfile so its TypeScript peer dependency can use the
 version it supports.
