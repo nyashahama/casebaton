@@ -63,7 +63,7 @@ func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 			return
 		}
 		filename := strings.TrimPrefix(r.URL.Path, "/")
-		if strings.HasPrefix(filename, "assets/") || strings.HasPrefix(filename, "workspace/assets/") || path.Ext(filename) != "" {
+		if strings.HasPrefix(filename, "assets/") || path.Ext(filename) != "" {
 			http.FileServerFS(assets).ServeHTTP(&fileResponse{ResponseWriter: w}, r)
 			return
 		}
@@ -71,13 +71,7 @@ func newServer(db *sql.DB, site Site, assets fs.FS) *server {
 			return
 		}
 		// A bookmarked case still starts with the same staff page.
-		entry := "index.html"
-		if filename != "staff" && !strings.HasPrefix(filename, "staff/") {
-			if _, err := fs.Stat(assets, "workspace/index.html"); err == nil {
-				entry = "workspace/index.html"
-			}
-		}
-		index, err := fs.ReadFile(assets, entry)
+		index, err := fs.ReadFile(assets, "index.html")
 		if err != nil {
 			sendError(w, core.Problem(503, "staff_build_missing"))
 			return

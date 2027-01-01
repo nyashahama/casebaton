@@ -1,9 +1,8 @@
-# Run every check on each pull request and on main, on the reference platform.
+# Run every check on each pull request and on main.
 #
-# The job runs inside Ubuntu 26.04, whose packages match the pinned PostgreSQL, Python,
-# Graphviz and font versions in DEVELOPMENT.md. PostgreSQL refuses to run as root, so the
-# checks run as an unprivileged user, exactly as `make setup` and `make test` run locally.
-# The browser suite then drives every role's workspace in Google Chrome.
+# PostgreSQL refuses to run as root, so the checks run as an unprivileged user,
+# matching `make setup` and `make test` locally. The browser suite drives every
+# role's workspace in Google Chrome.
 name: test
 
 on:
@@ -31,8 +30,7 @@ jobs:
         run: |
           apt-get update -qq
           DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-            ca-certificates git make python3 python3.14-venv postgresql-18 postgresql-client-18 \
-            graphviz fontconfig fonts-dejavu-core curl
+            ca-certificates git make python3 python3.14-venv postgresql-18 postgresql-client-18 curl
           useradd --create-home ci
 
       # The browser suite needs Chrome. Ubuntu packages Chromium only as a snap, which a container can't run.
@@ -54,7 +52,7 @@ jobs:
           node-version-file: .node-version
 
       - name: Pin npm
-        run: npm install --global "$(node -p 'require("./staffweb/package.json").packageManager')"
+        run: npm install --global "$(node -p 'require("./workspace/package.json").packageManager')"
 
       - name: Set up and run every check
         run: |

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { chromium } from '../../staffweb/node_modules/playwright-core/index.mjs';
+import { chromium } from 'playwright-core';
 
 const origin = process.env.STAFF_URL;
 const files = process.env.STAFF_FILES;
@@ -359,7 +359,6 @@ async function checkOpenShift() {
 
 try {
   await checkSignInRecovery('/');
-  await checkSignInRecovery('/staff');
   await checkEndedSession();
   await checkOpenShift();
   // 1. Responsive layout, sessionStorage safety, access boundary, reserve permission & FR-01 list publish

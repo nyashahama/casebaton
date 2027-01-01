@@ -8,7 +8,7 @@ Report vulnerabilities privately through GitHub's [Security Advisories](https://
 
 ## Scope and architecture
 
-CaseBaton is designed for single-facility hospital deployments with role-based access control, PostgreSQL row/constraint enforcement, command receipts and audit logging. See [Security, privacy and clinical safety](docs/design/10-security.md) for the access matrix, threat model, POPIA controls and deployment requirements.
+CaseBaton is designed for single-facility hospital deployments with role-based access control, PostgreSQL row/constraint enforcement, command receipts and audit logging. See [docs/facility-setup.md](docs/facility-setup.md) and [db/README.md](db/README.md) for facility identity, runtime role isolation and deployment requirements.
 
 ## Supported versions
 

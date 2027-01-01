@@ -1,5 +1,5 @@
 // Writes one HTML shell per route, plus robots.txt (and a sitemap when
-// SITE_URL is set), and copies the current handbook from the repository.
+// SITE_URL is set).
 // Run before dev and build: `node scripts/pages.ts`. After the client
 // build, prerender.ts fills each shell's <!--app--> with the page.
 //
@@ -15,12 +15,6 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const site = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 const abs = (path: string) => (site ? site + path : path);
-
-// The handbook is rendered from docs/ by tools/render_handbook.py and
-// checked by `make test`, so the site always serves the current one.
-const handbook = join(root, '..', 'docs', 'handbook.html');
-if (existsSync(handbook)) copyFileSync(handbook, join(root, 'public', 'handbook.html'));
-else console.warn('pages: ../docs/handbook.html not found; the handbook link will 404');
 
 // Licences for the software and fonts the site ships, linked from the
 // website terms.

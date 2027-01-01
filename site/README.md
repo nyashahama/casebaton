@@ -23,10 +23,9 @@ pilot, Security and privacy, Field notes (index and three notes), Book a
 walkthrough, Privacy, Terms and a 404.
 
 `scripts/pages.ts` writes an HTML shell per route (generated, so
-git-ignored), copies the current `../docs/handbook.html` into `public/`, and
-writes `public/notices.txt` from the licences of the packages and fonts the
-site ships. After the client build, `scripts/prerender.ts` fills each shell
-with its rendered page.
+git-ignored) and writes `public/notices.txt` from the licences of the
+packages and fonts the site ships. After the client build,
+`scripts/prerender.ts` fills each shell with its rendered page.
 
 | File | Responsibility |
 | --- | --- |
@@ -97,10 +96,8 @@ baton. The brand marks live under `public/brand/`.
 ## Content rules
 
 The site claims no customers, logos, testimonials or certifications.
-Performance figures are targets agreed with each site. All people, cases
-and records are fictional, and patients appear only as a case reference and
-initials. Copy follows the documents in `../docs/design/`, especially the
-booking protocol's patient wording.
+Performance figures are targets agreed with each site. All people, cases and records are fictional, and patients appear only as a
+case reference and initials.
 
 ## Contact form
 

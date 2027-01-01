@@ -194,13 +194,14 @@ def main():
             cluster.start()
             for role in (APP_USER,MIGRATION_OWNER):
                 cluster.psql("postgres","-qc",f"CREATE ROLE {role} LOGIN")
-            prepare(cluster)
             if not args.browser:
+                prepare(cluster)
                 route_log = state / "api-responses.ndjson" if args.contracts else None
                 contract = read_contract() if args.contracts else None
                 routes = registered_routes() if args.contracts else None
                 if contract is not None:
                     contract.check_routes(routes)
+                    contract.check_structure()
                 database_tests(cluster, route_log)
                 facility_log = state / "facility-api-responses.ndjson" if args.contracts else None
                 facility_test(cluster, route_log=facility_log, routes=routes)
@@ -212,15 +213,10 @@ def main():
                     with staff_process(cluster, accounts) as origin:
                         check_signed_out_routes(origin, contract)
                 return
-            accounts = state/"accounts.json"
-            write_accounts(accounts)
-            write_samples(cluster,state,7)
             chrome = os.environ.get("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
             if not chrome:
                 raise SystemExit("Set CHROME_BIN to the local Chrome or Chromium executable.")
             facility_test(cluster,chrome)
-            # The new and earlier staff UIs use separate fixture databases so each can publish its own list revisions.
-            cluster.psql("postgres", "-qc", f"CREATE DATABASE earlier_staff_check TEMPLATE {DATABASE}")
             workspace_files = state / "workspace"
             workspace_files.mkdir(mode=0o700)
             workspace_accounts = workspace_files / "accounts.json"
@@ -232,26 +228,20 @@ def main():
                 mail_dir = state / "mail"
                 mail_dir.mkdir(mode=0o700, exist_ok=True)
                 os.chmod(mail_dir, 0o700)
-                # Only the workspace rehearsal needs S11 to start and end during the run.
-                cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
                 # Give slower machines more time before the real booking cutoff.
                 prepare(cluster, workspace_minutes=int(os.environ.get("STAFF_TEST_MINUTES", "4")))
                 write_samples(cluster, workspace_files, 7)
                 with staff_process(cluster, workspace_accounts, journal=journal, mail_dir=mail_dir) as origin:
+                    # An unauthenticated browser must never receive staff data.
+                    try:
+                        urlopen(origin + "/v1/session", timeout=5)
+                    except HTTPError as err:
+                        if err.code != 401:
+                            raise
+                    else:
+                        raise AssertionError("A signed-out request received session data.")
                     env = {**os.environ,"STAFF_URL":origin,"STAFF_FILES":str(workspace_files),"STAFF_MAIL":str(mail_dir),"CHROME_BIN":chrome}
                     subprocess.run(["node","workspace/test/live.mjs"],cwd=ROOT,env=env,check=True)
-            cluster.psql("postgres", "-qc", f"DROP DATABASE {DATABASE}")
-            cluster.psql("postgres", "-qc", f"ALTER DATABASE earlier_staff_check RENAME TO {DATABASE}")
-            with staff_process(cluster,accounts) as origin:
-                # An unauthenticated browser must never receive staff data.
-                try:
-                    urlopen(origin+"/v1/session",timeout=5)
-                except HTTPError as err:
-                    if err.code != 401: raise
-                else: raise AssertionError("A signed-out request received session data.")
-                env = {**cluster.environment(DATABASE),"STAFF_URL":origin,"STAFF_FILES":tmp,"CHROME_BIN":chrome,
-                       "PSQL":str(cluster.bin_dir/"psql")}
-                subprocess.run(["node","staffweb/test/rehearsal.mjs"],cwd=ROOT,env=env,check=True)
         finally:
             cluster.stop()
 
